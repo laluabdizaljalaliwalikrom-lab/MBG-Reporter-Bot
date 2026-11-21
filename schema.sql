@@ -140,3 +140,32 @@ ALTER TABLE kelompok_penerima_manfaat ADD COLUMN IF NOT EXISTS kode TEXT DEFAULT
 ALTER TABLE kelompok_penerima_manfaat ADD COLUMN IF NOT EXISTS nama_kader TEXT DEFAULT '';
 ALTER TABLE kelompok_penerima_manfaat ADD COLUMN IF NOT EXISTS telepon TEXT DEFAULT '';
 ALTER TABLE kelompok_penerima_manfaat ADD COLUMN IF NOT EXISTS email TEXT DEFAULT '';
+
+-- ============================================
+-- System Settings (key-value store)
+-- ============================================
+-- Dipakai oleh /api/settings dan lib/gemini-server.ts:
+--   - gemini_api_key : API key Google AI Studio (fallback ke process.env.GEMINI_API_KEY)
+--   - gemini_models  : chain fallback model, dipisah koma
+CREATE TABLE IF NOT EXISTS system_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+
+ALTER TABLE system_settings DISABLE ROW LEVEL SECURITY;
+
+-- ============================================
+-- Realtime (sinkronisasi dashboard antar browser)
+-- ============================================
+-- Tabel mbg_reports dibuat lewat SQL Editor TIDAK otomatis masuk publication
+-- realtime. Tanpa baris di bawah ini, hook useLaporanRealtime tidak menerima
+-- event INSERT/UPDATE/DELETE dan dashboard tidak live-update.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND tablename = 'mbg_reports'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE mbg_reports;
+    END IF;
+END $$;

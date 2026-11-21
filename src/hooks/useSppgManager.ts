@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 import type { SppgData } from "@/types/sppg";
+import type { ToastCallback } from "@/types/dashboard";
 import { fetchSppgListApi } from "@/lib/api/sppg";
 
 interface UseSppgManagerOptions {
-  showToast?: (message: string, type?: "success" | "error") => void;
+  showToast?: ToastCallback;
   onLoaded?: (list: SppgData[]) => void;
 }
 

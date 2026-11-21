@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { Geist, Geist_Mono, Nunito } from "next/font/google";
 import "./globals.css";
 import PwaRegister from "@/components/PwaRegister";
@@ -59,13 +58,7 @@ export default function RootLayout({
         )}
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <meta name="theme-color" content="#0f172a" />
-        <Script
-          id="theme-init"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem("mbg_theme");if(t==="light"){document.documentElement.classList.add("light");document.documentElement.classList.remove("dark");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#f8fafc");}else{document.documentElement.classList.add("dark");document.documentElement.classList.remove("light");}}catch(e){}`,
-          }}
-        />
+        <script src="/theme-init.js" />
       </head>
       <body className="min-h-full flex flex-col font-[family-name:var(--font-nunito)]" suppressHydrationWarning>
         {children}

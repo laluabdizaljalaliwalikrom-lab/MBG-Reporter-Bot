@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, useEffect, useSyncExternalStore } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
   Bell,
   CheckCircle2,
@@ -109,8 +110,45 @@ function getThemeSnapshot() {
   return themeSnapshot;
 }
 
+const VALID_TABS: readonly DashboardTab[] = [
+  "dashboard",
+  "laporan",
+  "mingguan",
+  "riwayat",
+  "sppg",
+  "penerima",
+  "rekap",
+  "stiker",
+  "menu",
+  "pengaturan",
+] as const;
+
+function isValidTab(tab: string | null): tab is DashboardTab {
+  return VALID_TABS.includes(tab as DashboardTab);
+}
+
 export default function Dashboard() {
-  const [activeTab, setActiveTab] = useState<DashboardTab>("dashboard");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const tabFromUrl = searchParams.get("tab");
+  const activeTab: DashboardTab = isValidTab(tabFromUrl) ? tabFromUrl : "dashboard";
+
+  const setActiveTab = useCallback(
+    (nextTab: DashboardTab) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (nextTab === "dashboard") {
+        params.delete("tab");
+      } else {
+        params.set("tab", nextTab);
+      }
+      const query = params.toString();
+      const targetUrl = query ? `${pathname}?${query}` : pathname;
+      router.push(targetUrl, { scroll: false });
+    },
+    [pathname, router, searchParams]
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 

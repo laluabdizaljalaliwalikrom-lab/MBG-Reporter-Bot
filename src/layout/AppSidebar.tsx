@@ -7,7 +7,6 @@ import {
   ChefHat,
   ClipboardList,
   Clock,
-  Database,
   ExternalLink,
   FileSpreadsheet,
   FileText,
@@ -36,27 +35,30 @@ interface NavItem {
 }
 
 const MENU_UTAMA: NavItem[] = [
-  { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard className="w-5 h-5" /> },
-  { id: "laporan", label: "Laporan Harian", icon: <ClipboardList className="w-5 h-5" /> },
-  { id: "mingguan", label: "Laporan Mingguan", icon: <FileText className="w-5 h-5" /> },
-  { id: "riwayat", label: "Riwayat Laporan", icon: <Clock className="w-5 h-5" /> },
+  { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
+  { id: "laporan", label: "Laporan Harian", icon: <ClipboardList className="w-[18px] h-[18px]" /> },
+  { id: "mingguan", label: "Laporan Mingguan", icon: <FileText className="w-[18px] h-[18px]" /> },
+  { id: "riwayat", label: "Riwayat Laporan", icon: <Clock className="w-[18px] h-[18px]" /> },
 ];
 
-const MASTER_DATA: NavItem[] = [
-  { id: "penerima", label: "Penerima Manfaat", icon: <Users className="w-5 h-5" /> },
+const DAPUR_LOGISTIK: NavItem[] = [
+  { id: "menu", label: "Menu Planner", icon: <ChefHat className="w-[18px] h-[18px]" />, badge: "AI", badgeTone: "gold" },
+  { id: "po", label: "Preorder Bahan (PO)", icon: <ShoppingCart className="w-[18px] h-[18px]" />, badge: "SPPG", badgeTone: "green" },
+  { id: "operasional", label: "Operasional Dapur", icon: <Utensils className="w-[18px] h-[18px]" /> },
+  { id: "stok", label: "Manajemen Stok", icon: <Boxes className="w-[18px] h-[18px]" /> },
+  { id: "stiker", label: "Stiker Ompreng", icon: <Printer className="w-[18px] h-[18px]" /> },
 ];
 
-const FITUR_PENDUKUNG: NavItem[] = [
-  { id: "menu", label: "Menu Planner", icon: <ChefHat className="w-5 h-5" />, badge: "AI", badgeTone: "gold" },
-  { id: "po", label: "Preorder Bahan (PO)", icon: <ShoppingCart className="w-5 h-5" />, badge: "SPPG", badgeTone: "green" },
-  { id: "operasional", label: "Operasional Dapur", icon: <Utensils className="w-5 h-5" /> },
-  { id: "stok", label: "Manajemen Stok", icon: <Boxes className="w-5 h-5" /> },
-  { id: "absensi", label: "Absensi & Ompreng", icon: <UserCheck className="w-5 h-5" /> },
-  { id: "keuangan", label: "Keuangan & LPDH", icon: <Wallet className="w-5 h-5" /> },
-  { id: "rekap", label: "Rekap Distribusi", icon: <FileSpreadsheet className="w-5 h-5" /> },
-  { id: "stiker", label: "Stiker Ompreng", icon: <Printer className="w-5 h-5" /> },
-  { id: "sistem", label: "Manajemen Sistem", icon: <Shield className="w-5 h-5" /> },
-  { id: "pengaturan", label: "Pengaturan", icon: <Settings className="w-5 h-5" /> },
+const PENERIMA_SDM: NavItem[] = [
+  { id: "penerima", label: "Penerima Manfaat", icon: <Users className="w-[18px] h-[18px]" /> },
+  { id: "absensi", label: "Absensi & Ompreng", icon: <UserCheck className="w-[18px] h-[18px]" /> },
+  { id: "keuangan", label: "Keuangan & LPDH", icon: <Wallet className="w-[18px] h-[18px]" /> },
+  { id: "rekap", label: "Rekap Distribusi", icon: <FileSpreadsheet className="w-[18px] h-[18px]" /> },
+];
+
+const SISTEM_NAV: NavItem[] = [
+  { id: "sistem", label: "Manajemen Sistem", icon: <Shield className="w-[18px] h-[18px]" /> },
+  { id: "pengaturan", label: "Pengaturan", icon: <Settings className="w-[18px] h-[18px]" /> },
 ];
 
 interface AppSidebarProps {
@@ -79,13 +81,13 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
     <div>
       <h2
         className={cn(
-          "mb-3 text-[11px] font-semibold uppercase tracking-wider flex leading-5 text-gray-400 dark:text-gray-500",
+          "mb-2 text-[10px] font-bold uppercase tracking-wider flex leading-4 text-gray-400 dark:text-gray-500",
           !showFull ? "lg:justify-center" : "px-3"
         )}
       >
         {showFull ? title : "•••"}
       </h2>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-0.5">
         {items.map((item) => {
           const isActive = activeTab === item.id;
           return (
@@ -95,16 +97,16 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
                 onClick={() => handleNavClick(item.id)}
                 title={item.label}
                 className={cn(
-                  "group relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150",
+                  "group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150",
                   !showFull && "lg:justify-center lg:px-0",
                   isActive
-                    ? "bg-brand-50 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-300"
-                    : "text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white"
+                    ? "bg-brand-50/90 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-300"
+                    : "text-gray-700 hover:bg-gray-100/80 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white"
                 )}
               >
                 {/* BGN Gold active indicator bar */}
                 {isActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-bgn-gold" />
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-bgn-gold" />
                 )}
 
                 <span
@@ -125,7 +127,7 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
                 {showFull && item.badge && (
                   <span
                     className={cn(
-                      "px-2 py-0.5 text-[10px] font-bold uppercase rounded-full",
+                      "px-1.5 py-0.5 text-[9px] font-bold uppercase rounded-full leading-none",
                       item.badgeTone === "gold"
                         ? "bg-bgn-gold-50 text-bgn-gold-600 border border-bgn-gold/40 dark:bg-bgn-gold/15 dark:text-bgn-gold"
                         : "bg-success-50 text-success-700 border border-success-500/25 dark:bg-success-500/15 dark:text-bgn-green"
@@ -148,7 +150,7 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
       onMouseLeave={() => setIsHovered(false)}
       className={cn(
         "fixed top-0 left-0 z-50 flex h-screen flex-col border-r border-gray-200 bg-white text-gray-900 transition-all duration-300 ease-in-out dark:border-gray-800 dark:bg-gray-900 select-none print:hidden",
-        showFull ? "w-[290px]" : "w-[90px]",
+        showFull ? "w-[268px]" : "w-[82px]",
         isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}
     >
@@ -193,10 +195,11 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
       </div>
 
       {/* Navigation Links */}
-      <div className="flex flex-1 flex-col overflow-y-auto px-4 py-5 space-y-6 no-scrollbar">
+      <div className="flex flex-1 flex-col overflow-y-auto px-3.5 py-4 space-y-5 no-scrollbar">
         {renderGroup("Menu Utama", MENU_UTAMA)}
-        {renderGroup("Master Data", MASTER_DATA)}
-        {renderGroup("Fitur Pendukung", FITUR_PENDUKUNG)}
+        {renderGroup("Perencanaan & Dapur", DAPUR_LOGISTIK)}
+        {renderGroup("Penerima & SDM", PENERIMA_SDM)}
+        {renderGroup("Sistem", SISTEM_NAV)}
       </div>
 
       {/* Sidebar Bottom Card (Public Menu Link) */}

@@ -898,8 +898,8 @@ export default function Dashboard() {
   const mainContentMargin = isMobileOpen
     ? "ml-0"
     : isExpanded || isHovered
-    ? "lg:ml-[290px]"
-    : "lg:ml-[90px]";
+    ? "lg:ml-[268px]"
+    : "lg:ml-[82px]";
 
   return (
     <>
@@ -948,6 +948,10 @@ export default function Dashboard() {
                 onSelectReport={setSelectedReport}
                 onNavigateToRiwayat={() => {
                   setActiveTab("riwayat");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                onNavigateTab={(tab) => {
+                  setActiveTab(tab);
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               />

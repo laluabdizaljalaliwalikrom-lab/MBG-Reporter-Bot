@@ -4,7 +4,7 @@ import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
 import type { ApexOptions } from "apexcharts";
 import { useTheme } from "@/context/ThemeContext";
-import SbCard from "@/components/ui/SbCard";
+import ComponentCard from "@/components/common/ComponentCard";
 import type { Report } from "@/types/report";
 
 const ReactApexChart = dynamic(() => import("react-apexcharts"), {
@@ -182,22 +182,22 @@ export default function DistributionCharts({
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 md:gap-6">
       <div className="xl:col-span-8">
-        <SbCard
+        <ComponentCard
           title="Tren Distribusi Harian"
-          subtitle="Akumulasi porsi makanan per tanggal (7 hari laporan terakhir)"
+          desc="Akumulasi porsi makanan per tanggal (7 hari laporan terakhir)"
         >
           <div className="w-full overflow-x-auto no-scrollbar">
             <div className="min-w-[420px]">
               <ReactApexChart options={barOptions} series={barSeries} type="bar" height={280} />
             </div>
           </div>
-        </SbCard>
+        </ComponentCard>
       </div>
 
       <div className="xl:col-span-4">
-        <SbCard
+        <ComponentCard
           title="Proporsi Penerima Manfaat"
-          subtitle="Komposisi kelompok sasaran MBG"
+          desc="Komposisi kelompok sasaran MBG"
         >
           {hasDonutData ? (
             <ReactApexChart options={donutOptions} series={donutSeries} type="donut" height={280} />
@@ -206,7 +206,7 @@ export default function DistributionCharts({
               Belum ada data penerima manfaat untuk ditampilkan.
             </div>
           )}
-        </SbCard>
+        </ComponentCard>
       </div>
     </div>
   );

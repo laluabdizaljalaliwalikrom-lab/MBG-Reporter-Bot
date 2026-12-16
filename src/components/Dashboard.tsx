@@ -1,43 +1,21 @@
 "use client";
 
-import React, { useState, useMemo, useCallback, useEffect, useSyncExternalStore } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
-  Bell,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardList,
-  Clock,
-  Database,
-  Download,
-  Eye,
-  FileSpreadsheet,
-  FileText,
-  Filter,
-  Flame,
-  Globe,
-  HelpCircle,
-  History,
   Info,
-  LayoutDashboard,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Printer,
   RefreshCw,
-  Search,
-  Settings,
-  Sparkles,
-  Sun,
-  Trash2,
-  TrendingUp,
-  Upload,
   User,
   Users,
-  UtensilsCrossed,
   X,
 } from "lucide-react";
+
+import { useTheme } from "@/context/ThemeContext";
+import { useSidebar } from "@/context/SidebarContext";
+import AppSidebar from "@/layout/AppSidebar";
+import AppHeader from "@/layout/AppHeader";
+import Backdrop from "@/layout/Backdrop";
 
 import { useLaporanRealtime } from "@/lib/hooks/useLaporanRealtime";
 import { useSppgManager } from "@/hooks/useSppgManager";
@@ -46,7 +24,7 @@ import { useStickerManager } from "@/hooks/useStickerManager";
 import { fetchKelompokListApi } from "@/lib/api/kelompok";
 import { fetchBeneficiaryListApi } from "@/lib/api/penerima";
 import { downloadTemplateCsv } from "@/lib/csv";
-import { KATEGORI_OPTIONS, getSubKategoriOptions } from "@/lib/penerima-options";
+import { KATEGORI_OPTIONS, KELOMPOK_JENIS_DAPUR_ONLINE, getSubKategoriOptions } from "@/lib/penerima-options";
 import {
   DEFAULT_GEMINI_MODELS_TEXT,
   formatGeminiModels,
@@ -69,6 +47,12 @@ import PenerimaTab from "@/components/features/penerima/PenerimaTab";
 import RekapTab from "@/components/features/rekap/RekapTab";
 import SettingsTab from "@/components/features/settings/SettingsTab";
 import MBGMaker from "@/components/MBGMaker";
+import PurchaseOrderTab from "@/components/features/po/PurchaseOrderTab";
+import OperasionalTab from "@/components/features/operasional/OperasionalTab";
+import ManajemenStokTab from "@/components/features/stok/ManajemenStokTab";
+import AbsensiTab from "@/components/features/absensi/AbsensiTab";
+import KeuanganTab from "@/components/features/keuangan/KeuanganTab";
+import ManajemenSistemTab from "@/components/features/sistem/ManajemenSistemTab";
 
 // UI Components
 import SbModal from "@/components/ui/SbModal";
@@ -88,28 +72,6 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
-// Theme external store — single source of truth synced with the `light`/`dark` class on <html>
-let themeSnapshot: "dark" | "light" = "dark";
-const themeListeners = new Set<() => void>();
-
-function setThemeSnapshot(next: "dark" | "light") {
-  if (themeSnapshot !== next) {
-    themeSnapshot = next;
-    themeListeners.forEach((listener) => listener());
-  }
-}
-
-function subscribeTheme(onChange: () => void) {
-  themeListeners.add(onChange);
-  return () => {
-    themeListeners.delete(onChange);
-  };
-}
-
-function getThemeSnapshot() {
-  return themeSnapshot;
-}
-
 const VALID_TABS: readonly DashboardTab[] = [
   "dashboard",
   "laporan",
@@ -120,6 +82,12 @@ const VALID_TABS: readonly DashboardTab[] = [
   "rekap",
   "stiker",
   "menu",
+  "po",
+  "operasional",
+  "stok",
+  "absensi",
+  "keuangan",
+  "sistem",
   "pengaturan",
 ] as const;
 
@@ -149,14 +117,33 @@ export default function Dashboard() {
     },
     [pathname, router, searchParams]
   );
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { isExpanded, isHovered, isMobileOpen } = useSidebar();
+  const { theme, toggleTheme } = useTheme();
+  const [targetMenuIdForPo, setTargetMenuIdForPo] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
+  const [authUser, setAuthUser] = useState<{ nama_lengkap: string; role_name: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.status === "success" && json.data) {
+          setAuthUser({ nama_lengkap: json.data.nama_lengkap, role_name: json.data.role_name });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }, [router]);
 
   // Realtime reports
   const { reports: dbReports, setReports: setDbReports, loading: reportsLoading } = useLaporanRealtime();
@@ -349,37 +336,7 @@ export default function Dashboard() {
     return caption;
   }, []);
 
-  // Theme State
-  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => "dark" as const);
-
-  useEffect(() => {
-    const applied: "dark" | "light" = document.documentElement.classList.contains("light") ? "light" : "dark";
-    setThemeSnapshot(applied);
-  }, []);
-
-  useEffect(() => {
-    if (theme === "light") {
-      document.documentElement.classList.add("light");
-      document.documentElement.classList.remove("dark");
-    } else {
-      document.documentElement.classList.add("dark");
-      document.documentElement.classList.remove("light");
-    }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute("content", theme === "light" ? "#f8fafc" : "#0f172a");
-    }
-  }, [theme]);
-
-  const toggleTheme = () => {
-    const nextTheme = theme === "dark" ? "light" : "dark";
-    try {
-      localStorage.setItem("mbg_theme", nextTheme);
-    } catch {
-      // ignore
-    }
-    setThemeSnapshot(nextTheme);
-  };
+  // Theme managed by ThemeContext (useTheme)
 
   // Open sticker from report item
   const openStickerFromReport = useCallback(
@@ -522,21 +479,29 @@ export default function Dashboard() {
   };
 
   // Penerima Manfaat & Kelompok States
-  const JENIS_KELOMPOK = ["Sekolah", "Posyandu", "PKBM", "PES", "Lainnya"];
+  const JENIS_KELOMPOK = [...KELOMPOK_JENIS_DAPUR_ONLINE];
   const [kelompokList, setKelompokList] = useState<KelompokData[]>([]);
   const [loadingKelompok, setLoadingKelompok] = useState(false);
   const [kelompokForm, setKelompokForm] = useState<KelompokData>({
     sppg_id: null,
     nama_kelompok: "",
-    jenis: "Sekolah",
+    jenis: "SD/MI",
     kode: "",
-    kategori: "",
+    kategori: "SD/MI",
     nama_kader: "",
+    jabatan_pic: "",
     telepon: "",
     email: "",
     alamat: "",
     kontak: "",
     catatan: "",
+    porsi_kecil: 0,
+    porsi_besar: 0,
+    guru: 0,
+    balita: 0,
+    bumil: 0,
+    busui: 0,
+    lainnya: 0,
   });
   const [editingKelompokId, setEditingKelompokId] = useState<string | null>(null);
   const [showKelompokModal, setShowKelompokModal] = useState(false);
@@ -762,15 +727,23 @@ export default function Dashboard() {
         setKelompokForm({
           sppg_id: kelompokForm.sppg_id,
           nama_kelompok: "",
-          jenis: "Sekolah",
+          jenis: "SD/MI",
           kode: "",
-          kategori: "",
+          kategori: "SD/MI",
           nama_kader: "",
+          jabatan_pic: "",
           telepon: "",
           email: "",
           alamat: "",
           kontak: "",
           catatan: "",
+          porsi_kecil: 0,
+          porsi_besar: 0,
+          guru: 0,
+          balita: 0,
+          bumil: 0,
+          busui: 0,
+          lainnya: 0,
         });
         setEditingKelompokId(null);
         setShowKelompokModal(false);
@@ -790,15 +763,23 @@ export default function Dashboard() {
       id: k.id,
       sppg_id: k.sppg_id || null,
       nama_kelompok: k.nama_kelompok || "",
-      jenis: k.jenis || "Sekolah",
+      jenis: k.jenis || "SD/MI",
       kode: k.kode || "",
-      kategori: k.kategori || "",
+      kategori: k.kategori || k.jenis || "",
       nama_kader: k.nama_kader || "",
+      jabatan_pic: k.jabatan_pic || "",
       telepon: k.telepon || "",
       email: k.email || "",
       alamat: k.alamat || "",
       kontak: k.kontak || "",
       catatan: k.catatan || "",
+      porsi_kecil: k.porsi_kecil || 0,
+      porsi_besar: k.porsi_besar || 0,
+      guru: k.guru || 0,
+      balita: k.balita || 0,
+      bumil: k.bumil || 0,
+      busui: k.busui || 0,
+      lainnya: k.lainnya || 0,
     });
     setEditingKelompokId(k.id || null);
     setShowKelompokModal(true);
@@ -914,315 +895,31 @@ export default function Dashboard() {
     }
   };
 
+  const mainContentMargin = isMobileOpen
+    ? "ml-0"
+    : isExpanded || isHovered
+    ? "lg:ml-[290px]"
+    : "lg:ml-[90px]";
+
   return (
     <>
-      <div id="app-root" className="min-h-screen bg-[#f8f9fc] dark:bg-[#111827] text-[#5a5c69] dark:text-[#d1d5db] font-sans flex antialiased">
-        {/* Mobile Sidebar Backdrop */}
-        {sidebarOpen && (
-          <div
-            onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-xs transition-opacity"
-          />
-        )}
-
-        {/* --- SIDEBAR (SB ADMIN 2 GRADIENT) --- */}
-        <aside
-          className={`fixed top-0 bottom-0 left-0 z-50 flex flex-col transition-all duration-300 ease-in-out select-none shadow-xl ${
-            sidebarCollapsed ? "w-16" : "w-64"
-          } ${
-            sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-          }`}
-          style={{
-            background: "linear-gradient(180deg, #4e73df 10%, #224abe 100%)",
-          }}
-        >
-          {/* Brand Header */}
-          <div className="h-16 flex items-center justify-between px-4 border-b border-white/15 shrink-0">
-            <button
-              onClick={() => {
-                setActiveTab("dashboard");
-                setSidebarOpen(false);
-              }}
-              className="flex items-center gap-3 text-white font-extrabold tracking-wider overflow-hidden group text-left cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-full bg-white/10 group-hover:bg-white/20 flex items-center justify-center shrink-0 border border-white/20 transition-all">
-                <UtensilsCrossed size={18} className="text-white" />
-              </div>
-              {!sidebarCollapsed && (
-                <div className="leading-tight">
-                  <span className="text-sm block font-black uppercase text-white drop-shadow-xs">MBG REPORTER</span>
-                  <span className="text-[10px] text-white/70 font-semibold tracking-normal">Badan Gizi Nasional</span>
-                </div>
-              )}
-            </button>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="lg:hidden text-white/70 hover:text-white p-1 rounded-sm"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Navigation Links */}
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1 scrollbar-thin scrollbar-thumb-white/20">
-            {!sidebarCollapsed && (
-              <div className="px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-white/40">
-                MENU UTAMA
-              </div>
-            )}
-            <button
-              onClick={() => {
-                setActiveTab("dashboard");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "dashboard"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Dashboard"
-            >
-              <LayoutDashboard size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Dashboard</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("laporan");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "laporan"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Laporan Harian"
-            >
-              <ClipboardList size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Laporan Harian</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("mingguan");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "mingguan"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Laporan Mingguan"
-            >
-              <FileText size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Laporan Mingguan</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("riwayat");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "riwayat"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Riwayat Laporan"
-            >
-              <Clock size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Riwayat Laporan</span>}
-            </button>
-
-            <hr className="border-t border-white/15 my-2 mx-2" />
-
-            {/* Section: MASTER DATA */}
-            {!sidebarCollapsed && (
-              <div className="px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-white/40">
-                MASTER DATA
-              </div>
-            )}
-            <button
-              onClick={() => {
-                setActiveTab("sppg");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "sppg"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Data SPPG"
-            >
-              <Database size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Data SPPG</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("penerima");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "penerima"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Penerima Manfaat"
-            >
-              <Users size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Penerima Manfaat</span>}
-            </button>
-
-            <hr className="border-t border-white/15 my-2 mx-2" />
-
-            {/* Section: FITUR PENDUKUNG */}
-            {!sidebarCollapsed && (
-              <div className="px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-white/40">
-                FITUR PENDUKUNG
-              </div>
-            )}
-            <button
-              onClick={() => {
-                setActiveTab("rekap");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "rekap"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Rekap Distribusi"
-            >
-              <FileSpreadsheet size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Rekap Distribusi</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("stiker");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "stiker"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Stiker Ompreng"
-            >
-              <Printer size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Stiker Ompreng</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("menu");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "menu"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="MBG Maker (AI)"
-            >
-              <Sparkles size={18} className="shrink-0 text-amber-300" />
-              {!sidebarCollapsed && <span className="text-xs font-bold text-amber-200">MBG Maker (AI)</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab("pengaturan");
-                setSidebarOpen(false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 whitespace-nowrap overflow-hidden ${
-                activeTab === "pengaturan"
-                  ? "bg-white/20 text-white font-bold shadow-sm"
-                  : "text-white/80 hover:bg-white/10 hover:text-white font-semibold"
-              }`}
-              title="Pengaturan"
-            >
-              <Settings size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="text-xs">Pengaturan</span>}
-            </button>
-          </nav>
-
-          {/* Sidebar Collapse Toggle */}
-          <div className="hidden lg:flex items-center justify-center p-3 border-t border-white/15">
-            <button
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
-              title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            >
-              {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-            </button>
-          </div>
-        </aside>
+      <div id="app-root" className="min-h-screen bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100 xl:flex antialiased">
+        <AppSidebar activeTab={activeTab} onSelectTab={setActiveTab} />
+        <Backdrop />
 
         {/* --- MAIN CONTENT WRAPPER --- */}
         <div
-          className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${
-            sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"
-          }`}
+          className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ease-in-out ${mainContentMargin}`}
         >
-          {/* Topbar Header (SB Admin 2) */}
-          <header className="h-16 bg-white dark:bg-[#1f2937] border-b border-[#e3e6f0] dark:border-gray-800 shadow-xs flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-md text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                title="Buka Menu"
-              >
-                <PanelLeftOpen size={20} />
-              </button>
-              <button
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                className="hidden lg:flex p-2 rounded-md text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              >
-                {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* Theme Toggle Button */}
-              <button
-                onClick={toggleTheme}
-                className="p-2 rounded-full text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
-              >
-                {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-              </button>
-
-              <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-1" />
-
-              {/* User Avatar */}
-              <div className="flex items-center gap-2 pl-1">
-                <div className="w-8 h-8 rounded-full bg-[#4e73df] text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                  P
-                </div>
-                <div className="hidden sm:block text-left">
-                  <span className="text-xs font-bold text-gray-700 dark:text-gray-200 block leading-tight">
-                    {userProfile.name}
-                  </span>
-                  <span className="text-[10px] text-gray-400 block leading-tight">Admin SPPG</span>
-                </div>
-              </div>
-            </div>
-          </header>
+          <AppHeader
+            userName={authUser?.nama_lengkap || userProfile.name}
+            userRole={authUser?.role_name ? `${authUser.role_name} • BGN` : "Admin SPPG • BGN"}
+            onSelectTab={setActiveTab}
+            onLogout={handleLogout}
+          />
 
           {/* Main Body Content */}
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+          <main className="flex-1 mx-auto w-full max-w-(--breakpoint-2xl) p-4 md:p-6 space-y-6">
             {/* Toast Notification */}
             {settingsToast.show && (
               <div
@@ -1307,17 +1004,30 @@ export default function Dashboard() {
                   setKelompokForm({
                     sppg_id: kelompokFilterSppg || null,
                     nama_kelompok: "",
-                    jenis: "Sekolah",
+                    jenis: "SD/MI",
                     kode: "",
-                    kategori: "",
+                    kategori: "SD/MI",
                     nama_kader: "",
+                    jabatan_pic: "",
                     telepon: "",
                     email: "",
                     alamat: "",
                     kontak: "",
                     catatan: "",
+                    porsi_kecil: 0,
+                    porsi_besar: 0,
+                    guru: 0,
+                    balita: 0,
+                    bumil: 0,
+                    busui: 0,
+                    lainnya: 0,
                   });
                   setShowKelompokModal(true);
+                }}
+                onRefreshKelompok={() => {
+                  fetchKelompokList();
+                  fetchSppgList();
+                  showSettingsToast("Data penerima manfaat berhasil disinkronkan dari Dapur Online!", "success");
                 }}
                 onOpenKpmImport={() => {
                   setKpmImportSppgId(kelompokFilterSppg || "");
@@ -1376,38 +1086,36 @@ export default function Dashboard() {
             {/* TAB: REKAP DISTRIBUSI */}
             {activeTab === "rekap" && <RekapTab sppgList={sppgList} />}
 
-            {/* TAB: MASTER DATA SPPG */}
+            {/* TAB: MASTER DATA SPPG (DIALIHKAN KE MANAJEMEN SISTEM) */}
             {activeTab === "sppg" && (
-              <SppgTab
-                loading={loadingSppg}
+              <ManajemenSistemTab
                 sppgList={sppgList}
-                search={sppgSearch}
-                onSearchChange={setSppgSearch}
-                onAdd={() => {
-                  setEditingSppgId(null);
-                  setSppgForm({
-                    nama_sppg: "",
-                    porsi_kecil: 0,
-                    porsi_besar: 0,
-                    balita: 0,
-                    bumil: 0,
-                    busui: 0,
-                    kepala_sppg: "",
-                    pengawas_gizi: "",
-                    kontak_pengaduan: "",
-                    tiktok: "",
-                    instagram: "",
-                    sub_wilayah: "",
-                  });
-                  setShowSppgModal(true);
-                }}
-                onEdit={handleEditSppg}
-                onDelete={handleDeleteSppg}
+                showToast={showSettingsToast}
+                onRefreshSppg={fetchSppgList}
+                initialSubTab="sppg"
               />
             )}
 
-            {/* TAB: MBG MAKER */}
-            {activeTab === "menu" && <MBGMaker sppgList={sppgList} />}
+            {/* TAB: MENU PLANNER */}
+            {activeTab === "menu" && (
+              <MBGMaker
+                sppgList={sppgList}
+                onNavigateToPo={(menuId) => {
+                  setTargetMenuIdForPo(menuId);
+                  setActiveTab("po");
+                }}
+              />
+            )}
+
+            {/* TAB: PREORDER BAHAN (PO) */}
+            {activeTab === "po" && (
+              <PurchaseOrderTab
+                sppgList={sppgList}
+                showToast={showSettingsToast}
+                initialMenuId={targetMenuIdForPo}
+                onClearInitialMenuId={() => setTargetMenuIdForPo(null)}
+              />
+            )}
 
             {/* TAB: STIKER OMPRENG STANDALONE */}
             {activeTab === "stiker" && (
@@ -1416,6 +1124,35 @@ export default function Dashboard() {
                 sppgList={sppgList}
                 reports={reports}
                 showToast={showSettingsToast}
+              />
+            )}
+
+            {/* TAB: OPERASIONAL DAPUR */}
+            {activeTab === "operasional" && (
+              <OperasionalTab sppgList={sppgList} showToast={showSettingsToast} />
+            )}
+
+            {/* TAB: MANAJEMEN STOK */}
+            {activeTab === "stok" && (
+              <ManajemenStokTab sppgList={sppgList} showToast={showSettingsToast} />
+            )}
+
+            {/* TAB: ABSENSI & OMPRENG */}
+            {activeTab === "absensi" && (
+              <AbsensiTab sppgList={sppgList} kelompokList={kelompokList} showToast={showSettingsToast} />
+            )}
+
+            {/* TAB: KEUANGAN & LPDH */}
+            {activeTab === "keuangan" && (
+              <KeuanganTab sppgList={sppgList} showToast={showSettingsToast} />
+            )}
+
+            {/* TAB: MANAJEMEN SISTEM */}
+            {activeTab === "sistem" && (
+              <ManajemenSistemTab
+                sppgList={sppgList}
+                showToast={showSettingsToast}
+                onRefreshSppg={fetchSppgList}
               />
             )}
 
@@ -1480,7 +1217,7 @@ export default function Dashboard() {
             isGeneratingTemplate={reportForm.isGeneratingPosterTemplate}
             isConfirming={reportForm.formIsConfirming}
             loadingAction={reportForm.previewLoadingAction}
-            onClose={() => reportForm.handleConfirmReport("cancel")}
+            onClose={reportForm.handleRevisePreview}
             onTemplateChange={reportForm.handleTemplateChangeInPreview}
             onConfirm={reportForm.handleConfirmReport}
             showToast={showSettingsToast}
@@ -1793,58 +1530,117 @@ export default function Dashboard() {
                     required
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider">
-                    Jenis
-                  </label>
-                  <select
-                    value={kelompokForm.jenis}
-                    onChange={(e) => setKelompokForm({ ...kelompokForm, jenis: e.target.value })}
-                    className="w-full p-2.5 bg-[#f8f9fc] dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-xs text-[#5a5c69] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] transition-colors"
-                  >
-                    {JENIS_KELOMPOK.map((j) => (
-                      <option key={j} value={j}>
-                        {j}
-                      </option>
-                    ))}
-                  </select>
-                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider">
-                      Kode
+                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                      Kategori Unit (Standar Dapur Online)
+                    </label>
+                    <select
+                      value={kelompokForm.jenis}
+                      onChange={(e) => setKelompokForm({ ...kelompokForm, jenis: e.target.value, kategori: e.target.value })}
+                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                    >
+                      {JENIS_KELOMPOK.map((j) => (
+                        <option key={j} value={j}>
+                          {j}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                      Kode Unit
                     </label>
                     <input
                       type="text"
                       value={kelompokForm.kode}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, kode: e.target.value })}
-                      className="w-full p-2.5 bg-[#f8f9fc] dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-xs text-[#5a5c69] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] transition-colors"
+                      placeholder="Contoh: DO-481"
+                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
                     />
                   </div>
+                </div>
+
+                {/* Rincian Porsi Standar Dapur Online */}
+                <div className="p-3 rounded-xl bg-brand-25 dark:bg-white/[0.03] border border-brand-100 dark:border-gray-700 space-y-2">
+                  <span className="text-[11px] font-bold text-brand-700 dark:text-bgn-gold uppercase tracking-wider block">
+                    Rincian Porsi Penerima Manfaat
+                  </span>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {[
+                      { key: "porsi_kecil", label: "P. Kecil" },
+                      { key: "porsi_besar", label: "P. Besar" },
+                      { key: "guru", label: "Guru" },
+                      { key: "balita", label: "Balita" },
+                      { key: "bumil", label: "Bumil" },
+                      { key: "busui", label: "Busui" },
+                    ].map((f) => (
+                      <div key={f.key}>
+                        <label className="text-[10px] font-semibold text-gray-600 dark:text-gray-400 block">{f.label}</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={(kelompokForm[f.key as keyof KelompokData] as number) || 0}
+                          onChange={(e) =>
+                            setKelompokForm({ ...kelompokForm, [f.key]: Number(e.target.value) || 0 })
+                          }
+                          className="w-full mt-0.5 p-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg text-xs font-bold text-right text-gray-800 dark:text-gray-100 outline-none focus:border-brand-500"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider">
+                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                       Nama PIC
                     </label>
                     <input
                       type="text"
                       value={kelompokForm.nama_kader}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, nama_kader: e.target.value })}
-                      className="w-full p-2.5 bg-[#f8f9fc] dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-xs text-[#5a5c69] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] transition-colors"
+                      placeholder="Kepala Sekolah / Kader"
+                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                      Jabatan PIC
+                    </label>
+                    <input
+                      type="text"
+                      value={kelompokForm.jabatan_pic || ""}
+                      onChange={(e) => setKelompokForm({ ...kelompokForm, jabatan_pic: e.target.value })}
+                      placeholder="Kepala sekolah / Kader"
+                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                      No. Telepon
+                    </label>
+                    <input
+                      type="text"
+                      value={kelompokForm.telepon}
+                      onChange={(e) => setKelompokForm({ ...kelompokForm, telepon: e.target.value })}
+                      placeholder="08..."
+                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
                     />
                   </div>
                 </div>
-                <div className="flex justify-end gap-2 pt-3 border-t border-[#e3e6f0] dark:border-gray-700">
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-700">
                   <button
                     type="button"
                     onClick={() => setShowKelompokModal(false)}
-                    className="px-4 py-2 bg-[#858796] hover:bg-[#717384] text-white rounded text-xs font-bold"
+                    className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-xl text-xs font-bold"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={kelompokSubmitting}
-                    className="px-4 py-2 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded text-xs font-bold disabled:opacity-50"
+                    className="px-4 py-2 bg-brand-500 hover:bg-brand-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
                   >
                     {kelompokSubmitting ? "Menyimpan..." : "Simpan"}
                   </button>

@@ -99,15 +99,15 @@ export default function InfoMenuPublicPage({
     : "-";
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center p-4 sm:p-6 antialiased selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col items-center p-4 sm:p-6 antialiased selection:bg-bgn-gold selection:text-bgn-navy">
       {/* Container Mobile First Card */}
       <div className="w-full max-w-lg space-y-4 my-auto">
         {/* Header Branding BGN */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 shadow-2xl backdrop-blur-md relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-40 h-40 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="bg-bgn-navy border border-bgn-gold/30 rounded-3xl p-5 shadow-theme-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-44 h-44 bg-bgn-gold/15 rounded-full blur-3xl pointer-events-none" />
           
-          <div className="flex items-center gap-3.5 border-b border-slate-800/80 pb-4">
-            <div className="w-14 h-14 bg-white rounded-2xl p-1.5 flex items-center justify-center shrink-0 shadow-md shadow-black/20">
+          <div className="flex items-center gap-3.5 border-b border-white/10 pb-4">
+            <div className="w-14 h-14 bg-white rounded-2xl p-1.5 flex items-center justify-center shrink-0 shadow-md shadow-black/20 ring-2 ring-bgn-gold/40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/logo-bgn-new.png"
@@ -116,25 +116,25 @@ export default function InfoMenuPublicPage({
               />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest block">
+              <span className="text-[10px] font-bold text-bgn-gold uppercase tracking-widest block">
                 BADAN GIZI NASIONAL
               </span>
-              <h1 className="text-base sm:text-lg font-black text-white truncate leading-tight">
+              <h1 className="text-base sm:text-lg font-extrabold text-white truncate leading-tight">
                 {sppgName}
               </h1>
-              <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                <MapPin size={12} className="text-emerald-400 shrink-0" />
+              <p className="text-xs text-bgn-sky/90 flex items-center gap-1 mt-0.5">
+                <MapPin size={12} className="text-bgn-gold shrink-0" />
                 <span>Informasi Resmi Makanan Bergizi Gratis (MBG)</span>
               </p>
             </div>
           </div>
 
-          <div className="mt-3 flex items-center justify-between text-xs text-slate-300">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-300">
-              <Calendar size={14} className="text-emerald-400" />
+          <div className="mt-3 flex items-center justify-between text-xs text-gray-200">
+            <div className="flex items-center gap-1.5 font-semibold text-gray-200">
+              <Calendar size={14} className="text-bgn-gold" />
               <span suppressHydrationWarning>{fmtDate}</span>
             </div>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-bgn-green/15 text-bgn-green border border-bgn-green/30">
               <ShieldCheck size={12} /> Terverifikasi
             </span>
           </div>

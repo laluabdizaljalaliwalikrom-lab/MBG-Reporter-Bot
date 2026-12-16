@@ -678,16 +678,39 @@ export async function generatePoster(reportId: string, templateId: string = '1')
     throw new Error('Report not found');
   }
 
-  // 1.5. Fetch photo and convert to base64 if it exists
-  let embeddedPhotoUrl = report.photo_url;
-  if (embeddedPhotoUrl) {
+  // 1.5. Fetch photo and convert to base64 if it exists (Satori only supports PNG, JPEG, GIF)
+  let embeddedPhotoUrl = '';
+  if (report.photo_url) {
     try {
-      const imgResponse = await fetch(embeddedPhotoUrl);
+      const imgResponse = await fetch(report.photo_url);
       if (imgResponse.ok) {
-        const arrayBuffer = await imgResponse.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
-        const contentType = imgResponse.headers.get('content-type') || 'image/jpeg';
-        embeddedPhotoUrl = `data:${contentType};base64,${base64}`;
+        const buffer = Buffer.from(await imgResponse.arrayBuffer());
+        const isPng =
+          buffer.length >= 8 &&
+          buffer[0] === 0x89 &&
+          buffer[1] === 0x50 &&
+          buffer[2] === 0x4e &&
+          buffer[3] === 0x47;
+        const isJpeg =
+          buffer.length >= 3 &&
+          buffer[0] === 0xff &&
+          buffer[1] === 0xd8 &&
+          buffer[2] === 0xff;
+        const isGif =
+          buffer.length >= 6 &&
+          buffer[0] === 0x47 &&
+          buffer[1] === 0x49 &&
+          buffer[2] === 0x46 &&
+          buffer[3] === 0x38;
+
+        if (isPng || isJpeg || isGif) {
+          const detectedMime = isPng ? 'image/png' : isJpeg ? 'image/jpeg' : 'image/gif';
+          embeddedPhotoUrl = `data:${detectedMime};base64,${buffer.toString('base64')}`;
+        } else {
+          console.warn(
+            `Unsupported or corrupt photo format for report ${reportId}, skipping photo in poster.`
+          );
+        }
       }
     } catch (e) {
       console.error('Failed to embed photo in poster generation:', e);
@@ -785,36 +808,44 @@ export async function generatePoster(reportId: string, templateId: string = '1')
     kontakPengaduan: sppgRefData?.kontak_pengaduan || '',
   };
 
-  // Select Template Builder based on templateId
-  let templateNode;
-  switch (String(templateId)) {
-    case '2':
-      templateNode = buildTemplate2(templateParams);
-      break;
-    case '3':
-      templateNode = buildTemplate3(templateParams);
-      break;
-    case '4':
-      templateNode = buildTemplate4(templateParams);
-      break;
-    case '5':
-      templateNode = buildTemplate5(templateParams);
-      break;
-    case '6':
-      templateNode = buildTemplate6(templateParams);
-      break;
-    case '1':
-    default:
-      templateNode = buildTemplate1(templateParams);
-      break;
-  }
+  const buildTemplateNode = (params: typeof templateParams) => {
+    switch (String(templateId)) {
+      case '2':
+        return buildTemplate2(params);
+      case '3':
+        return buildTemplate3(params);
+      case '4':
+        return buildTemplate4(params);
+      case '5':
+        return buildTemplate5(params);
+      case '6':
+        return buildTemplate6(params);
+      case '1':
+      default:
+        return buildTemplate1(params);
+    }
+  };
 
-  // 3. Render HTML to SVG
-  const svg = await satori(templateNode, {
+  // 3. Render HTML to SVG (fallback without photo if Satori fails parsing the embedded photo)
+  const satoriOptions = {
     width: 1080,
     height: 1350,
-    fonts: [{ name: 'Poppins', data: fontData, weight: 700, style: 'normal' }],
-  });
+    fonts: [{ name: 'Poppins', data: fontData, weight: 700 as const, style: 'normal' as const }],
+  };
+
+  let svg: string;
+  try {
+    svg = await satori(buildTemplateNode(templateParams), satoriOptions);
+  } catch (satoriErr) {
+    if (!embeddedPhotoUrl) {
+      throw satoriErr;
+    }
+    console.warn('Satori failed with embedded photo, retrying without photo:', satoriErr);
+    svg = await satori(
+      buildTemplateNode({ ...templateParams, embeddedPhotoUrl: '' }),
+      satoriOptions
+    );
+  }
 
   // 4. Convert SVG to PNG
   const resvg = new Resvg(svg, { background: 'rgba(255, 255, 255, 1)' });

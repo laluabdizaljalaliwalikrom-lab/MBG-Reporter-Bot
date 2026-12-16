@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { cn } from "@/utils/cn";
 
 interface SbModalProps {
   open: boolean;
@@ -23,13 +24,12 @@ export default function SbModal({
   widthClassName = "max-w-2xl",
   className = "",
 }: SbModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Lock body scroll when modal is open
   useEffect(() => {
     if (open && mounted) {
       const originalOverflow = document.body.style.overflow;
@@ -40,7 +40,6 @@ export default function SbModal({
     }
   }, [open, mounted]);
 
-  // Handle ESC key to close
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -54,11 +53,10 @@ export default function SbModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-xs transition-opacity duration-200"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-md transition-opacity duration-200"
       role="dialog"
       aria-modal="true"
     >
-      {/* Backdrop click */}
       <div
         className="fixed inset-0"
         onClick={onClose}
@@ -66,15 +64,19 @@ export default function SbModal({
       />
 
       <div
-        className={`relative z-10 w-full ${widthClassName} bg-white dark:bg-[#1f2937] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-2xl overflow-hidden ${className}`}
+        className={cn(
+          "relative z-10 w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl shadow-theme-xl overflow-hidden",
+          widthClassName,
+          className
+        )}
       >
         {(title || subtitle) && (
-          <div className="px-5 sm:px-6 py-4 bg-[#f8f9fc] dark:bg-gray-800/90 border-b border-[#e3e6f0] dark:border-gray-700 flex items-center justify-between gap-3">
+          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3">
             <div>
               {title && (
-                <h6 className="text-sm sm:text-base font-bold text-[#4e73df] uppercase tracking-wide">
+                <h3 className="text-base sm:text-lg font-bold text-gray-800 dark:text-white/90">
                   {title}
-                </h6>
+                </h3>
               )}
               {subtitle && (
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{subtitle}</p>
@@ -84,7 +86,7 @@ export default function SbModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white transition-colors"
                 aria-label="Tutup"
               >
                 <X size={18} />

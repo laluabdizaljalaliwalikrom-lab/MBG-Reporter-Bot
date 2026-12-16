@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { callGemini } from "@/lib/gemini-server";
 import {
   buildMenuSchema,
@@ -105,8 +105,9 @@ Kembalikan HANYA JSON valid dengan struktur berikut (hanya kunci varian di atas)
         { "nama_bahan": "Pisang", "kategori": "buah", "jumlah_per_porsi": 80, "satuan": "gram" }
       ],
       "resep": "Deskripsi singkat resep dan bumbu utama",
-      "langkah_persiapan": ["Langkah 1", "Langkah 2"],
-      "langkah_pengolahan": ["Langkah 1", "Langkah 2"],
+      "langkah_persiapan": ["Langkah persiapan bahan 1 (penimbangan & pembersihan)", "Langkah persiapan 2"],
+      "langkah_pengolahan": ["Langkah memasak / pengolahan 1 (suhu aman)", "Langkah memasak 2"],
+      "langkah_penyajian": ["Langkah pemorsian ke sekat ompreng", "Langkah penutupan & kontrol suhu saji"],
       "nilai_gizi": {
         "energi": 680,
         "protein": 26,
@@ -165,6 +166,7 @@ Kembalikan HANYA JSON valid:
   "resep": "string",
   "langkah_persiapan": ["string"],
   "langkah_pengolahan": ["string"],
+  "langkah_penyajian": ["string"],
   "nilai_gizi": {
     "energi": 0,
     "protein": 0,

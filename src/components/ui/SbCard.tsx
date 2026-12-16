@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "@/utils/cn";
 
 interface SbCardProps {
   children: ReactNode;
@@ -19,25 +20,29 @@ export default function SbCard({
 }: SbCardProps) {
   return (
     <div
-      className={`bg-white dark:bg-[#1f2937] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm hover:shadow transition-shadow ${className}`}
+      className={cn(
+        "rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] transition-shadow",
+        className
+      )}
     >
       {(title || subtitle || actions) && (
-        <div className="px-4 sm:px-6 py-3.5 bg-[#f8f9fc] dark:bg-gray-800/90 border-b border-[#e3e6f0] dark:border-gray-700 flex items-center justify-between gap-3">
-          <div>
+        <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             {title && (
-              <h6 className="m-0 font-bold text-[#4e73df] uppercase tracking-wide text-xs sm:text-sm">
+              <h3 className="m-0 text-base font-semibold text-gray-800 dark:text-white/90 truncate">
                 {title}
-              </h6>
+              </h3>
             )}
             {subtitle && (
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{subtitle}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{subtitle}</p>
             )}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </div>
       )}
-      <div className={`p-4 sm:p-6 text-gray-700 dark:text-gray-300 ${contentClassName}`}>{children}</div>
+      <div className={cn("p-4 sm:p-6 text-gray-700 dark:text-gray-300", contentClassName)}>
+        {children}
+      </div>
     </div>
   );
 }
-

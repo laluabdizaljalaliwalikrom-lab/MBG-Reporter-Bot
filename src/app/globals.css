@@ -3,447 +3,160 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  /* SB Admin 2 palette */
-  --color-sb-primary: #4e73df;
-  --color-sb-secondary: #858796;
-  --color-sb-success: #1cc88a;
-  --color-sb-info: #36b9cc;
-  --color-sb-warning: #f6c23e;
-  --color-sb-danger: #e74a3b;
-  --color-sb-light: #f2f2f2;
-  --color-sb-dark: #252525;
-  --color-sb-body: #6e707e;
-  --color-sb-surface: #f8f9fc;
+  --font-outfit: var(--font-outfit), "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
-  /* Dark shell and card tokens aligned with Tailwind's slate scale */
-  --color-sb-shell: #111827;
-  --color-sb-card: #1f2937;
-  --color-sb-border: #374151;
-  --color-sb-text: #9ca3af;
+  /* TailAdmin Typography Scale */
+  --text-title-2xl: 72px;
+  --text-title-2xl--line-height: 90px;
+  --text-title-xl: 60px;
+  --text-title-xl--line-height: 72px;
+  --text-title-lg: 48px;
+  --text-title-lg--line-height: 60px;
+  --text-title-md: 36px;
+  --text-title-md--line-height: 44px;
+  --text-title-sm: 30px;
+  --text-title-sm--line-height: 38px;
+  --text-theme-xl: 20px;
+  --text-theme-xl--line-height: 30px;
+  --text-theme-sm: 14px;
+  --text-theme-sm--line-height: 20px;
+  --text-theme-xs: 12px;
+  --text-theme-xs--line-height: 18px;
 
-  /* SB Admin 2 typography */
-  --font-nunito: var(--font-nunito), "Segoe UI", sans-serif;
+  /* Badan Gizi Nasional (BGN) Official Brand Scale (#071e49 Navy) */
+  --color-brand-25: #f2f5fc;
+  --color-brand-50: #e8eef9;
+  --color-brand-100: #cddaf3;
+  --color-brand-200: #9cb4e6;
+  --color-brand-300: #668bd6;
+  --color-brand-400: #3b69c9;
+  --color-brand-500: #0e357a;
+  --color-brand-600: #0a2a66;
+  --color-brand-700: #071e49;
+  --color-brand-800: #06183b;
+  --color-brand-900: #04122c;
+  --color-brand-950: #020a1a;
+
+  /* BGN Secondary & Official Identity Accents */
+  --color-bgn-navy: #071e49;
+  --color-bgn-gold: #d1b06c;
+  --color-bgn-gold-50: #fbf7ee;
+  --color-bgn-gold-100: #f3e8cf;
+  --color-bgn-gold-600: #b08d45;
+  --color-bgn-green: #92d05d;
+  --color-bgn-sky: #b5e0ea;
+
+  /* TailAdmin Neutral Gray Scale */
+  --color-gray-25: #fcfcfd;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f2f4f7;
+  --color-gray-200: #e4e7ec;
+  --color-gray-300: #d0d5dd;
+  --color-gray-400: #98a2b3;
+  --color-gray-500: #667085;
+  --color-gray-600: #475467;
+  --color-gray-700: #344054;
+  --color-gray-800: #1d2939;
+  --color-gray-900: #101828;
+  --color-gray-950: #0c111d;
+
+  /* TailAdmin Semantic Colors */
+  --color-blue-light-50: #f0f9ff;
+  --color-blue-light-500: #0ba5ec;
+  --color-blue-light-600: #0086c9;
+
+  --color-success-50: #ecfdf3;
+  --color-success-100: #d1fadf;
+  --color-success-500: #12b76a;
+  --color-success-600: #039855;
+  --color-success-700: #027a48;
+
+  --color-error-50: #fef3f2;
+  --color-error-100: #fee4e2;
+  --color-error-500: #f04438;
+  --color-error-600: #d92d20;
+
+  --color-warning-50: #fffaeb;
+  --color-warning-100: #fef0c7;
+  --color-warning-500: #f79009;
+  --color-warning-600: #dc6803;
+
+  /* TailAdmin Shadows */
+  --shadow-theme-xs: 0px 1px 2px 0px rgba(16, 24, 40, 0.05);
+  --shadow-theme-sm: 0px 1px 3px 0px rgba(16, 24, 40, 0.1), 0px 1px 2px 0px rgba(16, 24, 40, 0.06);
+  --shadow-theme-md: 0px 4px 8px -2px rgba(16, 24, 40, 0.1), 0px 2px 4px -2px rgba(16, 24, 40, 0.06);
+  --shadow-theme-lg: 0px 12px 16px -4px rgba(16, 24, 40, 0.08), 0px 4px 6px -2px rgba(16, 24, 40, 0.03);
+  --shadow-theme-xl: 0px 20px 24px -4px rgba(16, 24, 40, 0.08), 0px 8px 8px -4px rgba(16, 24, 40, 0.03);
+  --shadow-focus-ring: 0px 0px 0px 4px rgba(14, 53, 122, 0.14);
+
+  /* Backward-compatible legacy aliases mapped to BGN/TailAdmin */
+  --color-sb-primary: #0e357a;
+  --color-sb-secondary: #667085;
+  --color-sb-success: #12b76a;
+  --color-sb-info: #0ba5ec;
+  --color-sb-warning: #d1b06c;
+  --color-sb-danger: #f04438;
 }
 
-:root {
-  --background: #0b0f19;
-  --foreground: #f8fafc;
+@layer base {
+  body {
+    font-family: var(--font-outfit), "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: #f9fafb;
+    color: #1d2939;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  .dark body {
+    background-color: #101828;
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .dark input:not([type="checkbox"]):not([type="radio"]),
+  .dark select,
+  .dark textarea {
+    background-color: #101828;
+    color: rgba(255, 255, 255, 0.9);
+    border-color: #344054;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: rgba(255, 255, 255, 0.35);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-html, body, #app-root, button, input, select, textarea {
-  font-family: var(--font-nunito), "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+/* TailAdmin Form & Scrollbar Helpers */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-/* Light Mode Global Theme Override */
-html.light {
-  color-scheme: light;
-  --background: #f8fafc;
-  --foreground: #0f172a;
-}
-
-html.light #app-root {
-  background-color: #f8f9fc !important;
-  color: #5a5c69 !important;
-}
-
-/* SB Admin 2 Sidebar - Iconic Gradient in Both Themes */
-aside,
-html.light aside {
-  background: linear-gradient(180deg, #4e73df 10%, #224abe 100%) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
-  box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.15) !important;
-}
-
-.sidebar-logo-header,
-html.light .sidebar-logo-header {
-  background-color: transparent !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
-}
-
-aside h1,
-html.light aside h1,
-aside span,
-html.light aside span,
-aside p,
-html.light aside p,
-aside h4,
-html.light aside h4 {
-  background: none !important;
-  -webkit-background-clip: unset !important;
-  background-clip: unset !important;
-}
-
-/* Force white text in SB Admin 2 sidebar in light mode */
-html.light aside .text-white,
-html.light aside span.text-white,
-html.light aside svg.text-white,
-html.light aside button.text-white {
-  color: #ffffff !important;
-}
-
-html.light aside .text-white\/80 {
-  color: rgba(255, 255, 255, 0.8) !important;
-}
-
-html.light aside .text-white\/70 {
-  color: rgba(255, 255, 255, 0.7) !important;
-}
-
-html.light aside .text-white\/60 {
-  color: rgba(255, 255, 255, 0.6) !important;
-}
-
-html.light aside .text-white\/40 {
-  color: rgba(255, 255, 255, 0.4) !important;
-}
-
-html.light aside sup {
-  color: #ffffff !important;
-}
-
-/* SB Admin 2 Topbar Header */
-header,
-html.light header {
-  border-bottom: 1px solid #e3e6f0 !important;
-  box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.12) !important;
-}
-
-html.light header {
-  background-color: #ffffff !important;
-}
-
-html.light header h2 {
-  color: #5a5c69 !important;
-}
-
-html.light .bg-slate-900\/90,
-html.light .bg-slate-900\/80,
-html.light .bg-slate-900\/70,
-html.light .bg-slate-900\/60,
-html.light .bg-slate-900\/50,
-html.light .bg-slate-900\/40,
-html.light .bg-slate-900 {
-  background-color: #ffffff !important;
-  border-color: #e2e8f0 !important;
-}
-
-html.light .bg-slate-950,
-html.light .bg-slate-950\/90,
-html.light .bg-slate-950\/80,
-html.light .bg-slate-950\/50,
-html.light .bg-slate-950\/40,
-html.light .bg-slate-950\/30,
-html.light .bg-slate-950\/20 {
-  background-color: #f8fafc !important;
-  border-color: #e2e8f0 !important;
-}
-
-html.light .bg-slate-800,
-html.light .bg-slate-800\/90,
-html.light .bg-slate-800\/80,
-html.light .bg-slate-800\/60,
-html.light .bg-slate-800\/50,
-html.light .bg-slate-800\/40 {
-  background-color: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-}
-
-html.light .border-slate-800,
-html.light .border-slate-800\/80,
-html.light .border-slate-800\/60,
-html.light .border-slate-800\/50,
-html.light .border-slate-800\/40,
-html.light .border-slate-700,
-html.light .border-slate-700\/80,
-html.light .border-slate-700\/50,
-html.light .border-slate-900 {
-  border-color: #e2e8f0 !important;
-}
-
-html.light .divide-slate-800,
-html.light .divide-slate-800\/80 {
-  border-color: #e2e8f0 !important;
-}
-
-/* Preserve white text on solid colored buttons, badges, avatars, and sidebar items */
-button.text-white,
-button.text-white *,
-.text-white[class*="bg-"],
-[class*="bg-[#4e73df]"],
-[class*="bg-[#4e73df]"] *,
-[class*="bg-[#1cc88a]"],
-[class*="bg-[#1cc88a]"] *,
-[class*="bg-[#e74a3b]"],
-[class*="bg-[#e74a3b]"] *,
-[class*="bg-[#36b9cc]"],
-[class*="bg-[#36b9cc]"] *,
-[class*="bg-[#858796]"],
-[class*="bg-[#858796]"] *,
-[class*="bg-sb-primary"],
-[class*="bg-sb-primary"] *,
-[class*="bg-indigo-600"],
-[class*="bg-indigo-600"] *,
-[class*="bg-emerald-600"],
-[class*="bg-emerald-600"] *,
-[class*="bg-rose-600"],
-[class*="bg-rose-600"] *,
-[class*="bg-blue-600"],
-[class*="bg-blue-600"] *,
-aside h1,
-aside p.font-bold,
-aside .sidebar-logo-header span {
-  color: #ffffff !important;
-}
-
-/* In Light Mode, prevent unstyled text-white on white cards from being invisible */
-html.light p.text-white:not([class*="bg-"]):not(button.text-white *):not(aside *),
-html.light h1.text-white:not(aside *):not(button.text-white *):not([class*="bg-"]),
-html.light h2.text-white:not(aside *):not(button.text-white *):not([class*="bg-"]),
-html.light h3.text-white:not(aside *):not(button.text-white *):not([class*="bg-"]),
-html.light h4.text-white:not(aside *):not(button.text-white *):not([class*="bg-"]),
-html.light h5.text-white:not(aside *):not(button.text-white *):not([class*="bg-"]),
-html.light h6.text-white:not(aside *):not(button.text-white *):not([class*="bg-"]),
-html.light span.text-white:not([class*="bg-"]):not(button.text-white *):not(aside *):not(.badge):not([role="status"]),
-html.light td.text-white:not([class*="bg-"]):not(button.text-white *) {
-  color: #2e384d !important;
-}
-
-/* Light mode text color helpers for legacy slate classes */
-html.light .text-slate-100 {
-  color: #1e293b !important;
-}
-
-html.light .text-slate-200 {
-  color: #334155 !important;
-}
-
-html.light .text-slate-300 {
-  color: #475569 !important;
-}
-
-html.light .text-slate-400 {
-  color: #64748b !important;
-}
-
-html.light .text-slate-500 {
-  color: #94a3b8 !important;
-}
-
-/* Light mode hover states */
-html.light nav button.text-slate-400:hover {
-  background-color: #f1f5f9 !important;
-  color: #0f172a !important;
-}
-
-html.light .hover\:bg-slate-800:hover,
-html.light .hover\:bg-slate-900:hover {
-  background-color: #f1f5f9 !important;
-}
-
-/* SB Admin 2 Form Controls (Light Mode) */
-html.light input:not([type="checkbox"]):not([type="radio"]),
-html.light select,
-html.light textarea {
-  background-color: #ffffff !important;
-  border-color: #d1d3e2 !important;
-  color: #5a5c69 !important;
-}
-
-html.light input::placeholder,
-html.light textarea::placeholder {
-  color: #b7b9cc !important;
-}
-
-/* SB Admin 2 Form Controls (Dark Mode) */
-html.dark input:not([type="checkbox"]):not([type="radio"]),
-html.dark select,
-html.dark textarea {
-  background-color: #1f2937 !important;
-  border-color: #374151 !important;
-  color: #f3f4f6 !important;
-}
-
-html.dark input::placeholder,
-html.dark textarea::placeholder {
-  color: #9ca3af !important;
-}
-
-/* SB Admin 2 Tables (Light Mode) */
-html.light thead {
-  background-color: #f8f9fc !important;
-  border-color: #e3e6f0 !important;
-}
-
-html.light thead th {
-  color: #4e73df !important;
-}
-
-html.light tbody tr:hover {
-  background-color: #f8f9fc !important;
-}
-
-/* SB Admin 2 Tables (Dark Mode) */
-html.dark thead {
-  background-color: #111827 !important;
-  border-color: #374151 !important;
-}
-
-html.dark thead th {
-  color: #bac8f3 !important;
-}
-
-html.dark tbody tr:hover {
-  background-color: rgba(55, 65, 81, 0.4) !important;
-}
-
-html.light .bg-emerald-500\/10,
-html.light .bg-emerald-500\/20 {
-  background-color: rgba(16, 185, 129, 0.12) !important;
-}
-
-html.light .bg-indigo-500\/10,
-html.light .bg-indigo-500\/15,
-html.light .bg-indigo-500\/20,
-html.light .bg-indigo-600\/20,
-html.light .bg-indigo-600\/30 {
-  background-color: rgba(99, 102, 241, 0.12) !important;
-}
-
-html.light .bg-violet-500\/10,
-html.light .bg-violet-500\/20 {
-  background-color: rgba(139, 92, 246, 0.12) !important;
-}
-
-html.light .bg-amber-500\/10,
-html.light .bg-amber-500\/20 {
-  background-color: rgba(245, 158, 11, 0.12) !important;
-}
-
-html.light .bg-rose-500\/10,
-html.light .bg-rose-500\/20 {
-  background-color: rgba(244, 63, 94, 0.12) !important;
-}
-
-html.light .bg-purple-500\/10,
-html.light .bg-purple-500\/20,
-html.light .bg-purple-500\/25 {
-  background-color: rgba(168, 85, 247, 0.12) !important;
-}
-
-/* Light mode indigo element overrides */
-html.light .bg-indigo-950\/60 {
-  background-color: rgba(238, 242, 255, 0.8) !important;
-}
-
-html.light .hover\:bg-indigo-900\/80:hover {
-  background-color: rgba(224, 231, 255, 0.9) !important;
-}
-
-html.light .text-indigo-300 {
-  color: #4338ca !important;
-}
-
-html.light .border-indigo-800\/60,
-html.light .border-indigo-800\/25 {
-  border-color: #c7d2fe !important;
-}
-
-/* Light Mode Riwayat Cards & Gradients */
-html.light .bg-gradient-to-b.from-slate-900\/90.to-slate-950\/90,
-html.light .group.bg-gradient-to-b {
-  background: #ffffff !important;
-  border-color: #e2e8f0 !important;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05) !important;
-}
-
-html.light .group.bg-gradient-to-b:hover {
-  border-color: #818cf8 !important;
-  box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.1), 0 4px 6px -4px rgba(99, 102, 241, 0.05) !important;
-}
-
-html.light .backdrop-blur-md.bg-slate-950\/75 {
-  background-color: rgba(255, 255, 255, 0.9) !important;
-  border-color: #e2e8f0 !important;
-  color: #1e293b !important;
-}
-
-html.light .bg-gradient-to-r.from-slate-900 {
-  background: linear-gradient(to right, #ffffff, #f8fafc, #eef2ff) !important;
-  border-color: #e2e8f0 !important;
-}
-
-html.light .bg-indigo-950\/30 {
-  background-color: #eef2ff !important;
-  border-color: #c7d2fe !important;
-}
-
-html.light .bg-emerald-950\/30 {
-  background-color: #ecfdf5 !important;
-  border-color: #a7f3d0 !important;
-}
-
-html.light .shadow-2xl {
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-nunito), "Segoe UI", system-ui, sans-serif;
-  transition: background-color 0.3s ease, color 0.3s ease;
-}
-
-.sb-admin-shell {
-  --sb-shell-bg: #111827;
-  background-color: var(--sb-shell-bg);
-  color: #e5e7eb;
-}
-
-html.light .sb-admin-shell {
-  --sb-shell-bg: #f8f9fc;
-  background-color: var(--sb-shell-bg);
-  color: #5a5c69;
-}
-
-/* Custom Minimalist & Modern Scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
+  scrollbar-color: rgba(152, 162, 179, 0.3) transparent;
 }
-
-*:hover {
-  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
-}
-
-/* Chrome, Edge, Safari, Opera */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(152, 162, 179, 0.35);
   border-radius: 9999px;
-  border: 1px solid transparent;
-  background-clip: padding-box;
-  transition: background-color 0.25s ease, border-color 0.25s ease;
 }
-
-*:hover::-webkit-scrollbar-thumb,
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(99, 102, 241, 0.55);
-}
-
-::-webkit-scrollbar-thumb:active {
-  background: rgba(79, 70, 229, 0.85);
-}
-
-::-webkit-scrollbar-corner {
-  background: transparent;
+  background: rgba(14, 53, 122, 0.55);
 }
 
 @font-face {
@@ -460,9 +173,8 @@ html.light .sb-admin-shell {
   font-display: swap;
 }
 
-/* Printable Document CSS Override */
+/* Printable Document CSS Override (Preserved for PO, Weekly Report & Thermal/Sheet Stickers) */
 @media print {
-  /* Zero page margins. Dimensi kertas dikontrol oleh container atau style @page dinamis */
   @page {
     margin: 0;
   }
@@ -478,12 +190,10 @@ html.light .sb-admin-shell {
     padding: 0 !important;
   }
 
-  /* Hide every single element in the DOM by default during print */
   body * {
     visibility: hidden !important;
   }
 
-  /* Force display: none on fixed navs, sidebars, headers, toasts, overlays */
   aside,
   header,
   nav,
@@ -492,8 +202,6 @@ html.light .sb-admin-shell {
   .print\:hidden,
   [role="dialog"],
   [class*="backdrop"],
-  [class*="gradient-to-"],
-  [class*="bottom-"],
   [class*="fixed"] {
     display: none !important;
     visibility: hidden !important;
@@ -503,27 +211,55 @@ html.light .sb-admin-shell {
     overflow: hidden !important;
   }
 
-  /* Make ONLY the printable report container and its children visible */
   #printable-weekly-report,
-  #printable-weekly-report * {
+  #printable-weekly-report *,
+  #po-print-sheet,
+  #po-print-sheet *,
+  #po-receipt-sheet,
+  #po-receipt-sheet * {
     visibility: visible !important;
   }
 
-  #printable-weekly-report tr {
+  #printable-weekly-report tr,
+  #po-print-sheet tr,
+  #po-receipt-sheet tr {
     display: table-row !important;
   }
 
   #printable-weekly-report td,
-  #printable-weekly-report th {
+  #printable-weekly-report th,
+  #po-print-sheet td,
+  #po-print-sheet th,
+  #po-receipt-sheet td,
+  #po-receipt-sheet th {
     display: table-cell !important;
   }
 
-  #printable-weekly-report table {
+  #printable-weekly-report table,
+  #po-print-sheet table,
+  #po-receipt-sheet table {
     display: table !important;
   }
 
-  #printable-weekly-report img {
+  #printable-weekly-report img,
+  #po-print-sheet img,
+  #po-receipt-sheet img {
     display: inline-block !important;
+  }
+
+  #po-print-sheet,
+  #po-receipt-sheet {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 1.2cm !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
   }
 
   #printable-weekly-report {
@@ -540,12 +276,6 @@ html.light .sb-admin-shell {
     border: none !important;
   }
 
-  /* Sticker ompreng sheet: print the dedicated body-level print root only.
-     It sits outside #app-root (which is display:none when printing stickers),
-     so it is the only thing rendered. Absolutely positioned at the top-left of
-     the zero-margin page. The sheet carries its own size/styles inline (the
-     same ones the on-screen preview uses), so print output matches the
-     preview exactly. */
   #sticker-print-root,
   #sticker-print-root * {
     visibility: visible !important;
@@ -562,7 +292,6 @@ html.light .sb-admin-shell {
     box-shadow: none !important;
   }
 
-  /* Paper sizes dynamically handled by sticker container dimensions */
   .sticker-a4-sheet {
     width: 210mm !important;
     height: 297mm !important;
@@ -578,7 +307,6 @@ html.light .sb-admin-shell {
     height: 420mm !important;
   }
 
-  /* Grozziie Label Roll Thermal Printer Styles */
   .grozziie-print-container {
     gap: 0 !important;
     margin: 0 !important;
@@ -597,11 +325,8 @@ html.light .sb-admin-shell {
     background-color: #ffffff !important;
   }
 
-  /* Force browsers to paint background colors / badges exactly like the
-     screen preview (Chrome drops backgrounds by default in print). */
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 }
-

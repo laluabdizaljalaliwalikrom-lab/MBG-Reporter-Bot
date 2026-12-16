@@ -6,11 +6,23 @@ export interface KelompokData {
   kode: string;
   kategori: string;
   nama_kader: string;
+  jabatan_pic?: string;
   telepon: string;
   email: string;
   alamat: string;
   kontak: string;
   catatan: string;
+  porsi_kecil?: number;
+  porsi_besar?: number;
+  guru?: number;
+  balita?: number;
+  bumil?: number;
+  busui?: number;
+  lainnya?: number;
+  dapur_online_id?: number | null;
+  period_id?: number | null;
+  is_active?: boolean;
+  libur_note?: string;
 }
 
 export interface BeneficiaryData {

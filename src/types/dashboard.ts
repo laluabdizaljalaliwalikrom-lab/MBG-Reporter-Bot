@@ -8,6 +8,12 @@ export type DashboardTab =
   | "rekap"
   | "stiker"
   | "menu"
+  | "po"
+  | "operasional"
+  | "stok"
+  | "absensi"
+  | "keuangan"
+  | "sistem"
   | "pengaturan";
 
 export interface DashboardMetrics {

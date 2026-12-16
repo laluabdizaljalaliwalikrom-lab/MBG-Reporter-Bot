@@ -111,11 +111,11 @@ export default function SettingsTab({
         subtitle="Pengaturan tema tampilan dan sinkronisasi data"
       >
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-[#f8f9fc] dark:bg-gray-800/60 rounded border border-[#e3e6f0] dark:border-gray-700 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700 gap-3">
             <div className="space-y-1 pr-4">
               <h6 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
                 {theme === "dark" ? (
-                  <Moon size={14} className="text-[#4e73df]" />
+                  <Moon size={14} className="text-[#0e357a]" />
                 ) : (
                   <Sun size={14} className="text-amber-500" />
                 )}
@@ -134,8 +134,8 @@ export default function SettingsTab({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-all ${
                   theme === "dark"
-                    ? "bg-[#4e73df] text-white shadow-sm"
-                    : "bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border border-[#d1d3e2] dark:border-gray-600 hover:text-gray-900"
+                    ? "bg-[#0e357a] text-white shadow-sm"
+                    : "bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border border-[#d0d5dd] dark:border-gray-600 hover:text-gray-900"
                 }`}
               >
                 <Moon size={13} />
@@ -148,8 +148,8 @@ export default function SettingsTab({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-all ${
                   theme === "light"
-                    ? "bg-[#4e73df] text-white shadow-sm"
-                    : "bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border border-[#d1d3e2] dark:border-gray-600 hover:text-gray-900"
+                    ? "bg-[#0e357a] text-white shadow-sm"
+                    : "bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border border-[#d0d5dd] dark:border-gray-600 hover:text-gray-900"
                 }`}
               >
                 <Sun size={13} />
@@ -158,10 +158,10 @@ export default function SettingsTab({
             </div>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-[#f8f9fc] dark:bg-gray-800/60 rounded border border-[#e3e6f0] dark:border-gray-700">
+          <div className="flex items-center justify-between p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700">
             <div className="space-y-1 pr-4">
               <h6 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
-                <Bell size={14} className="text-[#4e73df]" />
+                <Bell size={14} className="text-[#0e357a]" />
                 Notifikasi Alert Laporan Harian
               </h6>
               <p className="text-[11px] text-gray-500 dark:text-gray-400">
@@ -172,7 +172,7 @@ export default function SettingsTab({
               onClick={() => setNotificationsEnabled(!notificationsEnabled)}
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-all duration-200 ${
                 notificationsEnabled
-                  ? "bg-[#4e73df] justify-end"
+                  ? "bg-[#0e357a] justify-end"
                   : "bg-gray-300 dark:bg-gray-700 justify-start"
               }`}
             >
@@ -180,10 +180,10 @@ export default function SettingsTab({
             </button>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-[#f8f9fc] dark:bg-gray-800/60 rounded border border-[#e3e6f0] dark:border-gray-700">
+          <div className="flex items-center justify-between p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700">
             <div className="space-y-1 pr-4">
               <h6 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
-                <Clock size={14} className="text-[#4e73df]" />
+                <Clock size={14} className="text-[#0e357a]" />
                 Sinkronisasi Otomatis Supabase
               </h6>
               <p className="text-[11px] text-gray-500 dark:text-gray-400">
@@ -193,7 +193,7 @@ export default function SettingsTab({
             <button
               onClick={() => setAutoSync(!autoSync)}
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-all duration-200 ${
-                autoSync ? "bg-[#4e73df] justify-end" : "bg-gray-300 dark:bg-gray-700 justify-start"
+                autoSync ? "bg-[#0e357a] justify-end" : "bg-gray-300 dark:bg-gray-700 justify-start"
               }`}
             >
               <span className="w-4 h-4 bg-white rounded-full shadow-sm" />
@@ -217,7 +217,7 @@ export default function SettingsTab({
                 <button
                   type="button"
                   onClick={() => setShowGeminiKeySecret(!showGeminiKeySecret)}
-                  className="text-[11px] text-[#4e73df] hover:underline transition-colors"
+                  className="text-[11px] text-[#0e357a] hover:underline transition-colors"
                 >
                   {showGeminiKeySecret ? "Sembunyikan" : "Tampilkan"}
                 </button>
@@ -228,7 +228,7 @@ export default function SettingsTab({
                   value={geminiApiKeyInput}
                   onChange={(e) => setGeminiApiKeyInput(e.target.value)}
                   placeholder="AIzaSy..."
-                  className="w-full bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] rounded px-3 py-2 text-xs text-gray-700 dark:text-gray-200 outline-none font-mono"
+                  className="w-full bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded px-3 py-2 text-xs text-gray-700 dark:text-gray-200 outline-none font-mono"
                 />
               </div>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
@@ -237,7 +237,7 @@ export default function SettingsTab({
                   href="https://aistudio.google.com/app/apikey"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[#4e73df] hover:underline"
+                  className="text-[#0e357a] hover:underline"
                 >
                   Google AI Studio
                 </a>
@@ -258,7 +258,7 @@ export default function SettingsTab({
               <button
                 type="submit"
                 disabled={isSavingGeminiKey}
-                className="flex items-center gap-1.5 px-4 py-2 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-2 bg-[#0e357a] hover:bg-[#071e49] text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
               >
                 {isSavingGeminiKey ? (
                   <RefreshCw size={13} className="animate-spin" />
@@ -273,10 +273,10 @@ export default function SettingsTab({
           </form>
 
           {/* ── Model Gemini (chain fallback) ─────────────────────────── */}
-          <form onSubmit={handleSaveGeminiModels} className="space-y-3 pt-3 border-t border-[#e3e6f0] dark:border-gray-700">
+          <form onSubmit={handleSaveGeminiModels} className="space-y-3 pt-3 border-t border-[#e4e7ec] dark:border-gray-700">
             <div>
               <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
-                <Sparkles size={13} className="text-[#4e73df]" />
+                <Sparkles size={13} className="text-[#0e357a]" />
                 <span>Model Gemini (urutan fallback)</span>
               </label>
               <input
@@ -284,7 +284,7 @@ export default function SettingsTab({
                 value={geminiModelsInput}
                 onChange={(e) => setGeminiModelsInput(e.target.value)}
                 placeholder="gemini-3.8-flash, gemini-3.5-flash-lite, gemini-3.6-flash"
-                className="w-full mt-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] rounded px-3 py-2 text-xs text-gray-700 dark:text-gray-200 outline-none font-mono"
+                className="w-full mt-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded px-3 py-2 text-xs text-gray-700 dark:text-gray-200 outline-none font-mono"
               />
               <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
                 Pisahkan dengan koma. Model pertama dipakai sebagai utama; bila gagal (429/503/model tidak tersedia), sistem otomatis mencoba model berikutnya. Maksimal 5 model.
@@ -296,7 +296,7 @@ export default function SettingsTab({
                 type="button"
                 onClick={handleDetectModels}
                 disabled={isDetectingModels}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded text-[11px] font-semibold border border-[#d1d3e2] dark:border-gray-600 hover:border-[#4e73df] hover:text-[#4e73df] transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded text-[11px] font-semibold border border-[#d0d5dd] dark:border-gray-600 hover:border-[#0e357a] hover:text-[#0e357a] transition-colors disabled:opacity-50"
               >
                 {isDetectingModels ? (
                   <RefreshCw size={12} className="animate-spin" />
@@ -327,8 +327,8 @@ export default function SettingsTab({
                     key={id}
                     className={`flex items-center gap-1 rounded border pr-1 transition-colors ${
                       active
-                        ? "bg-[#4e73df] text-white border-[#4e73df]"
-                        : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-[#d1d3e2] dark:border-gray-600"
+                        ? "bg-[#0e357a] text-white border-[#0e357a]"
+                        : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-[#d0d5dd] dark:border-gray-600"
                     }`}
                     title={
                       suggestion?.note ||
@@ -352,7 +352,7 @@ export default function SettingsTab({
                       className={`p-1 rounded transition-colors ${
                         active
                           ? "hover:bg-white/20 text-white"
-                          : "hover:bg-[#4e73df]/10 text-gray-400 hover:text-[#4e73df]"
+                          : "hover:bg-[#0e357a]/10 text-gray-400 hover:text-[#0e357a]"
                       }`}
                     >
                       {isTestingModel === id ? (
@@ -386,7 +386,7 @@ export default function SettingsTab({
             )}
 
             {testedModels.length > 0 && (
-              <div className="p-3 bg-[#f8f9fc] dark:bg-gray-800/60 rounded border border-[#e3e6f0] dark:border-gray-700 space-y-1.5">
+              <div className="p-3 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700 space-y-1.5">
                 <h6 className="text-[11px] font-bold text-gray-700 dark:text-gray-200">
                   Hasil Uji Model
                 </h6>
@@ -442,14 +442,14 @@ export default function SettingsTab({
                 <button
                   type="button"
                   onClick={handleResetGeminiModels}
-                  className="px-3 py-2 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded text-xs font-semibold border border-[#d1d3e2] dark:border-gray-600 hover:border-[#4e73df] transition-colors"
+                  className="px-3 py-2 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded text-xs font-semibold border border-[#d0d5dd] dark:border-gray-600 hover:border-[#0e357a] transition-colors"
                 >
                   Reset Default
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingGeminiModels}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#0e357a] hover:bg-[#071e49] text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
                 >
                   {isSavingGeminiModels ? (
                     <RefreshCw size={13} className="animate-spin" />
@@ -468,7 +468,7 @@ export default function SettingsTab({
         title="Pengiriman Laporan"
         subtitle="Alur pengiriman laporan harian SPPG"
       >
-        <div className="p-4 bg-[#f8f9fc] dark:bg-gray-800/60 rounded border border-[#e3e6f0] dark:border-gray-700 space-y-3">
+        <div className="p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700 space-y-3">
           <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
             Laporan dikirim <span className="font-bold text-gray-900 dark:text-white">manual</span>{" "}
             ke grup WhatsApp melalui halaman Dashboard.

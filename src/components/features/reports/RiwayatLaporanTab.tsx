@@ -90,7 +90,7 @@ export default function RiwayatLaporanTab({
                 placeholder="Cari SPPG / menu..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-7 py-1.5 w-40 sm:w-52 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df]"
+                className="pl-8 pr-7 py-1.5 w-40 sm:w-52 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a]"
               />
               {searchQuery && (
                 <button
@@ -104,7 +104,7 @@ export default function RiwayatLaporanTab({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#4e73df] cursor-pointer"
+              className="px-3 py-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a] cursor-pointer"
             >
               <option value="All">Semua Status</option>
               <option value="Draft">Draft</option>
@@ -113,7 +113,7 @@ export default function RiwayatLaporanTab({
             </select>
             <button
               onClick={toggleSort}
-              className="px-2.5 py-1.5 bg-[#f8f9fc] dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border border-[#d1d3e2] dark:border-gray-700 rounded text-gray-700 dark:text-gray-300 transition-colors flex items-center gap-1.5 text-xs font-medium"
+              className="px-2.5 py-1.5 bg-[#f9fafb] dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border border-[#d0d5dd] dark:border-gray-700 rounded text-gray-700 dark:text-gray-300 transition-colors flex items-center gap-1.5 text-xs font-medium"
               title="Urutkan Tanggal"
             >
               <ArrowUpDown size={13} />
@@ -132,10 +132,10 @@ export default function RiwayatLaporanTab({
               return (
                 <div
                   key={report.id}
-                  className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded shadow-sm hover:shadow-md transition-shadow p-3.5 flex flex-col justify-between space-y-3"
+                  className="bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 rounded shadow-sm hover:shadow-md transition-shadow p-3.5 flex flex-col justify-between space-y-3"
                 >
                   {/* Image Frame */}
-                  <div className="relative w-full aspect-[16/10] rounded overflow-hidden bg-gray-100 dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 shadow-inner flex items-center justify-center">
+                  <div className="relative w-full aspect-[16/10] rounded overflow-hidden bg-gray-100 dark:bg-gray-900 border border-[#e4e7ec] dark:border-gray-700 shadow-inner flex items-center justify-center">
                     {photoUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
@@ -170,7 +170,7 @@ export default function RiwayatLaporanTab({
 
                   {/* Date & Menu Title */}
                   <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#4e73df]">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0e357a]">
                       <Calendar size={13} className="shrink-0" />
                       <span>{report.date}</span>
                     </div>
@@ -190,10 +190,10 @@ export default function RiwayatLaporanTab({
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="pt-2 border-t border-[#e3e6f0] dark:border-gray-700 flex items-center justify-between gap-1.5">
+                  <div className="pt-2 border-t border-[#e4e7ec] dark:border-gray-700 flex items-center justify-between gap-1.5">
                     <button
                       onClick={() => onSelectReport(report)}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded text-xs font-bold transition-colors shadow-sm"
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-[#0e357a] hover:bg-[#071e49] text-white rounded text-xs font-bold transition-colors shadow-sm"
                       title="Lihat Detail"
                     >
                       <Eye size={13} />
@@ -201,21 +201,21 @@ export default function RiwayatLaporanTab({
                     </button>
                     <button
                       onClick={() => onOpenSticker(report)}
-                      className="p-1.5 bg-[#f8f9fc] dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 border border-[#d1d3e2] dark:border-gray-600 rounded text-xs transition-colors"
+                      className="p-1.5 bg-[#f9fafb] dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 border border-[#d0d5dd] dark:border-gray-600 rounded text-xs transition-colors"
                       title="Cetak Stiker Ompreng"
                     >
                       <Printer size={13} />
                     </button>
                     <button
                       onClick={() => onEditReport(report)}
-                      className="p-1.5 bg-[#f8f9fc] dark:bg-gray-700 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-[#d1d3e2] dark:border-gray-600 rounded text-xs transition-colors"
+                      className="p-1.5 bg-[#f9fafb] dark:bg-gray-700 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-[#d0d5dd] dark:border-gray-600 rounded text-xs transition-colors"
                       title="Edit Laporan"
                     >
                       <Edit size={13} />
                     </button>
                     <button
                       onClick={() => onDeleteReport(report.id)}
-                      className="p-1.5 bg-[#f8f9fc] dark:bg-gray-700 hover:bg-rose-100 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-[#d1d3e2] dark:border-gray-600 rounded text-xs transition-colors"
+                      className="p-1.5 bg-[#f9fafb] dark:bg-gray-700 hover:bg-rose-100 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-[#d0d5dd] dark:border-gray-600 rounded text-xs transition-colors"
                       title="Hapus Laporan"
                     >
                       <Trash2 size={13} />
@@ -225,8 +225,8 @@ export default function RiwayatLaporanTab({
               );
             })
           ) : (
-            <div className="col-span-full py-16 px-6 flex flex-col items-center justify-center text-center space-y-3 bg-[#f8f9fc] dark:bg-gray-800/50 rounded border border-dashed border-[#d1d3e2] dark:border-gray-700 my-4">
-              <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#4e73df] border border-blue-200 dark:border-blue-800 flex items-center justify-center">
+            <div className="col-span-full py-16 px-6 flex flex-col items-center justify-center text-center space-y-3 bg-[#f9fafb] dark:bg-gray-800/50 rounded border border-dashed border-[#d0d5dd] dark:border-gray-700 my-4">
+              <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#0e357a] border border-blue-200 dark:border-blue-800 flex items-center justify-center">
                 <FileText size={24} />
               </div>
               <div>
@@ -239,7 +239,7 @@ export default function RiwayatLaporanTab({
               </div>
               <button
                 onClick={onAddNewReport}
-                className="mt-2 px-4 py-2 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+                className="mt-2 px-4 py-2 bg-[#0e357a] hover:bg-[#071e49] text-white rounded text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
               >
                 <Plus size={14} />
                 <span>Buat Laporan Baru</span>

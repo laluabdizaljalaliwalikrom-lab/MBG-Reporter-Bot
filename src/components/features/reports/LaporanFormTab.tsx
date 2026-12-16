@@ -1,11 +1,28 @@
 "use client";
 
-import React from "react";
-import { RefreshCw } from "lucide-react";
-import SbCard from "@/components/ui/SbCard";
+import React, { useState, useEffect, useMemo } from "react";
+import { RefreshCw, ChefHat, Sparkles, Upload, RotateCcw, Eye } from "lucide-react";
+import PageBreadcrumb from "@/components/common/PageBreadCrumb";
+import ComponentCard from "@/components/common/ComponentCard";
+import Button from "@/components/ui/button/Button";
+import Badge from "@/components/ui/Badge";
+import { usePeriod } from "@/context/PeriodContext";
 import type { SppgData } from "@/types/sppg";
 import type { Report } from "@/types/report";
 import type { useReportForm } from "@/hooks/useReportForm";
+
+interface PlannerMenuItem {
+  id: string;
+  nama_menu: string;
+  tanggal?: string | null;
+  period_id?: string | null;
+  is_template?: boolean;
+  menu_data?: {
+    porsi_besar?: { nilai_gizi?: Record<string, number> };
+    porsi_kecil?: { sama_dengan?: string | null; nilai_gizi?: Record<string, number> };
+  };
+  sppg_data?: Partial<SppgData> | null;
+}
 
 interface LaporanFormTabProps {
   sppgList: SppgData[];
@@ -13,11 +30,14 @@ interface LaporanFormTabProps {
   form: ReturnType<typeof useReportForm>;
 }
 
+const GIZI_KEYS = ["Energi", "Protein", "Lemak", "Karbohidrat", "Serat"] as const;
+
 export default function LaporanFormTab({
   sppgList,
   reports,
   form,
 }: LaporanFormTabProps) {
+  const { activePeriod } = usePeriod();
   const {
     formSppgName,
     setFormSppgName,
@@ -49,6 +69,18 @@ export default function LaporanFormTab({
     handleManualSubmit,
   } = form;
 
+  const activeSppg = sppgList[0] || null;
+
+  // Auto-bind 1 SPPG saat form kosong
+  useEffect(() => {
+    if (!formSppgName && activeSppg?.nama_sppg) {
+      const t = setTimeout(() => {
+        handleSelectSppg(activeSppg.nama_sppg);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [formSppgName, activeSppg?.nama_sppg, handleSelectSppg]);
+
   const totalBeneficiaries =
     (formPorsiBesar || 0) +
     (formPorsiKecil || 0) +
@@ -59,503 +91,362 @@ export default function LaporanFormTab({
   const sentCount = reports.filter((r) => r.status === "Sent").length;
   const progressPercent = reports.length > 0 ? Math.round((sentCount / reports.length) * 100) : 0;
 
+  // Sourcing dari Menu Planner (terikat periode aktif)
+  const [plannerMenus, setPlannerMenus] = useState<PlannerMenuItem[]>([]);
+  const [selectedPlannerMenuId, setSelectedPlannerMenuId] = useState<string>("");
+
+  useEffect(() => {
+    let isMounted = true;
+    fetch("/api/menus")
+      .then((r) => r.json())
+      .then((json) => {
+        if (isMounted && json.status === "success" && Array.isArray(json.data)) {
+          setPlannerMenus(json.data.filter((m: PlannerMenuItem) => !m.is_template));
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const periodMenus = useMemo(() => {
+    if (!activePeriod) return plannerMenus;
+    const start = activePeriod.start_date.slice(0, 10);
+    const end = activePeriod.end_date.slice(0, 10);
+    return plannerMenus.filter((m) => {
+      if (m.period_id && m.period_id === activePeriod.id) return true;
+      const tgl = (m.tanggal || "").slice(0, 10);
+      return Boolean(tgl && tgl >= start && tgl <= end);
+    });
+  }, [plannerMenus, activePeriod]);
+
+  const matchingMenuForDate = useMemo(() => {
+    if (!formTanggal) return null;
+    return periodMenus.find((m) => (m.tanggal || "").slice(0, 10) === formTanggal) || null;
+  }, [periodMenus, formTanggal]);
+
+  const handleApplyPlannerMenu = (menuToApply: PlannerMenuItem | null | undefined) => {
+    if (!menuToApply || !menuToApply.menu_data) return;
+    const rawData = menuToApply.menu_data;
+
+    setFormMenu(menuToApply.nama_menu);
+
+    const gb = rawData.porsi_besar?.nilai_gizi;
+    if (gb) {
+      setFormGiziBesar({
+        Energi: Number(gb.energi || 0),
+        Protein: Number(gb.protein || 0),
+        Lemak: Number(gb.lemak || 0),
+        Karbohidrat: Number(gb.karbohidrat || 0),
+        Serat: Number(gb.serat || 0),
+      });
+    }
+
+    const isKecilSame = rawData.porsi_kecil?.sama_dengan != null;
+    const gk = isKecilSame
+      ? rawData.porsi_besar?.nilai_gizi
+      : rawData.porsi_kecil?.nilai_gizi || rawData.porsi_besar?.nilai_gizi;
+    if (gk) {
+      setFormGiziKecil({
+        Energi: Number(gk.energi || 0),
+        Protein: Number(gk.protein || 0),
+        Lemak: Number(gk.lemak || 0),
+        Karbohidrat: Number(gk.karbohidrat || 0),
+        Serat: Number(gk.serat || 0),
+      });
+    }
+
+    if (menuToApply.tanggal && !formTanggal) {
+      setFormTanggal(menuToApply.tanggal);
+    }
+    if (menuToApply.sppg_data?.nama_sppg && !formSppgName) {
+      setFormSppgName(menuToApply.sppg_data.nama_sppg);
+    }
+    if (menuToApply.sppg_data) {
+      const s = menuToApply.sppg_data;
+      if (s.porsi_besar && !formPorsiBesar) setFormPorsiBesar(s.porsi_besar);
+      if (s.porsi_kecil && !formPorsiKecil) setFormPorsiKecil(s.porsi_kecil);
+      if (s.balita && !formBalita) setFormBalita(s.balita);
+      if (s.bumil && !formBumil) setFormBumil(s.bumil);
+      if (s.busui && !formBusui) setFormBusui(s.busui);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <SbCard
-        title={editingReportId ? "Edit Laporan" : "Form Pembuatan Laporan Baru"}
-        subtitle={
-          editingReportId
-            ? "Ubah data laporan yang sudah ada. Status laporan tidak akan berubah."
-            : "Input data distribusi makanan harian dari SPPG. Harap verifikasi jumlah porsi sebelum disimpan."
-        }
-      >
-        <form onSubmit={(e) => e.preventDefault()}>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* --- LEFT COLUMN: INFO & BENEFICIARIES (7 COLS) --- */}
-            <div className="lg:col-span-7 space-y-6">
-              {/* Section 1: Data Laporan */}
-              <div className="p-4 sm:p-5 bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm space-y-4">
-                <div className="flex items-center gap-2 border-b border-[#e3e6f0] dark:border-gray-700 pb-2.5">
-                  <span className="w-1 h-3.5 bg-[#4e73df]" />
-                  <h4 className="text-xs font-bold text-[#4e73df] uppercase tracking-wide">
-                    Informasi Umum SPPG
-                  </h4>
-                </div>
+      <PageBreadcrumb pageTitle="Laporan Harian" />
 
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider">
-                      Satuan Pelayanan SPPG
-                    </label>
-                    <select
-                      value={
-                        sppgList.some((s) => s.nama_sppg === formSppgName)
-                          ? formSppgName
-                          : formSppgName
-                          ? "__custom__"
-                          : ""
-                      }
-                      onChange={(e) => handleSelectSppg(e.target.value)}
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] text-xs cursor-pointer"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* ─── KOLOM KIRI: FORM INPUT LAPORAN (8 COLS) ────────────────────── */}
+        <div className="lg:col-span-8 space-y-6">
+          <ComponentCard
+            title={editingReportId ? "Edit Laporan Harian" : "Buat Laporan Distribusi Harian"}
+            desc={
+              activeSppg
+                ? `${activeSppg.nama_sppg}${activePeriod ? ` • Periode: ${activePeriod.name}` : ""}`
+                : "Input data distribusi makanan harian dan nilai gizi SPPG"
+            }
+            actions={
+              editingReportId ? <Badge color="warning">Mode Edit</Badge> : undefined
+            }
+          >
+            <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
+              {/* Tarik Menu dari Menu Planner */}
+              <div className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/50 dark:bg-brand-500/10 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
+                    <ChefHat size={14} /> Tarik Menu & Nilai Gizi dari Menu Planner
+                  </span>
+                  {matchingMenuForDate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPlannerMenuId(matchingMenuForDate.id);
+                        handleApplyPlannerMenu(matchingMenuForDate);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-bold flex items-center gap-1"
                     >
-                      <option value="">-- Pilih SPPG Terdaftar --</option>
-                      {sppgList.map((sppg) => (
-                        <option key={sppg.id} value={sppg.nama_sppg}>
-                          {sppg.nama_sppg}
-                        </option>
-                      ))}
-                      <option value="__custom__">Input Manual / SPPG Baru...</option>
-                    </select>
-                    {(!sppgList.some((s) => s.nama_sppg === formSppgName) || formSppgName === "") && (
-                      <input
-                        type="text"
-                        placeholder="Ketik nama SPPG manual..."
-                        value={formSppgName}
-                        onChange={(e) => setFormSppgName(e.target.value)}
-                        className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] text-xs mt-2"
-                      />
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider">
-                      Tanggal Distribusi
-                    </label>
-                    <input
-                      type="date"
-                      value={formTanggal}
-                      onChange={(e) => setFormTanggal(e.target.value)}
-                      onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] text-xs cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider">
-                      Detail Menu Makanan
-                    </label>
-                    <textarea
-                      placeholder="Contoh: Nasi Putih, Ayam Goreng Saos Padang, Tumis Buncis Wortel, Semangka..."
-                      rows={2}
-                      value={formMenu}
-                      onChange={(e) => setFormMenu(e.target.value)}
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] text-xs"
-                    />
-                  </div>
+                      <Sparkles size={12} /> Pakai Menu {formTanggal}
+                    </button>
+                  )}
                 </div>
+                <select
+                  value={selectedPlannerMenuId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSelectedPlannerMenuId(id);
+                    const found = periodMenus.find((m) => m.id === id);
+                    handleApplyPlannerMenu(found);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-semibold"
+                >
+                  <option value="">-- Pilih Menu Periode Ini ({periodMenus.length} menu) --</option>
+                  {periodMenus.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.tanggal ? `[${m.tanggal}] ` : ""}{m.nama_menu}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {/* Section 2: Jumlah Penerima */}
-              <div className="p-4 sm:p-5 bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-[#e3e6f0] dark:border-gray-700 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-1 h-3.5 bg-[#1cc88a]" />
-                    <h4 className="text-xs font-bold text-[#1cc88a] uppercase tracking-wide">
-                      Jumlah Penerima Manfaat
-                    </h4>
-                  </div>
-                  <div className="px-2.5 py-1 rounded-[0.35rem] bg-[#1cc88a]/10 border border-[#1cc88a]/30 text-[#1cc88a] font-bold text-[11px]">
-                    Total: {totalBeneficiaries} Orang
-                  </div>
-                </div>
-
-                {/* Sekolah */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#5a5c69] dark:text-gray-300 uppercase">
-                      Porsi Besar (SD-SMP)
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      value={formPorsiBesar || ""}
-                      onChange={(e) =>
-                        setFormPorsiBesar(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))
-                      }
-                      min="0"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] text-xs font-mono font-bold"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#5a5c69] dark:text-gray-300 uppercase">
-                      Porsi Kecil (PAUD-TK)
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      value={formPorsiKecil || ""}
-                      onChange={(e) =>
-                        setFormPorsiKecil(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))
-                      }
-                      min="0"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] text-xs font-mono font-bold"
-                    />
-                  </div>
-                </div>
-
-                {/* B3 Rentan */}
-                <div className="grid grid-cols-3 gap-3 pt-2 border-t border-[#e3e6f0] dark:border-gray-700">
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#f6c23e] uppercase">PMT Balita</label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      value={formBalita || ""}
-                      onChange={(e) =>
-                        setFormBalita(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))
-                      }
-                      min="0"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#f6c23e] focus:ring-1 focus:ring-[#f6c23e] text-xs font-mono font-bold"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#e74a3b] uppercase">PMT Bumil</label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      value={formBumil || ""}
-                      onChange={(e) =>
-                        setFormBumil(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))
-                      }
-                      min="0"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#e74a3b] focus:ring-1 focus:ring-[#e74a3b] text-xs font-mono font-bold"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#36b9cc] uppercase">PMT Busui</label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      value={formBusui || ""}
-                      onChange={(e) =>
-                        setFormBusui(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))
-                      }
-                      min="0"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] dark:text-gray-200 outline-none focus:border-[#36b9cc] focus:ring-1 focus:ring-[#36b9cc] text-xs font-mono font-bold"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* --- RIGHT COLUMN: GIZI, PHOTO & ACTIONS (5 COLS) --- */}
-            <div className="lg:col-span-5 space-y-6">
-              {/* Nutrition Card */}
-              <div className="p-4 sm:p-5 bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm space-y-4">
-                <div className="flex items-center gap-2 border-b border-[#e3e6f0] dark:border-gray-700 pb-2.5">
-                  <span className="w-1 h-3.5 bg-[#f6c23e]" />
-                  <h4 className="text-xs font-bold text-[#f6c23e] uppercase tracking-wide">
-                    Kandungan Gizi
-                  </h4>
-                </div>
-
-                {/* Porsi Besar */}
-                <div className="space-y-2">
-                  <span className="text-[11px] font-bold text-[#4e73df] uppercase block">
-                    Porsi Besar (SD-SMP)
-                  </span>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Energi
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziBesar.Energi || ""}
-                        onChange={(e) =>
-                          setFormGiziBesar({
-                            ...formGiziBesar,
-                            Energi: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Prot
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziBesar.Protein || ""}
-                        onChange={(e) =>
-                          setFormGiziBesar({
-                            ...formGiziBesar,
-                            Protein: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Lmk
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziBesar.Lemak || ""}
-                        onChange={(e) =>
-                          setFormGiziBesar({
-                            ...formGiziBesar,
-                            Lemak: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Krb
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziBesar.Karbohidrat || ""}
-                        onChange={(e) =>
-                          setFormGiziBesar({
-                            ...formGiziBesar,
-                            Karbohidrat: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Srt
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziBesar.Serat || ""}
-                        onChange={(e) =>
-                          setFormGiziBesar({
-                            ...formGiziBesar,
-                            Serat: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Porsi Kecil */}
-                <div className="space-y-2 pt-2 border-t border-[#e3e6f0] dark:border-gray-700">
-                  <span className="text-[11px] font-bold text-[#1cc88a] uppercase block">
-                    Porsi Kecil (PAUD-TK)
-                  </span>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Energi
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziKecil.Energi || ""}
-                        onChange={(e) =>
-                          setFormGiziKecil({
-                            ...formGiziKecil,
-                            Energi: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Prot
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziKecil.Protein || ""}
-                        onChange={(e) =>
-                          setFormGiziKecil({
-                            ...formGiziKecil,
-                            Protein: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Lmk
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziKecil.Lemak || ""}
-                        onChange={(e) =>
-                          setFormGiziKecil({
-                            ...formGiziKecil,
-                            Lemak: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Krb
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziKecil.Karbohidrat || ""}
-                        onChange={(e) =>
-                          setFormGiziKecil({
-                            ...formGiziKecil,
-                            Karbohidrat: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                    <div className="space-y-1 text-center">
-                      <label className="text-[9px] font-bold text-[#5a5c69] dark:text-gray-400 uppercase block">
-                        Srt
-                      </label>
-                      <input
-                        type="number"
-                        value={formGiziKecil.Serat || ""}
-                        onChange={(e) =>
-                          setFormGiziKecil({
-                            ...formGiziKecil,
-                            Serat: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        onFocus={(e) => e.target.select()}
-                        className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[11px] font-mono font-bold text-[#5a5c69] dark:text-gray-200 text-center outline-none focus:border-[#4e73df]"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Photo Upload & Action Buttons */}
-              <div className="p-4 sm:p-5 bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm space-y-4">
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300 uppercase block">
-                    Foto Makanan Hari Ini
+              {/* Tanggal & Nama Menu */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">
+                    Tanggal Distribusi
                   </label>
+                  <input
+                    type="date"
+                    value={formTanggal}
+                    onChange={(e) => setFormTanggal(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 font-semibold"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">
+                    Menu Makanan Harian
+                  </label>
+                  <input
+                    type="text"
+                    value={formMenu}
+                    onChange={(e) => setFormMenu(e.target.value)}
+                    placeholder="Contoh: Nasi Putih, Ayam Goreng, Tempe Orek, Sayur Sop, Jeruk"
+                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Porsi Penerima Manfaat (5 Input Ringkas) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-gray-700 dark:text-gray-200">
+                    Jumlah Porsi Distribusi
+                  </label>
+                  <Badge color="primary">Total: {totalBeneficiaries.toLocaleString("id-ID")} porsi</Badge>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                  {(
+                    [
+                      ["Porsi Besar", formPorsiBesar, setFormPorsiBesar],
+                      ["Porsi Kecil", formPorsiKecil, setFormPorsiKecil],
+                      ["Balita", formBalita, setFormBalita],
+                      ["Bumil", formBumil, setFormBumil],
+                      ["Busui", formBusui, setFormBusui],
+                    ] as const
+                  ).map(([label, val, setter]) => (
+                    <div key={label} className="p-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/[0.02]">
+                      <span className="text-[10px] font-bold text-gray-500 block mb-1">{label}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={val || 0}
+                        onChange={(e) => setter(Number(e.target.value) || 0)}
+                        className="w-full px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700 text-right font-bold"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Nilai Gizi Dual-Porsi */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-white/[0.02] space-y-2.5">
+                  <span className="font-bold text-gray-800 dark:text-white/90 block">
+                    Nilai Gizi Porsi Besar (SD 4–6, SMP, SMA, B3)
+                  </span>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {GIZI_KEYS.map((k) => (
+                      <div key={k}>
+                        <label className="text-[10px] text-gray-500 block mb-0.5 truncate">{k}</label>
+                        <input
+                          type="number"
+                          step="any"
+                          min={0}
+                          value={formGiziBesar[k] || 0}
+                          onChange={(e) =>
+                            setFormGiziBesar({ ...formGiziBesar, [k]: Number(e.target.value) || 0 })
+                          }
+                          className="w-full px-1.5 py-1 rounded-lg border border-gray-300 dark:border-gray-700 text-right font-bold"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-white/[0.02] space-y-2.5">
+                  <span className="font-bold text-gray-800 dark:text-white/90 block">
+                    Nilai Gizi Porsi Kecil (Balita, PAUD/TK, SD 1–3)
+                  </span>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {GIZI_KEYS.map((k) => (
+                      <div key={k}>
+                        <label className="text-[10px] text-gray-500 block mb-0.5 truncate">{k}</label>
+                        <input
+                          type="number"
+                          step="any"
+                          min={0}
+                          value={formGiziKecil[k] || 0}
+                          onChange={(e) =>
+                            setFormGiziKecil({ ...formGiziKecil, [k]: Number(e.target.value) || 0 })
+                          }
+                          className="w-full px-1.5 py-1 rounded-lg border border-gray-300 dark:border-gray-700 text-right font-bold"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Upload Foto Makanan */}
+              <div className="space-y-2 text-xs">
+                <label className="font-semibold text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
+                  <Upload size={13} /> Foto Dokumentasi Makanan (untuk Poster Laporan)
+                </label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <input
                     type="file"
                     accept="image/*"
                     onChange={handleImageChange}
-                    className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-[#6e707e] text-xs cursor-pointer file:mr-3 file:py-1 file:px-3 file:rounded-[0.25rem] file:border-0 file:text-xs file:font-bold file:bg-[#4e73df] file:text-white"
+                    className="flex-1 p-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-brand-500 file:text-white"
                   />
-                  {formImageBase64 ? (
-                    <div className="flex items-center gap-3 p-2 bg-[#1cc88a]/10 border border-[#1cc88a]/30 rounded-[0.35rem]">
+                  {(formImageBase64 || editingExistingPhotoUrl) && (
+                    <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={formImageBase64}
+                        src={formImageBase64 || editingExistingPhotoUrl || ""}
                         alt="Preview"
-                        className="w-12 h-12 object-cover rounded-[0.25rem] border border-[#1cc88a]/30"
+                        className="w-10 h-10 object-cover rounded"
                       />
-                      <span className="text-[11px] text-[#1cc88a] font-bold">Foto baru siap diunggah</span>
-                    </div>
-                  ) : editingExistingPhotoUrl ? (
-                    <div className="flex items-center gap-3 p-2 bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={editingExistingPhotoUrl}
-                        alt="Foto saat ini"
-                        className="w-12 h-12 object-cover rounded-[0.25rem]"
-                      />
-                      <span className="text-[11px] text-[#858796] dark:text-gray-400">
-                        Foto saat ini dipertahankan
+                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                        {formImageBase64 ? "Foto baru siap" : "Foto tersimpan"}
                       </span>
                     </div>
-                  ) : null}
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#e3e6f0] dark:border-gray-700">
-                  <button
-                    type="button"
-                    onClick={resetReportForm}
-                    className="px-4 py-2 bg-[#858796] hover:bg-[#717384] text-white rounded-[0.35rem] text-xs font-bold shadow-sm transition-colors"
-                  >
-                    {editingReportId ? "Batal" : "Reset"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={formIsSubmitting}
-                    onClick={handleManualSubmit}
-                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded-[0.35rem] text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
-                  >
-                    {formIsSubmitting && <RefreshCw size={14} className="animate-spin" />}
-                    <span>
-                      {formIsSubmitting
-                        ? "Memproses..."
-                        : editingReportId
-                        ? "Simpan Perubahan"
-                        : "Pratinjau Laporan"}
-                    </span>
-                  </button>
+                  )}
                 </div>
               </div>
-            </div>
-          </div>
-        </form>
-      </SbCard>
 
-      {/* Laporan Statistics Preview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <SbCard title="Laporan Terbaru (Hari Ini)" subtitle="3 aktivitas SPPG terakhir">
-          <div className="space-y-2">
-            {reports.slice(0, 3).map((rep) => (
-              <div
-                key={rep.id}
-                className="p-3 bg-white dark:bg-gray-900 rounded-[0.35rem] border border-[#e3e6f0] dark:border-gray-700 flex items-center justify-between shadow-sm"
-              >
-                <div>
-                  <p className="text-xs font-bold text-[#4e73df]">{rep.sppgName}</p>
-                  <p className="text-[11px] text-[#858796] dark:text-gray-400">
-                    {rep.totalBeneficiaries} Penerima • {rep.location}
-                  </p>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-[0.25rem] text-[10px] font-bold text-white ${
-                    rep.status === "Draft"
-                      ? "bg-[#f6c23e]"
-                      : rep.status === "Approved"
-                      ? "bg-[#4e73df]"
-                      : "bg-[#1cc88a]"
-                  }`}
+              {/* Tombol Aksi */}
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100 dark:border-gray-800">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  startIcon={<RotateCcw size={13} />}
+                  onClick={resetReportForm}
                 >
-                  {rep.status}
-                </span>
+                  {editingReportId ? "Batal" : "Reset"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={formIsSubmitting}
+                  startIcon={formIsSubmitting ? <RefreshCw size={13} className="animate-spin" /> : <Eye size={13} />}
+                  onClick={handleManualSubmit}
+                >
+                  {formIsSubmitting
+                    ? "Menyiapkan Pratinjau..."
+                    : editingReportId
+                      ? "Pratinjau Perubahan"
+                      : "Pratinjau Laporan"}
+                </Button>
               </div>
-            ))}
-          </div>
-        </SbCard>
+            </form>
+          </ComponentCard>
+        </div>
 
-        <SbCard
-          title="Persentase Pengiriman Laporan"
-          subtitle="Total laporan yang telah berhasil dikirim (Sent) ke pusat."
-        >
-          <div className="space-y-3 pt-1">
-            <div className="flex justify-between text-xs font-bold text-[#5a5c69] dark:text-gray-300">
-              <span>Progress Laporan</span>
-              <span>{progressPercent}%</span>
+        {/* ─── KOLOM KANAN: RINGKASAN & LAPORAN TERBARU (4 COLS) ───────────── */}
+        <div className="lg:col-span-4 space-y-6">
+          <ComponentCard title="Progres Pengiriman" desc="Status laporan yang sudah dikirim (Sent)">
+            <div className="space-y-3">
+              <div className="flex justify-between text-xs font-bold text-gray-700 dark:text-gray-200">
+                <span>Terkirim</span>
+                <span>{progressPercent}%</span>
+              </div>
+              <div className="w-full bg-gray-100 dark:bg-gray-800 h-3 rounded-full overflow-hidden">
+                <div
+                  className="bg-emerald-500 h-full transition-all duration-500"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {sentCount} dari {reports.length} laporan berstatus Sent.
+              </p>
             </div>
-            <div className="w-full bg-[#eaecf4] dark:bg-gray-700 h-4 rounded-[0.35rem] overflow-hidden">
-              <div
-                className="bg-[#1cc88a] h-full transition-all duration-500"
-                style={{ width: `${progressPercent}%` }}
-              />
+          </ComponentCard>
+
+          <ComponentCard title="Laporan Terbaru" desc="3 aktivitas pelaporan terakhir">
+            <div className="space-y-2.5">
+              {reports.length === 0 ? (
+                <p className="text-xs text-gray-400">Belum ada laporan tercatat.</p>
+              ) : (
+                reports.slice(0, 3).map((rep) => (
+                  <div
+                    key={rep.id}
+                    className="p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/[0.02] flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-gray-900 dark:text-white/90 truncate">{rep.sppgName}</p>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                        {rep.totalBeneficiaries} Penerima • {rep.location}
+                      </p>
+                    </div>
+                    <Badge
+                      color={
+                        rep.status === "Sent" ? "success" : rep.status === "Approved" ? "primary" : "warning"
+                      }
+                    >
+                      {rep.status}
+                    </Badge>
+                  </div>
+                ))
+              )}
             </div>
-            <p className="text-[11px] text-[#858796] dark:text-gray-400 text-center">
-              {sentCount} dari {reports.length} laporan selesai dikirim.
-            </p>
-          </div>
-        </SbCard>
+          </ComponentCard>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,18 @@
 export const KATEGORI_OPTIONS = ["MA","MAK","MI","MTS","PAUD","PES","PKBM","POS","RA","SD","SEM","SLB","SMA","SMK","SMP","TK"] as const;
 
+/** Standar kategori unit kelompok penerima manfaat sesuai Dapur Online SPPG */
+export const KELOMPOK_JENIS_DAPUR_ONLINE = [
+  "PAUD/TK/RA",
+  "SD/MI",
+  "SMP/MTs",
+  "SMA/MA/SMK",
+  "Posyandu",
+  "Sekolah",
+  "PKBM",
+  "PES",
+  "Lainnya",
+] as const;
+
 export const SUB_KATEGORI_BY_KATEGORI: Record<string, string[]> = {
   "MA": ["MA - Kelas 10","MA - Kelas 11","MA - Kelas 12","MA - Pendukung - Guru","MA - Pendukung - Lainnya","MA - Pendukung - Satpam","MA - Pendukung - Tenaga Kependidikan"],
   "MAK": ["MAK - Kelas 13","MAK - Kelas 10","MAK - Kelas 11","MAK - Kelas 12","MAK - Pendukung - Guru","MAK - Pendukung - Satpam","MAK - Pendukung - Lainnya","MAK - Pendukung - Tenaga Kependidikan"],

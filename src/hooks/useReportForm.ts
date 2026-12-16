@@ -47,11 +47,18 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
   const [formIsConfirming, setFormIsConfirming] = useState(false);
   const [previewLoadingAction, setPreviewLoadingAction] = useState<"download" | "copy" | null>(null);
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
+  const [draftReportId, setDraftReportId] = useState<string | null>(null);
   const [editingExistingPhotoUrl, setEditingExistingPhotoUrl] = useState<string>("");
   const [selectedTemplate, setSelectedTemplate] = useState<string>("1");
   const [isGeneratingPosterTemplate, setIsGeneratingPosterTemplate] = useState<boolean>(false);
 
   const resetReportForm = useCallback(() => {
+    if (draftReportId) {
+      fetch(`/api/reports?id=${encodeURIComponent(draftReportId)}`, {
+        method: "DELETE",
+      }).catch(() => {});
+      setDraftReportId(null);
+    }
     setFormSppgName("");
     setFormTanggal(new Date().toISOString().split("T")[0]);
     setFormMenu("");
@@ -65,20 +72,58 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     setFormImageBase64("");
     setEditingExistingPhotoUrl("");
     setEditingReportId(null);
-  }, []);
+  }, [draftReportId]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormImageBase64(reader.result as string);
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const rawDataUrl = reader.result as string;
+      if (!rawDataUrl) return;
+
+      // Normalize to JPEG via canvas so WebP/AVIF/oversized photos always render cleanly in Satori
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1280;
+          let width = img.naturalWidth || img.width;
+          let height = img.naturalHeight || img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            setFormImageBase64(canvas.toDataURL("image/jpeg", 0.88));
+            return;
+          }
+        } catch {
+          // Fallback to raw data URL below
+        }
+        setFormImageBase64(rawDataUrl);
       };
-      reader.onerror = () => {
-        showToast?.("Gagal membaca file gambar. Coba pilih file lain.", "error");
+      img.onerror = () => {
+        setFormImageBase64(rawDataUrl);
       };
-      reader.readAsDataURL(file);
-    }
+      img.src = rawDataUrl;
+    };
+    reader.onerror = () => {
+      showToast?.("Gagal membaca file gambar. Coba pilih file lain.", "error");
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSelectSppg = (val: string) => {
@@ -98,6 +143,7 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
   };
 
   const loadReportIntoForm = useCallback((report: Report) => {
+    setDraftReportId(null);
     setEditingReportId(report.id);
     setFormSppgName(report.sppgName);
     setFormTanggal(report.date || new Date().toISOString().split("T")[0]);
@@ -145,13 +191,14 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
 
     setFormIsSubmitting(true);
     try {
-      const isEditing = !!editingReportId;
+      const targetReportId = editingReportId || draftReportId;
+      const isUpdating = !!targetReportId;
       const response = await fetch("/api/reports", {
-        method: isEditing ? "PUT" : "POST",
+        method: isUpdating ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: isEditing ? "edit" : "preview",
-          reportId: editingReportId || undefined,
+          action: isUpdating ? "edit" : "preview",
+          reportId: targetReportId || undefined,
           sppgName: formSppgName,
           tanggal: formTanggal,
           menu: formMenu,
@@ -168,17 +215,15 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
 
       const resData = await response.json();
       if (response.ok && (resData.action === "preview_ready" || resData.status === "success")) {
-        if (isEditing) {
-          showToast?.("Laporan berhasil diperbarui!", "success");
-          resetReportForm();
-        } else {
-          setFormPreviewData({
-            reportId: resData.reportId,
-            posterUrl: resData.posterUrl,
-            caption: resData.caption,
-          });
-          setShowPreviewModal(true);
+        if (!editingReportId && resData.reportId) {
+          setDraftReportId(resData.reportId);
         }
+        setFormPreviewData({
+          reportId: resData.reportId,
+          posterUrl: resData.posterUrl,
+          caption: resData.caption,
+        });
+        setShowPreviewModal(true);
       } else {
         alert("Gagal memproses: " + (resData.message || "Unknown error"));
       }
@@ -190,7 +235,15 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     }
   };
 
+  const handleRevisePreview = useCallback(() => {
+    setShowPreviewModal(false);
+  }, []);
+
   const handleConfirmReport = async (confirmAction: "confirm" | "cancel") => {
+    if (confirmAction === "cancel") {
+      handleRevisePreview();
+      return;
+    }
     if (!formPreviewData) return;
     setFormIsConfirming(true);
     try {
@@ -198,23 +251,32 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: confirmAction,
+          action: "confirm",
           reportId: formPreviewData.reportId,
         }),
       });
 
       const resData = await response.json();
       if (response.ok) {
-        if (confirmAction === "confirm") {
-          showToast?.("Laporan berhasil disetujui! Silakan download poster & copy caption.", "success");
-          resetReportForm();
-        } else {
-          showToast?.("Draf laporan berhasil dibatalkan/revisi.", "success");
-        }
+        showToast?.("Laporan berhasil disimpan! Silakan download poster & copy caption.", "success");
+        setDraftReportId(null);
         setShowPreviewModal(false);
         setFormPreviewData(null);
+        setFormSppgName("");
+        setFormTanggal(new Date().toISOString().split("T")[0]);
+        setFormMenu("");
+        setFormPorsiBesar(0);
+        setFormPorsiKecil(0);
+        setFormBalita(0);
+        setFormBumil(0);
+        setFormBusui(0);
+        setFormGiziBesar({ Energi: 0, Protein: 0, Lemak: 0, Karbohidrat: 0, Serat: 0 });
+        setFormGiziKecil({ Energi: 0, Protein: 0, Lemak: 0, Karbohidrat: 0, Serat: 0 });
+        setFormImageBase64("");
+        setEditingExistingPhotoUrl("");
+        setEditingReportId(null);
       } else {
-        alert("Gagal memproses persetujuan: " + (resData.message || "Unknown error"));
+        alert("Gagal menyimpan laporan: " + (resData.message || "Unknown error"));
       }
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : "Terjadi kesalahan.";
@@ -286,6 +348,7 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     handleSelectSppg,
     loadReportIntoForm,
     handleManualSubmit,
+    handleRevisePreview,
     handleConfirmReport,
     handleTemplateChangeInPreview,
   };

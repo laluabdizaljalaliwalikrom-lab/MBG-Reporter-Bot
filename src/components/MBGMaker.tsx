@@ -1,48 +1,40 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   ChefHat,
   Plus,
   Search,
-  Edit,
   Trash2,
   Copy,
   Calendar,
-  Users,
-  ChevronDown,
-  ChevronUp,
-  ChevronRight,
-  X,
   Save,
-  FileText,
   ShoppingCart,
-  Printer,
-  BookTemplate,
   Bookmark,
   RefreshCw,
   ArrowLeft,
-  GripVertical,
-  Utensils,
-  Baby,
-  Heart,
-  Milk,
-  AlertCircle,
-  CheckCircle2,
-  Layers,
   Sparkles,
-  Wand2,
-  CheckSquare,
-  Square,
   ShieldCheck,
   Wallet,
-  MapPin,
-  CircleAlert,
-  TriangleAlert,
+  SlidersHorizontal,
+  ArrowLeftRight,
+  CalendarOff,
+  Utensils,
+  Calculator,
+  FileSpreadsheet,
+  X,
 } from "lucide-react";
+import PageBreadcrumb from "@/components/common/PageBreadCrumb";
+import ComponentCard from "@/components/common/ComponentCard";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import Button from "@/components/ui/button/Button";
+import Badge from "@/components/ui/Badge";
+import { usePeriod } from "@/context/PeriodContext";
 import {
+  ANGGARAN_BAHAN_BAKU,
+  HARGA_BAHAN,
   KOMPONEN_WAJIB,
-  STANDAR_PORSI,
+  SATUAN_BAHAN_BAKU,
   evaluasiVarian,
   formatRupiah,
   kategoriDariBahan,
@@ -63,12 +55,38 @@ interface SppgData {
   pengawas_gizi: string;
 }
 
+interface MasterBahanItem {
+  id: number;
+  kode: string;
+  nama: string;
+  satuan: string;
+  kategori_aksis?: string;
+  bdd: number;
+  berat_standar: number;
+  energi: number;
+  protein: number;
+  lemak: number;
+  karbohidrat: number;
+  serat: number;
+}
+
 interface Ingredient {
   bahan: string;
+  kode_bahan?: string;
+  jumlah_total?: number;
+  qty_kecil?: number;
+  qty_besar?: number;
+  supplier?: string;
+  harga_satuan?: number;
   jumlah_per_porsi: number;
   satuan: string;
-  /** Kategori komponen wajib BGN (karbohidrat, protein_hewani, protein_nabati, sayur, buah). */
   kategori?: string;
+  bdd?: number;
+  energi_100g?: number;
+  protein_100g?: number;
+  lemak_100g?: number;
+  karbohidrat_100g?: number;
+  serat_100g?: number;
 }
 
 interface NilaiGizi {
@@ -85,31 +103,42 @@ interface MenuVariant {
   resep: string;
   langkah_persiapan: string[];
   langkah_pengolahan: string[];
+  langkah_penyajian: string[];
   nilai_gizi: NilaiGizi;
   jumlah_porsi: number;
-  /** Estimasi biaya bahan baku per porsi (Rupiah) dari AI. */
   estimasi_biaya?: number;
 }
 
 interface MenuVariantWithRef extends MenuVariant {
-  sama_dengan: string | null; // null = beda, or "porsi_besar" | "porsi_kecil" | etc.
+  sama_dengan: string | null;
+}
+
+interface DapurOnlineMeta {
+  makanan_pokok: string;
+  lauk_pauk: string;
+  sayur: string;
+  buah: string;
+  susu: string;
+  portions_initialized: boolean;
 }
 
 interface MenuData {
   porsi_besar: MenuVariant;
   porsi_kecil: MenuVariantWithRef;
-  pmt_balita: MenuVariantWithRef;
-  pmt_bumil: MenuVariantWithRef;
-  pmt_busui: MenuVariantWithRef;
+  pmt_balita?: MenuVariantWithRef;
+  pmt_bumil?: MenuVariantWithRef;
+  pmt_busui?: MenuVariantWithRef;
+  dapur_online_meta?: DapurOnlineMeta;
 }
 
-interface MBGMenu {
+interface SavedMenu {
   id: string;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
   nama_menu: string;
   tanggal: string | null;
   sppg_id: string | null;
+  period_id?: string | null;
   menu_data: MenuData;
   status: string;
   catatan: string | null;
@@ -125,537 +154,674 @@ interface MBGMenu {
   } | null;
 }
 
+interface HolidayItem {
+  id: string;
+  sppg_id?: string | null;
+  period_id?: string | null;
+  tanggal: string;
+  keterangan: string;
+}
+
+interface PeriodMenuConfig {
+  period_id: string;
+  calories_kecil: number;
+  protein_kecil: number;
+  fat_kecil: number;
+  carbohydrates_kecil: number;
+  fiber_kecil: number;
+  calories_besar: number;
+  protein_besar: number;
+  fat_besar: number;
+  carbohydrates_besar: number;
+  fiber_besar: number;
+  price_portion_kecil: number;
+  price_portion_besar: number;
+  total_budget: number;
+}
+
 interface MBGMakerProps {
   sppgList: SppgData[];
+  onNavigateToPo?: (menuId: string) => void;
 }
 
-/** Ide menu yang dihasilkan AI (action `suggest_menu_ideas`). */
-interface MenuIdea {
-  judul: string;
-  prompt: string;
-  komponen?: Record<string, string>;
-  estimasi_biaya?: number;
-  alasan?: string;
-}
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Hasil cek kepatuhan per varian yang dikembalikan AI (action `give_suggestions`). */
-interface CekKepatuhanAi {
-  varian: string;
-  komponen_lengkap: boolean;
-  komponen_kurang: string[];
-  status_energi: string;
-  status_protein: string;
-  status_anggaran: string;
-  estimasi_biaya: number;
-  catatan: string;
-}
-
-// ─── Constants ───────────────────────────────────────────────────────────────
+const SATUAN_OPTIONS = [...SATUAN_BAHAN_BAKU];
 
 const EMPTY_GIZI: NilaiGizi = { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 };
 
-const EMPTY_VARIANT: MenuVariant = {
-  nama_menu: "",
-  komposisi: [],
-  resep: "",
-  langkah_persiapan: [],
-  langkah_pengolahan: [],
-  nilai_gizi: { ...EMPTY_GIZI },
-  jumlah_porsi: 0,
+const DEFAULT_PERIOD_CONFIG: PeriodMenuConfig = {
+  period_id: "default",
+  calories_kecil: 450,
+  protein_kecil: 14,
+  fat_kecil: 15,
+  carbohydrates_kecil: 62,
+  fiber_kecil: 5,
+  calories_besar: 600,
+  protein_besar: 20,
+  fat_besar: 20,
+  carbohydrates_besar: 85,
+  fiber_besar: 7,
+  price_portion_kecil: ANGGARAN_BAHAN_BAKU.porsi_kecil,
+  price_portion_besar: ANGGARAN_BAHAN_BAKU.porsi_besar,
+  total_budget: 0,
 };
 
-const EMPTY_VARIANT_REF: MenuVariantWithRef = { ...EMPTY_VARIANT, sama_dengan: null };
-
-const EMPTY_MENU_DATA: MenuData = {
-  porsi_besar: { ...EMPTY_VARIANT },
-  porsi_kecil: { ...EMPTY_VARIANT_REF },
-  pmt_balita: { ...EMPTY_VARIANT_REF },
-  pmt_bumil: { ...EMPTY_VARIANT_REF },
-  pmt_busui: { ...EMPTY_VARIANT_REF },
-};
-
-type VariantKey = keyof MenuData;
-
-const VARIANT_CONFIG: { key: VariantKey; label: string; desc: string; icon: React.ReactNode; color: string }[] = [
-  { key: "porsi_besar", label: "Porsi Besar", desc: "SD Kelas 4-6, SMP, SMA, Guru/Tendik", icon: <Utensils size={18} />, color: "indigo" },
-  { key: "porsi_kecil", label: "Porsi Kecil", desc: "PAUD-TK, SD Kelas 1-3", icon: <Utensils size={16} />, color: "sky" },
-  { key: "pmt_balita", label: "PMT Balita", desc: "Pemberian Makanan Tambahan Balita", icon: <Baby size={18} />, color: "amber" },
-  { key: "pmt_bumil", label: "PMT Bumil", desc: "Pemberian Makanan Tambahan Ibu Hamil", icon: <Heart size={18} />, color: "pink" },
-  { key: "pmt_busui", label: "PMT Busui", desc: "Pemberian Makanan Tambahan Ibu Menyusui", icon: <Milk size={18} />, color: "emerald" },
-];
-
-const SATUAN_OPTIONS = ["gram", "kg", "ml", "liter", "butir", "buah", "batang", "lembar", "siung", "sdm", "sdt", "bungkus", "potong", "ekor", "ikat"];
-
-/**
- * Preset "Inspirasi Cepat".
- * Setiap preset sudah memuat 5 komponen wajib BGN (karbohidrat, protein hewani,
- * protein nabati, sayur, buah) serta mengutamakan bahan lokal yang ekonomis.
- */
-const INSPIRASI_CEPAT: { label: string; prompt: string }[] = [
-  {
-    label: "Ayam Bakar Madu + Sayur Asem",
-    prompt:
-      "Nasi putih, ayam bakar madu, tempe orek, sayur asem (bayam, tomat, wortel), dan buah semangka. Bahan lokal ekonomis, tinggi protein.",
-  },
-  {
-    label: "Ikan Kembung Bumbu Kuning + Sop Sayur",
-    prompt:
-      "Nasi putih, ikan kembung bumbu kuning, tempe goreng, sayur sop (buncis, kangkung, wortel), dan buah pisang. Hemat dan gurih.",
-  },
-  {
-    label: "Nasi Kuning Ayam Suwir + Telur Balado",
-    prompt:
-      "Nasi kuning, ayam suwir, tempe bacem, sayur buncis dan wortel, dan buah pepaya. Tekstur lembut, cocok untuk PAUD dan SD kelas 1-3.",
-  },
-  {
-    label: "Zat Besi untuk Balita & Bumil",
-    prompt:
-      "Nasi merah, daging sapi cincang, tempe bacem, sayur bayam dan wortel, dan buah pepaya. Kaya zat besi, asam folat, dan kalsium.",
-  },
-  {
-    label: "Lauk Nabati Super Ekonomis",
-    prompt:
-      "Nasi putih, tofu goreng, tempe orek, sayur kangkung dan tomat, dan buah pisang. Budget bahan baku di bawah Rp8.000 per porsi.",
-  },
-  {
-    label: "Menu Anti Stunting Kaya Zinc",
-    prompt:
-      "Nasi putih, daging sapi, tempe orek, sayur bayam dan wortel, dan buah mangga. Perbanyak sumber protein hewani dan zinc.",
-  },
-];
-
-// The list of variants that can be referenced via "sama_dengan"
-const REFERENCE_OPTIONS: { value: string; label: string }[] = [
-  { value: "porsi_besar", label: "Porsi Besar" },
-  { value: "porsi_kecil", label: "Porsi Kecil" },
-  { value: "pmt_balita", label: "PMT Balita" },
-  { value: "pmt_bumil", label: "PMT Bumil" },
-  { value: "pmt_busui", label: "PMT Busui" },
-];
-
-// ─── Helper ──────────────────────────────────────────────────────────────────
-
-function deepClone<T>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj));
+function createEmptyVariant(jumlahPorsi = 0): MenuVariant {
+  return {
+    nama_menu: "",
+    komposisi: [],
+    resep: "",
+    langkah_persiapan: [],
+    langkah_pengolahan: [],
+    langkah_penyajian: [],
+    nilai_gizi: { ...EMPTY_GIZI },
+    jumlah_porsi: jumlahPorsi,
+    estimasi_biaya: 0,
+  };
 }
 
-function getVariantLabel(key: string): string {
-  return VARIANT_CONFIG.find((v) => v.key === key)?.label ?? key;
+function createEmptyMenuData(porsiBesar: number, porsiKecil: number): MenuData {
+  return {
+    porsi_besar: createEmptyVariant(porsiBesar),
+    porsi_kecil: { ...createEmptyVariant(porsiKecil), sama_dengan: null },
+    dapur_online_meta: {
+      makanan_pokok: "",
+      lauk_pauk: "",
+      sayur: "",
+      buah: "",
+      susu: "",
+      portions_initialized: true,
+    },
+  };
 }
 
-/** Resolve a variant: if it references another, follow the chain (max depth 5). Preserves own jumlah_porsi if specified. */
-function resolveVariant(menuData: MenuData, key: VariantKey, depth = 0): MenuVariant {
-  if (!menuData) return EMPTY_VARIANT;
-  if (depth > 5) return EMPTY_VARIANT;
-  const v = menuData[key];
-  if (!v) return EMPTY_VARIANT;
-
-  if ("sama_dengan" in v && v.sama_dengan) {
-    const target = resolveVariant(menuData, v.sama_dengan as VariantKey, depth + 1);
-    // Inherit recipe, composition, steps, nutrition from target, but keep this variant's own jumlah_porsi if > 0
-    return {
-      ...target,
-      jumlah_porsi: (v.jumlah_porsi && v.jumlah_porsi > 0) ? v.jumlah_porsi : target.jumlah_porsi,
-    };
-  }
-  return v;
+function toGrams(qty: number, satuan: string): number {
+  const u = (satuan || "KG").trim().toLowerCase();
+  if (u === "kg" || u === "kilogram" || u === "liter" || u === "ltr" || u === "l") return qty * 1000;
+  if (u === "ons") return qty * 100;
+  if (u === "gram" || u === "g" || u === "gr" || u === "ml") return qty;
+  if (u === "butir") return qty * 55;
+  if (u === "buah") return qty * 100;
+  return qty * 100;
 }
 
-function detectKategoriBahan(bahan: string): string {
-  const b = bahan.toLowerCase();
-  if (b.includes("beras") || b.includes("nasi") || b.includes("roti") || b.includes("kentang") || b.includes("ubi") || b.includes("singkong") || b.includes("jagung") || b.includes("mie") || b.includes("bihun") || b.includes("oat")) {
-    return "Karbohidrat & Pokok";
-  }
-  if (b.includes("ayam") || b.includes("daging") || b.includes("sapi") || b.includes("ikan") || b.includes("telur") || b.includes("udang") || b.includes("cumi") || b.includes("bakso") || b.includes("sosis") || b.includes("kornet")) {
-    return "Lauk Hewani (Protein)";
-  }
-  if (b.includes("tahu") || b.includes("tempe") || b.includes("kacang") || b.includes("kedelai") || b.includes("oncom")) {
-    return "Lauk Nabati";
-  }
-  if (b.includes("sayur") || b.includes("bayam") || b.includes("kangkung") || b.includes("wortel") || b.includes("buncis") || b.includes("labu") || b.includes("kubis") || b.includes("kol") || b.includes("sawi") || b.includes("tomat") || b.includes("brokoli") || b.includes("tauge") || b.includes("katuk") || b.includes("kelor")) {
-    return "Sayuran Segar";
-  }
-  if (b.includes("pisang") || b.includes("semangka") || b.includes("melon") || b.includes("jeruk") || b.includes("pepaya") || b.includes("apel") || b.includes("anggur") || b.includes("buah")) {
-    return "Buah-Buahan";
-  }
-  if (b.includes("bawang") || b.includes("cabai") || b.includes("cabe") || b.includes("garam") || b.includes("gula") || b.includes("merica") || b.includes("lada") || b.includes("ketumbar") || b.includes("kemiri") || b.includes("kunyit") || b.includes("jahe") || b.includes("lengkuas") || b.includes("salam") || b.includes("serai") || b.includes("kecap") || b.includes("saus") || b.includes("minyak")) {
-    return "Bumbu & Minyak";
-  }
-  return "Bahan Lainnya";
+function hitungTakaranPerPorsi(totalQty: number, satuan: string, totalPorsi: number): number {
+  if (totalPorsi <= 0 || totalQty <= 0) return 0;
+  return Math.round((toGrams(totalQty, satuan) / totalPorsi) * 10) / 10;
 }
 
-/**
- * Normalisasi kategori bahan menjadi salah satu dari 5 komponen wajib BGN.
- * Memakai kategori dari AI bila tersedia, jika tidak dideteksi dari nama bahan.
- * Mengembalikan undefined bila bahan bukan komponen (bumbu/minyak/lainnya).
- */
-function normalisasiKategoriKomponen(
-  nama: string,
-  kategoriAi?: string | null
-): KomponenKey | undefined {
-  const kat = kategoriDariBahan(nama, kategoriAi);
-  return KOMPONEN_WAJIB.find((k) => k.key === kat)?.key;
-}
+function hitungGiziDariKomposisi(komposisi: Ingredient[], jumlahPorsi: number): NilaiGizi {
+  if (jumlahPorsi <= 0 || !komposisi.length) return { ...EMPTY_GIZI };
+  let energi = 0;
+  let protein = 0;
+  let lemak = 0;
+  let karbohidrat = 0;
+  let serat = 0;
+  let hasNutritionData = false;
 
-export interface ShoppingListItem {
-  bahan: string;
-  totalJumlah: number;
-  satuan: string;
-  sources: string[];
-  kategori: string;
-  isStandarPorsi?: boolean;
-}
-
-/** Build combined shopping list from all variants. */
-function buildShoppingList(menuData: MenuData | null | undefined): ShoppingListItem[] {
-  if (!menuData) return [];
-  const map = new Map<string, { totalJumlah: number; satuan: string; sources: string[]; kategori: string }>();
-
-  // Calculate total portions across all variants
-  let totalPorsiSemua = 0;
-  for (const vc of VARIANT_CONFIG) {
-    const rawV = menuData[vc.key];
-    const resolved = resolveVariant(menuData, vc.key);
-    const porsi = Number((rawV && rawV.jumlah_porsi) || resolved.jumlah_porsi || 0);
-    totalPorsiSemua += porsi;
+  for (const ing of komposisi) {
+    const qty = Number(ing.jumlah_total || 0);
+    if (qty <= 0 || !ing.energi_100g) continue;
+    hasNutritionData = true;
+    const bddFactor = (Number(ing.bdd || 100) || 100) / 100;
+    const gramPerPorsi = (toGrams(qty, ing.satuan) * bddFactor) / jumlahPorsi;
+    const scale = gramPerPorsi / 100;
+    energi += (Number(ing.energi_100g) || 0) * scale;
+    protein += (Number(ing.protein_100g) || 0) * scale;
+    lemak += (Number(ing.lemak_100g) || 0) * scale;
+    karbohidrat += (Number(ing.karbohidrat_100g) || 0) * scale;
+    serat += (Number(ing.serat_100g) || 0) * scale;
   }
 
-  // If all portions are 0 (e.g. template or unassigned SPPG), calculate per standard 1 portion each variant
-  const useStandarPerPorsi = totalPorsiSemua === 0;
-
-  for (const vc of VARIANT_CONFIG) {
-    const rawV = menuData[vc.key];
-    const resolved = resolveVariant(menuData, vc.key);
-    const porsi = useStandarPerPorsi ? 1 : Number((rawV && rawV.jumlah_porsi) || resolved.jumlah_porsi || 0);
-
-    if (porsi <= 0) continue;
-
-    if (Array.isArray(resolved.komposisi)) {
-      for (const rawIng of resolved.komposisi) {
-        if (!rawIng) continue;
-        const ing = rawIng as Partial<Ingredient> & { nama_bahan?: string; jumlah?: number; kategori?: string };
-        const namaBahan = (ing.bahan || ing.nama_bahan || "").trim();
-        if (!namaBahan) continue;
-
-        const satuan = (ing.satuan || "gram").trim();
-        const mapKey = `${namaBahan.toLowerCase()}||${satuan}`;
-        const existing = map.get(mapKey);
-        const jumlahPerPorsi = Number(ing.jumlah_per_porsi ?? ing.jumlah ?? 0);
-        const total = jumlahPerPorsi * porsi;
-        const kategori = ing.kategori ? ing.kategori.replace(/_/g, " ").replace(/^\w/, (c: string) => c.toUpperCase()) : detectKategoriBahan(namaBahan);
-
-        if (existing) {
-          existing.totalJumlah += total;
-          if (!existing.sources.includes(vc.label)) existing.sources.push(vc.label);
-        } else {
-          map.set(mapKey, { totalJumlah: total, satuan: satuan, sources: [vc.label], kategori });
-        }
-      }
-    }
-  }
-
-  return Array.from(map.entries()).map(([k, v]) => ({
-    bahan: k.split("||")[0].replace(/^\w/, (c) => c.toUpperCase()),
-    ...v,
-    isStandarPorsi: useStandarPerPorsi,
-  }));
+  if (!hasNutritionData) return { ...EMPTY_GIZI };
+  return {
+    energi: Math.round(energi * 10) / 10,
+    protein: Math.round(protein * 10) / 10,
+    lemak: Math.round(lemak * 10) / 10,
+    karbohidrat: Math.round(karbohidrat * 10) / 10,
+    serat: Math.round(serat * 10) / 10,
+  };
 }
 
-function formatNumber(n: number): string {
-  if (n >= 1000) return n.toLocaleString("id-ID");
-  return String(n);
+function hitungStatistikVarian(variant: MenuVariant | undefined, fallbackPorsi: number) {
+  const komp = Array.isArray(variant?.komposisi) ? variant.komposisi : [];
+  const porsi = Number(variant?.jumlah_porsi || fallbackPorsi || 0);
+  let totalBiaya = 0;
+  for (const ing of komp) {
+    const qty = Number(ing.jumlah_total || 0);
+    const harga = Number(ing.harga_satuan || 0);
+    totalBiaya += qty * harga;
+  }
+  const foodCost = porsi > 0 && totalBiaya > 0 ? Math.round(totalBiaya / porsi) : Math.round(Number(variant?.estimasi_biaya || 0));
+  const autoGizi = hitungGiziDariKomposisi(komp, porsi);
+  const gizi = autoGizi.energi > 0 ? autoGizi : (variant?.nilai_gizi || EMPTY_GIZI);
+  return { totalBiaya, foodCost, gizi, porsi };
+}
+
+function buildDateRange(startStr: string, endStr: string): string[] {
+  const dates: string[] = [];
+  const cur = new Date(`${startStr}T00:00:00`);
+  const end = new Date(`${endStr}T00:00:00`);
+  if (isNaN(cur.getTime()) || isNaN(end.getTime())) return dates;
+  let guard = 0;
+  while (cur <= end && guard < 45) {
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setDate(cur.getDate() + 1);
+    guard++;
+  }
+  return dates;
+}
+
+function formatTanggalPendek(dateStr: string): string {
+  try {
+    return new Date(`${dateStr}T00:00:00`).toLocaleDateString("id-ID", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+    });
+  } catch {
+    return dateStr;
+  }
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export default function MBGMaker({ sppgList }: MBGMakerProps) {
-  // ── State ────────────────────────────────────────────────────────────────
-  const [menus, setMenus] = useState<MBGMenu[]>([]);
-  const [templates, setTemplates] = useState<MBGMenu[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
+  const { activePeriod, periods } = usePeriod();
 
-  // Views: "list" | "create" | "edit" | "detail" | "shopping"
-  const [view, setView] = useState<"list" | "create" | "edit" | "detail" | "shopping">("list");
-  const [selectedMenu, setSelectedMenu] = useState<MBGMenu | null>(null);
+  const [activeTab, setActiveTab] = useState<"calendar" | "editor" | "compliance">("calendar");
+  const [menus, setMenus] = useState<SavedMenu[]>([]);
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; nama: string }>>([]);
+  const [templates, setTemplates] = useState<SavedMenu[]>([]);
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [periodConfig, setPeriodConfig] = useState<PeriodMenuConfig>(DEFAULT_PERIOD_CONFIG);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [toast, setToast] = useState<{ msg: string; type: "success" | "error" | "info" } | null>(null);
 
-  // List filters
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "DRAFT" | "FINALIZED">("ALL");
-  const [showTemplates, setShowTemplates] = useState(false);
+  // Editor state
+  const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
+  const [formTanggal, setFormTanggal] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [formNamaMenu, setFormNamaMenu] = useState<string>("");
+  const [formStatus, setFormStatus] = useState<string>("DRAFT");
+  const [formCatatan, setFormCatatan] = useState<string>("");
+  const [formMenuData, setFormMenuData] = useState<MenuData>(() => createEmptyMenuData(0, 0));
+  const [portionTab, setPortionTab] = useState<"master" | "kecil" | "besar">("master");
+  const [bufferPercent, setBufferPercent] = useState<number>(5);
+  const [showWeekends, setShowWeekends] = useState<boolean>(false);
+  const [showMetaFields, setShowMetaFields] = useState<boolean>(false);
+  const [showAiPanel, setShowAiPanel] = useState<boolean>(false);
 
-  // Shopping list filters & checklist
-  const [shoppingCategoryFilter, setShoppingCategoryFilter] = useState<string>("ALL");
-  const [shoppingCheckedItems, setShoppingCheckedItems] = useState<Set<string>>(new Set());
+  // AI & Autocomplete state
+  const [aiLoading, setAiLoading] = useState<boolean>(false);
+  const [aiPrompt, setAiPrompt] = useState<string>("");
+  const [acQuery, setAcQuery] = useState<string>("");
+  const [acResults, setAcResults] = useState<MasterBahanItem[]>([]);
+  const [acOpen, setAcOpen] = useState<boolean>(false);
 
-  // Form state
-  const [formNamaMenu, setFormNamaMenu] = useState("");
-  const [formTanggal, setFormTanggal] = useState(() => new Date().toISOString().split("T")[0]);
-  const [formSppgId, setFormSppgId] = useState<string>("");
-  const [formMenuData, setFormMenuData] = useState<MenuData>(deepClone(EMPTY_MENU_DATA));
-  const [formCatatan, setFormCatatan] = useState("");
-  const [formStatus, setFormStatus] = useState<"DRAFT" | "FINALIZED">("DRAFT");
-  const [allSameMenu, setAllSameMenu] = useState(false);
+  // Modals
+  const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
+  const [showTransferModal, setShowTransferModal] = useState<boolean>(false);
+  const [transferAction, setTransferAction] = useState<"copy" | "swap">("copy");
+  const [transferSourceDate, setTransferSourceDate] = useState<string>("");
+  const [transferTargetDate, setTransferTargetDate] = useState<string>("");
+  const [showTemplateModal, setShowTemplateModal] = useState<boolean>(false);
+  const [templateNameInput, setTemplateNameInput] = useState<string>("");
 
-  // Accordion expand state
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(["info", "porsi_besar"]));
-
-  // Toast
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
-  const toastTimeout = useRef<ReturnType<typeof setTimeout>>(null);
-
-  // Template modal
-  const [showTemplateModal, setShowTemplateModal] = useState(false);
-  const [templateSaveName, setTemplateSaveName] = useState("");
-  const [showLoadTemplateModal, setShowLoadTemplateModal] = useState(false);
-
-  // AI State
-  const [showAiModal, setShowAiModal] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiTargetVariant, setAiTargetVariant] = useState<"all" | VariantKey>("all");
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiCalculatingGizi, setAiCalculatingGizi] = useState<VariantKey | null>(null);
-  const [aiAdaptingVariant, setAiAdaptingVariant] = useState<VariantKey | null>(null);
-  const [aiModelUsed, setAiModelUsed] = useState<string | null>(null);
-  const [aiModelVersion, setAiModelVersion] = useState<string | null>(null);
-
-  // Wilayah kerja SPPG (opsional) untuk prioritas pangan lokal
-  const [aiWilayah, setAiWilayah] = useState("");
-
-  // Ide menu dari AI (Inspirasi Cepat)
-  const [aiIdeas, setAiIdeas] = useState<MenuIdea[]>([]);
-  const [aiIdeasLoading, setAiIdeasLoading] = useState(false);
-
-  // AI Suggestions modal
-  const [showAiSuggestionsModal, setShowAiSuggestionsModal] = useState(false);
-  const [aiSuggestionsLoading, setAiSuggestionsLoading] = useState(false);
-  const [aiSuggestionsData, setAiSuggestionsData] = useState<{
-    skor_kebugaran_gizi?: number;
-    status_evaluasi?: string;
-    ringkasan?: string;
-    kelebihan?: string[];
-    kekurangan?: string[];
-    saran_ahli_gizi?: string[];
-    tips_keamanan_pangan?: string[];
-    cek_kepatuhan?: CekKepatuhanAi[];
-  } | null>(null);
-
-  // Print ref
-  const printRef = useRef<HTMLDivElement>(null);
-
-  // Badge model: tampilkan model asli yang melayani request bila berbeda
-  // (mis. alias gemini-flash-latest -> gemini-3.8-flash).
-  const aiModelBadge =
-    aiModelUsed && aiModelVersion && aiModelVersion !== aiModelUsed
-      ? `${aiModelUsed} → ${aiModelVersion}`
-      : aiModelUsed;
-
-  // ── Toast helper ─────────────────────────────────────────────────────────
-  const showToast = useCallback((message: string, type: "success" | "error" = "success") => {
-    if (toastTimeout.current) clearTimeout(toastTimeout.current);
-    setToast({ message, type });
-    toastTimeout.current = setTimeout(() => setToast(null), 4000);
+  const showToast = useCallback((msg: string, type: "success" | "error" | "info" = "info") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
   }, []);
 
-  // ── Data Fetching ────────────────────────────────────────────────────────
-  const fetchMenus = useCallback(async () => {
+  const effectiveSppgId = sppgList[0]?.id || "";
+
+  const activeSppg = useMemo(
+    () => sppgList[0] || null,
+    [sppgList]
+  );
+
+  // Sesuai aturan BGN & Dapur Online:
+  // Porsi Kecil = Balita + PAUD/TK + SD 1-3 (kolom porsi_kecil + balita)
+  // Porsi Besar = SD 4-6 + SMP/MTs + SMA/MA + Bumil + Busui (kolom porsi_besar + bumil + busui)
+  const targetPorsiKecil = useMemo(() => {
+    if (!activeSppg) return 0;
+    return (Number(activeSppg.porsi_kecil) || 0) + (Number(activeSppg.balita) || 0);
+  }, [activeSppg]);
+
+  const targetPorsiBesar = useMemo(() => {
+    if (!activeSppg) return 0;
+    return (
+      (Number(activeSppg.porsi_besar) || 0) +
+      (Number(activeSppg.bumil) || 0) +
+      (Number(activeSppg.busui) || 0)
+    );
+  }, [activeSppg]);
+
+  const periodIdForFetch = activePeriod?.id || "";
+
+  const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/menus");
-      const json = await res.json();
-      if (json.status === "success") {
-        const all: MBGMenu[] = json.data || [];
-        setMenus(all.filter((m: MBGMenu) => !m.is_template));
-        setTemplates(all.filter((m: MBGMenu) => m.is_template));
+      const periodParam = periodIdForFetch ? `&period_id=${encodeURIComponent(periodIdForFetch)}` : "";
+      const sppgParam = effectiveSppgId ? `?sppg_id=${encodeURIComponent(effectiveSppgId)}` : "";
+      const [mRes, tRes, hRes, cRes, sRes] = await Promise.all([
+        fetch("/api/menus").then((r) => r.json()),
+        fetch("/api/menus?templates=true").then((r) => r.json()),
+        fetch(`/api/menus/holidays${sppgParam}`).then((r) => r.json()),
+        fetch(`/api/menus/period-config?${periodParam.replace(/^&/, "")}`).then((r) => r.json()),
+        fetch("/api/sistem/suppliers").then((r) => r.json()),
+      ]);
+      if (mRes.status === "success") {
+        setMenus((mRes.data || []).filter((m: SavedMenu) => !m.is_template));
       }
-    } catch (err) {
-      console.error("Gagal memuat menu:", err);
-      showToast("Gagal memuat data menu.", "error");
+      if (tRes.status === "success") {
+        setTemplates(tRes.data || []);
+      }
+      if (hRes.status === "success") {
+        setHolidays(hRes.data || []);
+      }
+      if (cRes.status === "success" && cRes.data) {
+        setPeriodConfig(cRes.data);
+      }
+      if (sRes.status === "success") {
+        setSuppliers(sRes.data || []);
+      }
+    } catch {
+      showToast("Gagal memuat data Menu Planner.", "error");
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [periodIdForFetch, effectiveSppgId, showToast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void fetchMenus();
+      void fetchAll();
     }, 0);
     return () => clearTimeout(timer);
-  }, [fetchMenus]);
+  }, [fetchAll]);
 
-  // Handlers for SPPG selection and All-Same-Menu toggle
-  const handleSppgChange = useCallback((sppgId: string) => {
-    setFormSppgId(sppgId);
-    if (!sppgId) return;
-    const sppg = sppgList.find((s) => s.id === sppgId);
-    if (!sppg) return;
+  // Autocomplete search Master Bahan Baku SIPGN
+  useEffect(() => {
+    const q = acQuery.trim();
+    if (!q) return;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/master-bahan?type=bahan_baku&q=${encodeURIComponent(q)}&limit=12`);
+        const json = await res.json();
+        if (json.status === "success") {
+          setAcResults(json.data || []);
+        }
+      } catch {
+        setAcResults([]);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [acQuery]);
 
-    setFormMenuData((prev) => {
-      const next = deepClone(prev);
-      next.porsi_besar.jumlah_porsi = sppg.porsi_besar;
-      next.porsi_kecil.jumlah_porsi = sppg.porsi_kecil;
-      next.pmt_balita.jumlah_porsi = sppg.balita;
-      next.pmt_bumil.jumlah_porsi = sppg.bumil;
-      next.pmt_busui.jumlah_porsi = sppg.busui;
-      return next;
+  // Calendar dates for active period (or current month fallback)
+  const calendarDates = useMemo(() => {
+    if (activePeriod?.start_date && activePeriod?.end_date) {
+      return buildDateRange(activePeriod.start_date.slice(0, 10), activePeriod.end_date.slice(0, 10));
+    }
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+    return buildDateRange(start, end);
+  }, [activePeriod]);
+
+  const filteredMenus = useMemo(() => {
+    return menus.filter((m) => {
+      if (effectiveSppgId && m.sppg_id && m.sppg_id !== effectiveSppgId) return false;
+      return true;
     });
-  }, [sppgList]);
+  }, [menus, effectiveSppgId]);
 
-  const handleAllSameMenuToggle = useCallback((checked: boolean) => {
-    setAllSameMenu(checked);
-    if (checked) {
-      setFormMenuData((prev) => {
-        const next = deepClone(prev);
-        (["porsi_kecil", "pmt_balita", "pmt_bumil", "pmt_busui"] as VariantKey[]).forEach((k) => {
-          (next[k] as MenuVariantWithRef).sama_dengan = "porsi_besar";
-        });
-        return next;
+  const menusByDate = useMemo(() => {
+    const map = new Map<string, SavedMenu[]>();
+    for (const m of filteredMenus) {
+      if (!m.tanggal) continue;
+      const d = m.tanggal.slice(0, 10);
+      const list = map.get(d) || [];
+      list.push(m);
+      map.set(d, list);
+    }
+    return map;
+  }, [filteredMenus]);
+
+  const holidayByDate = useMemo(() => {
+    const map = new Map<string, HolidayItem>();
+    for (const h of holidays) {
+      map.set(h.tanggal.slice(0, 10), h);
+    }
+    return map;
+  }, [holidays]);
+
+  // Open editor for a date (existing menu or brand new)
+  const openEditorForDate = (dateStr: string, existing?: SavedMenu) => {
+    setFormTanggal(dateStr);
+    if (existing) {
+      setEditingMenuId(existing.id);
+      setFormNamaMenu(existing.nama_menu);
+      setFormStatus(existing.status || "DRAFT");
+      setFormCatatan(existing.catatan || "");
+      const md = existing.menu_data || createEmptyMenuData(targetPorsiBesar, targetPorsiKecil);
+      setFormMenuData({
+        porsi_besar: {
+          ...createEmptyVariant(targetPorsiBesar),
+          ...md.porsi_besar,
+          jumlah_porsi: md.porsi_besar?.jumlah_porsi || targetPorsiBesar,
+        },
+        porsi_kecil: {
+          ...createEmptyVariant(targetPorsiKecil),
+          ...(md.porsi_kecil || {}),
+          sama_dengan: null,
+          jumlah_porsi: md.porsi_kecil?.jumlah_porsi || targetPorsiKecil,
+        },
+        dapur_online_meta: md.dapur_online_meta || {
+          makanan_pokok: "",
+          lauk_pauk: "",
+          sayur: "",
+          buah: "",
+          susu: "",
+          portions_initialized: true,
+        },
       });
+    } else {
+      setEditingMenuId(null);
+      setFormNamaMenu("");
+      setFormStatus("DRAFT");
+      setFormCatatan("");
+      setFormMenuData(createEmptyMenuData(targetPorsiBesar, targetPorsiKecil));
     }
-  }, []);
+    setPortionTab("master");
+    setActiveTab("editor");
+  };
 
-  // ── Form helpers ─────────────────────────────────────────────────────────
-  const resetForm = useCallback(() => {
-    setFormNamaMenu("");
-    setFormTanggal(new Date().toISOString().split("T")[0]);
-    setFormSppgId("");
-    setFormMenuData(deepClone(EMPTY_MENU_DATA));
-    setFormCatatan("");
-    setFormStatus("DRAFT");
-    setAllSameMenu(false);
-    setExpandedSections(new Set(["info", "porsi_besar"]));
-  }, []);
-
-  const loadMenuIntoForm = useCallback((menu: MBGMenu) => {
-    setFormNamaMenu(menu.nama_menu);
-    setFormTanggal(menu.tanggal || new Date().toISOString().split("T")[0]);
-    setFormSppgId(menu.sppg_id || "");
-    setFormMenuData(deepClone(menu.menu_data || EMPTY_MENU_DATA));
-    setFormCatatan(menu.catatan || "");
-    setFormStatus(menu.status as "DRAFT" | "FINALIZED");
-
-    // Detect if "all same"
-    const md = menu.menu_data;
-    if (md) {
-      const allRef = (["porsi_kecil", "pmt_balita", "pmt_bumil", "pmt_busui"] as VariantKey[]).every(
-        (k) => (md[k] as MenuVariantWithRef).sama_dengan === "porsi_besar"
-      );
-      setAllSameMenu(allRef);
-    }
-    setExpandedSections(new Set(["info", "porsi_besar"]));
-  }, []);
-
-  // ── Variant update helper ────────────────────────────────────────────────
-  const updateVariant = useCallback((key: VariantKey, updater: (v: MenuVariant | MenuVariantWithRef) => void) => {
+  const updateMetaField = (field: keyof DapurOnlineMeta, value: string) => {
     setFormMenuData((prev) => {
-      const next = deepClone(prev);
-      updater(next[key]);
-      return next;
-    });
-  }, []);
-
-  // ── Save ─────────────────────────────────────────────────────────────────
-  const handleSave = useCallback(async (asTemplate = false) => {
-    if (!formNamaMenu.trim()) {
-      showToast("Nama menu wajib diisi!", "error");
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const payload = {
-        nama_menu: formNamaMenu.trim(),
-        tanggal: formTanggal || null,
-        sppg_id: formSppgId || null,
-        menu_data: formMenuData,
-        status: formStatus,
-        catatan: formCatatan || null,
-        is_template: asTemplate,
-        template_name: asTemplate ? (templateSaveName.trim() || formNamaMenu.trim()) : null,
+      const nextMeta: DapurOnlineMeta = {
+        makanan_pokok: prev.dapur_online_meta?.makanan_pokok || "",
+        lauk_pauk: prev.dapur_online_meta?.lauk_pauk || "",
+        sayur: prev.dapur_online_meta?.sayur || "",
+        buah: prev.dapur_online_meta?.buah || "",
+        susu: prev.dapur_online_meta?.susu || "",
+        portions_initialized: true,
+        [field]: value,
       };
-
-      let res: Response;
-      if (view === "edit" && selectedMenu) {
-        res = await fetch("/api/menus", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: selectedMenu.id, ...payload }),
-        });
-      } else {
-        res = await fetch("/api/menus", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+      const parts = [
+        nextMeta.makanan_pokok,
+        nextMeta.lauk_pauk,
+        nextMeta.sayur,
+        nextMeta.buah,
+        nextMeta.susu,
+      ]
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parts.length > 0 && !editingMenuId) {
+        setFormNamaMenu(parts.join(", "));
       }
+      return { ...prev, dapur_online_meta: nextMeta };
+    });
+  };
 
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast(asTemplate ? "Template berhasil disimpan!" : (view === "edit" ? "Menu berhasil diperbarui!" : "Menu berhasil dibuat!"));
-        await fetchMenus();
-        if (!asTemplate) {
-          resetForm();
-          setView("list");
-        }
-        setShowTemplateModal(false);
-        setTemplateSaveName("");
-      } else {
-        showToast(json.message || "Gagal menyimpan.", "error");
-      }
-    } catch (err) {
-      console.error("Save error:", err);
-      showToast("Terjadi kesalahan saat menyimpan.", "error");
-    } finally {
-      setSaving(false);
-    }
-  }, [formNamaMenu, formTanggal, formSppgId, formMenuData, formStatus, formCatatan, templateSaveName, view, selectedMenu, showToast, fetchMenus, resetForm]);
+  // Add ingredient from SIPGN Master + fetch Closest Price
+  const handleSelectMasterBahan = async (item: MasterBahanItem) => {
+    setAcOpen(false);
+    setAcQuery("");
+    setAcResults([]);
 
-  // ── Delete ───────────────────────────────────────────────────────────────
-  const handleDelete = useCallback(async (id: string) => {
-    if (!confirm("Yakin ingin menghapus menu ini?")) return;
+    let closestPrice = 0;
+    let closestSupplier = "";
     try {
-      const res = await fetch(`/api/menus?id=${id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast("Menu berhasil dihapus!");
-        await fetchMenus();
-        if (selectedMenu?.id === id) {
-          setView("list");
-          setSelectedMenu(null);
-        }
-      } else {
-        showToast(json.message || "Gagal menghapus.", "error");
+      const pRes = await fetch(`/api/menus/closest-price?nama=${encodeURIComponent(item.nama)}`).then((r) => r.json());
+      if (pRes.status === "success") {
+        closestPrice = Number(pRes.harga_satuan || 0);
+        closestSupplier = String(pRes.supplier || "");
       }
     } catch {
-      showToast("Terjadi kesalahan.", "error");
-    }
-  }, [showToast, fetchMenus, selectedMenu]);
-
-  // ── Duplicate ────────────────────────────────────────────────────────────
-  const handleDuplicate = useCallback((menu: MBGMenu) => {
-    loadMenuIntoForm(menu);
-    setFormNamaMenu(menu.nama_menu + " (Salinan)");
-    setView("create");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [loadMenuIntoForm]);
-
-  // ── Load Template ────────────────────────────────────────────────────────
-  const handleLoadTemplate = useCallback((tmpl: MBGMenu) => {
-    loadMenuIntoForm(tmpl);
-    setFormNamaMenu("");
-    setFormTanggal(new Date().toISOString().split("T")[0]);
-    setFormSppgId("");
-    setShowLoadTemplateModal(false);
-    showToast(`Template "${tmpl.template_name || tmpl.nama_menu}" dimuat!`);
-  }, [loadMenuIntoForm, showToast]);
-
-  // ── AI Handlers ──────────────────────────────────────────────────────────
-  const handleAiGenerateMenu = useCallback(async () => {
-    if (!aiPrompt.trim()) {
-      showToast("Tuliskan tema atau ide menu terlebih dahulu!", "error");
-      return;
+      const ref = HARGA_BAHAN.find((h) => h.kunci.some((k) => item.nama.toLowerCase().includes(k)));
+      if (ref) closestPrice = ref.harga;
     }
 
+    const detectedCat = kategoriDariBahan(item.nama) || undefined;
+    const baseIng: Ingredient = {
+      bahan: item.nama,
+      kode_bahan: item.kode,
+      jumlah_total: 0,
+      qty_kecil: 0,
+      qty_besar: 0,
+      supplier: closestSupplier,
+      harga_satuan: closestPrice,
+      jumlah_per_porsi: 0,
+      satuan: (item.satuan || "KG").toUpperCase(),
+      kategori: detectedCat,
+      bdd: item.bdd,
+      energi_100g: item.energi,
+      protein_100g: item.protein,
+      lemak_100g: item.lemak,
+      karbohidrat_100g: item.karbohidrat,
+      serat_100g: item.serat,
+    };
+
+    setFormMenuData((prev) => {
+      const next = { ...prev };
+      if (portionTab === "master" || portionTab === "kecil") {
+        const existsKecil = next.porsi_kecil.komposisi.some(
+          (k) => k.bahan.toLowerCase() === item.nama.toLowerCase()
+        );
+        if (!existsKecil) {
+          next.porsi_kecil = {
+            ...next.porsi_kecil,
+            komposisi: [...next.porsi_kecil.komposisi, { ...baseIng }],
+          };
+        }
+      }
+      if (portionTab === "master" || portionTab === "besar") {
+        const existsBesar = next.porsi_besar.komposisi.some(
+          (k) => k.bahan.toLowerCase() === item.nama.toLowerCase()
+        );
+        if (!existsBesar) {
+          next.porsi_besar = {
+            ...next.porsi_besar,
+            komposisi: [...next.porsi_besar.komposisi, { ...baseIng }],
+          };
+        }
+      }
+      return next;
+    });
+  };
+
+  // Master view merges ingredients by bahan name across Kecil & Besar
+  const masterRows = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        bahan: string;
+        kode_bahan?: string;
+        satuan: string;
+        supplier: string;
+        harga_satuan: number;
+        qty_kecil: number;
+        qty_besar: number;
+        kategori?: string;
+      }
+    >();
+
+    for (const ing of formMenuData.porsi_kecil.komposisi) {
+      const key = ing.bahan.toLowerCase();
+      map.set(key, {
+        bahan: ing.bahan,
+        kode_bahan: ing.kode_bahan,
+        satuan: ing.satuan ? ing.satuan.toUpperCase() : "KG",
+        supplier: ing.supplier || "",
+        harga_satuan: Number(ing.harga_satuan || 0),
+        qty_kecil: Number(ing.jumlah_total || 0),
+        qty_besar: 0,
+        kategori: ing.kategori,
+      });
+    }
+    for (const ing of formMenuData.porsi_besar.komposisi) {
+      const key = ing.bahan.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.qty_besar = Number(ing.jumlah_total || 0);
+        if (!existing.harga_satuan && ing.harga_satuan) existing.harga_satuan = Number(ing.harga_satuan);
+        if (!existing.supplier && ing.supplier) existing.supplier = ing.supplier;
+      } else {
+        map.set(key, {
+          bahan: ing.bahan,
+          kode_bahan: ing.kode_bahan,
+          satuan: ing.satuan ? ing.satuan.toUpperCase() : "KG",
+          supplier: ing.supplier || "",
+          harga_satuan: Number(ing.harga_satuan || 0),
+          qty_kecil: 0,
+          qty_besar: Number(ing.jumlah_total || 0),
+          kategori: ing.kategori,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [formMenuData.porsi_kecil.komposisi, formMenuData.porsi_besar.komposisi]);
+
+  const updateMasterRow = (
+    bahanName: string,
+    patch: Partial<{ qty_kecil: number; qty_besar: number; supplier: string; harga_satuan: number; satuan: string; kategori: string }>
+  ) => {
+    const key = bahanName.toLowerCase();
+    setFormMenuData((prev) => {
+      const updateList = (list: Ingredient[], porsiCount: number, isKecil: boolean): Ingredient[] => {
+        const idx = list.findIndex((x) => x.bahan.toLowerCase() === key);
+        const qtyPatch = isKecil ? patch.qty_kecil : patch.qty_besar;
+        if (idx === -1) {
+          if (qtyPatch === undefined || qtyPatch <= 0) return list;
+          const newItem: Ingredient = {
+            bahan: bahanName,
+            jumlah_total: qtyPatch,
+            jumlah_per_porsi: hitungTakaranPerPorsi(qtyPatch, patch.satuan || "kg", porsiCount),
+            satuan: patch.satuan || "kg",
+            supplier: patch.supplier || "",
+            harga_satuan: patch.harga_satuan || 0,
+            kategori: patch.kategori,
+          };
+          return [...list, newItem];
+        }
+        return list.map((it, i) => {
+          if (i !== idx) return it;
+          const nextSatuan = patch.satuan ?? it.satuan;
+          const nextQty = qtyPatch !== undefined ? qtyPatch : Number(it.jumlah_total || 0);
+          return {
+            ...it,
+            satuan: nextSatuan,
+            supplier: patch.supplier !== undefined ? patch.supplier : it.supplier,
+            harga_satuan: patch.harga_satuan !== undefined ? patch.harga_satuan : it.harga_satuan,
+            kategori: patch.kategori !== undefined ? patch.kategori : it.kategori,
+            jumlah_total: nextQty,
+            jumlah_per_porsi: hitungTakaranPerPorsi(nextQty, nextSatuan, porsiCount),
+          };
+        });
+      };
+
+      return {
+        ...prev,
+        porsi_kecil: {
+          ...prev.porsi_kecil,
+          komposisi: updateList(prev.porsi_kecil.komposisi, targetPorsiKecil, true),
+        },
+        porsi_besar: {
+          ...prev.porsi_besar,
+          komposisi: updateList(prev.porsi_besar.komposisi, targetPorsiBesar, false),
+        },
+      };
+    });
+  };
+
+  const removeIngredientEverywhere = (bahanName: string) => {
+    const key = bahanName.toLowerCase();
+    setFormMenuData((prev) => ({
+      ...prev,
+      porsi_kecil: {
+        ...prev.porsi_kecil,
+        komposisi: prev.porsi_kecil.komposisi.filter((x) => x.bahan.toLowerCase() !== key),
+      },
+      porsi_besar: {
+        ...prev.porsi_besar,
+        komposisi: prev.porsi_besar.komposisi.filter((x) => x.bahan.toLowerCase() !== key),
+      },
+    }));
+  };
+
+  const updatePortionItem = (
+    variantKey: "porsi_kecil" | "porsi_besar",
+    idx: number,
+    patch: Partial<Ingredient>
+  ) => {
+    const porsiCount = variantKey === "porsi_kecil" ? targetPorsiKecil : targetPorsiBesar;
+    setFormMenuData((prev) => ({
+      ...prev,
+      [variantKey]: {
+        ...prev[variantKey],
+        komposisi: prev[variantKey].komposisi.map((it, i) => {
+          if (i !== idx) return it;
+          const nextSatuan = patch.satuan ?? it.satuan;
+          const nextTotal = patch.jumlah_total !== undefined ? patch.jumlah_total : Number(it.jumlah_total || 0);
+          return {
+            ...it,
+            ...patch,
+            jumlah_total: nextTotal,
+            jumlah_per_porsi: hitungTakaranPerPorsi(nextTotal, nextSatuan, porsiCount),
+          };
+        }),
+      },
+    }));
+  };
+
+  // Hitung Rekomendasi Kebutuhan AI (Buffer %) — mekanisme Dapur Online
+  const handleApplyBufferRecommendation = () => {
+    const bufferMult = 1 + (Number(bufferPercent) || 0) / 100;
+    const defaultGramPerPortion = (kat?: string): number => {
+      if (kat === "karbohidrat") return 100;
+      if (kat === "protein_hewani") return 65;
+      if (kat === "protein_nabati") return 45;
+      if (kat === "sayur") return 60;
+      if (kat === "buah") return 80;
+      return 30;
+    };
+
+    setFormMenuData((prev) => {
+      const recalc = (list: Ingredient[], porsi: number) =>
+        list.map((it) => {
+          if (porsi <= 0) return it;
+          const gramPorsi = it.jumlah_per_porsi > 0 ? it.jumlah_per_porsi : defaultGramPerPortion(it.kategori || kategoriDariBahan(it.bahan));
+          const totalGram = gramPorsi * porsi * bufferMult;
+          const u = (it.satuan || "KG").toLowerCase();
+          const newTotal = u === "kg" || u === "liter" || u === "ltr" || u === "l"
+            ? Math.round((totalGram / 1000) * 10) / 10
+            : Math.round(totalGram * 10) / 10;
+          return {
+            ...it,
+            jumlah_total: newTotal,
+            jumlah_per_porsi: hitungTakaranPerPorsi(newTotal, it.satuan, porsi),
+          };
+        });
+
+      return {
+        ...prev,
+        porsi_kecil: {
+          ...prev.porsi_kecil,
+          komposisi: recalc(prev.porsi_kecil.komposisi, targetPorsiKecil),
+        },
+        porsi_besar: {
+          ...prev.porsi_besar,
+          komposisi: recalc(prev.porsi_besar.komposisi, targetPorsiBesar),
+        },
+      };
+    });
+    showToast(`Rekomendasi kuantitas bahan (+${bufferPercent}% buffer) berhasil diterapkan.`, "success");
+  };
+
+  // Generate Menu via Gemini AI
+  const handleGenerateAiMenu = async () => {
     setAiLoading(true);
     try {
       const res = await fetch("/api/ai/menu-generator", {
@@ -663,2434 +829,1428 @@ export default function MBGMaker({ sppgList }: MBGMakerProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "generate_menu",
-          prompt: aiPrompt.trim(),
-          targetVariant: aiTargetVariant,
-          wilayah: aiWilayah.trim() || null,
+          prompt: aiPrompt.trim() || "Menu makan siang bergizi seimbang 5 komponen ekonomis sesuai standar BGN",
+          porsi_besar: targetPorsiBesar,
+          porsi_kecil: targetPorsiKecil,
         }),
       });
-
       const json = await res.json();
       if (json.status !== "success" || !json.data) {
-        showToast(json.message || "Gagal membuat menu dengan AI.", "error");
-        return;
+        throw new Error(json.message || "Gagal menghasilkan menu AI.");
       }
-
-      if (json.model) setAiModelUsed(json.model);
-      if (json.modelVersion) setAiModelVersion(json.modelVersion);
 
       const aiData = json.data;
-      if (aiData.nama_menu) {
-        setFormNamaMenu(aiData.nama_menu);
-      }
-      if (aiData.catatan) {
-        setFormCatatan((prev) => (prev ? `${prev}\n\n[Saran AI]: ${aiData.catatan}` : `[Saran AI]: ${aiData.catatan}`));
-      }
-
-      if (aiData.menu) {
-        setFormMenuData((prev) => {
-          const next = deepClone(prev);
-          interface RawAiIngredient {
-            bahan?: string;
-            nama_bahan?: string;
-            jumlah_per_porsi?: number | string;
-            jumlah?: number | string;
-            satuan?: string;
-            kategori?: string;
-          }
-          interface RawAiVariant {
-            nama_menu?: string;
-            komposisi?: RawAiIngredient[];
-            resep?: string;
-            langkah_persiapan?: string[];
-            langkah_pengolahan?: string[];
-            nilai_gizi?: Partial<NilaiGizi>;
-            estimasi_biaya?: number;
-          }
-          const applyDataToVariant = (k: VariantKey, varData: RawAiVariant) => {
-            const current = next[k];
-            current.nama_menu = varData.nama_menu || current.nama_menu || aiData.nama_menu;
-            if (Array.isArray(varData.komposisi)) {
-              current.komposisi = varData.komposisi.map((item: RawAiIngredient) => {
-                const nama = (item.bahan || item.nama_bahan || "").trim();
-                const kategori = normalisasiKategoriKomponen(nama, item.kategori);
-                return {
-                  bahan: nama,
-                  jumlah_per_porsi: Number(item.jumlah_per_porsi || item.jumlah || 0),
-                  satuan: item.satuan || "gram",
-                  ...(kategori ? { kategori } : {}),
-                };
-              });
-            }
-            if (varData.resep) current.resep = varData.resep;
-            if (Array.isArray(varData.langkah_persiapan)) current.langkah_persiapan = varData.langkah_persiapan;
-            if (Array.isArray(varData.langkah_pengolahan)) current.langkah_pengolahan = varData.langkah_pengolahan;
-            if (varData.nilai_gizi) {
-              current.nilai_gizi = { ...current.nilai_gizi, ...varData.nilai_gizi };
-            }
-            if (typeof varData.estimasi_biaya === "number" && varData.estimasi_biaya > 0) {
-              current.estimasi_biaya = Math.round(varData.estimasi_biaya);
-            }
-            if (k !== "porsi_besar") {
-              (current as MenuVariantWithRef).sama_dengan = null;
-            }
+      const mapKomp = (arr: Array<{ bahan?: string; jumlah_per_porsi?: number; satuan?: string; kategori?: string; estimasi_harga?: number }>, porsi: number): Ingredient[] =>
+        (arr || []).map((k) => {
+          const perPorsi = Number(k.jumlah_per_porsi || 0);
+          const sat = (k.satuan || "kg").toLowerCase();
+          const totalQty = porsi > 0 && perPorsi > 0
+            ? (sat === "kg" || sat === "liter" ? Math.round(((perPorsi * porsi) / 1000) * 10) / 10 : Math.round(perPorsi * porsi * 10) / 10)
+            : 0;
+          const nama = String(k.bahan || "").trim();
+          const refHarga = HARGA_BAHAN.find((h) => h.kunci.some((kw) => nama.toLowerCase().includes(kw)));
+          return {
+            bahan: nama,
+            jumlah_total: totalQty,
+            jumlah_per_porsi: perPorsi,
+            satuan: sat,
+            kategori: k.kategori || kategoriDariBahan(nama) || undefined,
+            harga_satuan: Number(k.estimasi_harga || refHarga?.harga || 0),
+            supplier: "",
           };
-
-          if (aiTargetVariant === "all") {
-            (["porsi_besar", "porsi_kecil", "pmt_balita", "pmt_bumil", "pmt_busui"] as VariantKey[]).forEach((k) => {
-              if (aiData.menu[k]) {
-                applyDataToVariant(k, aiData.menu[k]);
-              }
-            });
-          } else {
-            const k = aiTargetVariant;
-            if (aiData.menu[k] || aiData.menu.porsi_besar) {
-              applyDataToVariant(k, aiData.menu[k] || aiData.menu.porsi_besar);
-            }
-          }
-          return next;
         });
-      }
 
-      setExpandedSections((prev) => new Set([...prev, "info", "porsi_besar"]));
-      setShowAiModal(false);
-      showToast("✨ Menu berhasil dibuat oleh AI!");
-    } catch (err) {
-      console.error("AI Generate error:", err);
-      showToast("Terjadi kesalahan saat memanggil AI.", "error");
+      const besarAi = aiData.menu?.porsi_besar || {};
+      const kecilAi = aiData.menu?.porsi_kecil || besarAi;
+
+      setFormNamaMenu(aiData.nama_menu || formNamaMenu || "Menu Rekomendasi AI");
+      setFormMenuData((prev) => ({
+        ...prev,
+        porsi_besar: {
+          ...prev.porsi_besar,
+          nama_menu: aiData.nama_menu || prev.porsi_besar.nama_menu,
+          komposisi: mapKomp(besarAi.komposisi, targetPorsiBesar),
+          nilai_gizi: besarAi.nilai_gizi || EMPTY_GIZI,
+          estimasi_biaya: Number(besarAi.estimasi_biaya || 0),
+          jumlah_porsi: targetPorsiBesar,
+          langkah_persiapan: besarAi.langkah_persiapan || [],
+          langkah_pengolahan: besarAi.langkah_pengolahan || [],
+          langkah_penyajian: besarAi.langkah_penyajian || [],
+        },
+        porsi_kecil: {
+          ...prev.porsi_kecil,
+          sama_dengan: null,
+          nama_menu: aiData.nama_menu || prev.porsi_kecil.nama_menu,
+          komposisi: mapKomp(kecilAi.komposisi, targetPorsiKecil),
+          nilai_gizi: kecilAi.nilai_gizi || EMPTY_GIZI,
+          estimasi_biaya: Number(kecilAi.estimasi_biaya || 0),
+          jumlah_porsi: targetPorsiKecil,
+          langkah_persiapan: kecilAi.langkah_persiapan || [],
+          langkah_pengolahan: kecilAi.langkah_pengolahan || [],
+          langkah_penyajian: kecilAi.langkah_penyajian || [],
+        },
+      }));
+      showToast("Menu berhasil disusun dengan Gemini AI!", "success");
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : "Gagal memanggil Gemini AI.", "error");
     } finally {
       setAiLoading(false);
     }
-  }, [aiPrompt, aiTargetVariant, aiWilayah, showToast]);
+  };
 
-  const handleAiEstimateGizi = useCallback(async (key: VariantKey) => {
-    const variant = formMenuData[key];
-    if (!variant.komposisi || variant.komposisi.length === 0) {
-      showToast("Tambahkan minimal 1 bahan komposisi terlebih dahulu!", "error");
+  // Save Menu (POST or PUT /api/menus)
+  const handleSaveMenu = async (asTemplate = false) => {
+    const finalName = (asTemplate ? templateNameInput : formNamaMenu).trim();
+    if (!finalName) {
+      showToast("Nama menu wajib diisi.", "error");
       return;
     }
-
-    setAiCalculatingGizi(key);
+    setSaving(true);
     try {
-      const res = await fetch("/api/ai/menu-generator", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "estimate_nutrition",
-          currentVariant: variant,
-          variantKey: key,
-        }),
-      });
+      const statBesar = hitungStatistikVarian(formMenuData.porsi_besar, targetPorsiBesar);
+      const statKecil = hitungStatistikVarian(formMenuData.porsi_kecil, targetPorsiKecil);
 
-      const json = await res.json();
-      if (json.status !== "success" || !json.data?.nilai_gizi) {
-        showToast(json.message || "Gagal menghitung nilai gizi dengan AI.", "error");
-        return;
-      }
-
-      if (json.model) setAiModelUsed(json.model);
-      if (json.modelVersion) setAiModelVersion(json.modelVersion);
-
-      const gizi = json.data.nilai_gizi;
-      const biayaAi = Number(json.data.estimasi_biaya) || 0;
-      updateVariant(key, (v) => {
-        v.nilai_gizi = {
-          energi: Number(gizi.energi) || 0,
-          protein: Number(gizi.protein) || 0,
-          lemak: Number(gizi.lemak) || 0,
-          karbohidrat: Number(gizi.karbohidrat) || 0,
-          serat: Number(gizi.serat) || 0,
-        };
-        if (biayaAi > 0) v.estimasi_biaya = Math.round(biayaAi);
-      });
-
-      showToast(`✨ Nilai gizi dihitung oleh AI (${json.data.analisis_singkat || "Selesai"})`);
-    } catch (err) {
-      console.error("Estimate gizi error:", err);
-      showToast("Terjadi kesalahan kalkulasi gizi AI.", "error");
-    } finally {
-      setAiCalculatingGizi(null);
-    }
-  }, [formMenuData, showToast, updateVariant]);
-
-  const handleAiAdaptVariant = useCallback(async (targetKey: VariantKey) => {
-    const sourceVariant = resolveVariant(formMenuData, "porsi_besar");
-    if (!sourceVariant.komposisi || sourceVariant.komposisi.length === 0) {
-      showToast("Isi komposisi Porsi Besar terlebih dahulu sebagai acuan!", "error");
-      return;
-    }
-
-    const config = VARIANT_CONFIG.find((c) => c.key === targetKey);
-    setAiAdaptingVariant(targetKey);
-    try {
-      const res = await fetch("/api/ai/menu-generator", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "adapt_variant",
-          sourceVariant,
-          targetKey,
-          targetLabel: config?.label || targetKey,
-          wilayah: aiWilayah.trim() || null,
-        }),
-      });
-
-      const json = await res.json();
-      if (json.status !== "success" || !json.data) {
-        showToast(json.message || "Gagal mengadaptasi varian dengan AI.", "error");
-        return;
-      }
-
-      if (json.model) setAiModelUsed(json.model);
-      if (json.modelVersion) setAiModelVersion(json.modelVersion);
-
-      const adapted = json.data;
-      updateVariant(targetKey, (v) => {
-        (v as MenuVariantWithRef).sama_dengan = null;
-        v.nama_menu = adapted.nama_menu || `${sourceVariant.nama_menu} (${config?.label || targetKey})`;
-        if (Array.isArray(adapted.komposisi)) {
-          interface RawAdaptedItem {
-            bahan?: string;
-            nama_bahan?: string;
-            jumlah_per_porsi?: number | string;
-            jumlah?: number | string;
-            satuan?: string;
-            kategori?: string;
-          }
-          v.komposisi = adapted.komposisi.map((item: RawAdaptedItem) => {
-            const nama = (item.bahan || item.nama_bahan || "").trim();
-            const kategori = normalisasiKategoriKomponen(nama, item.kategori);
-            return {
-              bahan: nama,
-              jumlah_per_porsi: Number(item.jumlah_per_porsi || item.jumlah || 0),
-              satuan: item.satuan || "gram",
-              ...(kategori ? { kategori } : {}),
-            };
-          });
-        }
-        if (adapted.resep) v.resep = adapted.resep;
-        if (Array.isArray(adapted.langkah_persiapan)) v.langkah_persiapan = adapted.langkah_persiapan;
-        if (Array.isArray(adapted.langkah_pengolahan)) v.langkah_pengolahan = adapted.langkah_pengolahan;
-        if (adapted.nilai_gizi) {
-          v.nilai_gizi = {
-            energi: Number(adapted.nilai_gizi.energi) || 0,
-            protein: Number(adapted.nilai_gizi.protein) || 0,
-            lemak: Number(adapted.nilai_gizi.lemak) || 0,
-            karbohidrat: Number(adapted.nilai_gizi.karbohidrat) || 0,
-            serat: Number(adapted.nilai_gizi.serat) || 0,
-          };
-        }
-        if (typeof adapted.estimasi_biaya === "number" && adapted.estimasi_biaya > 0) {
-          v.estimasi_biaya = Math.round(adapted.estimasi_biaya);
-        }
-      });
-
-      showToast(`✨ Varian ${config?.label} berhasil diadaptasi oleh AI!`);
-    } catch (err) {
-      console.error("Adapt variant error:", err);
-      showToast("Terjadi kesalahan adaptasi AI.", "error");
-    } finally {
-      setAiAdaptingVariant(null);
-    }
-  }, [formMenuData, aiWilayah, showToast, updateVariant]);
-
-  const handleAiGetSuggestions = useCallback(async () => {
-    setAiSuggestionsLoading(true);
-    setShowAiSuggestionsModal(true);
-    setAiSuggestionsData(null);
-    try {
-      // Kirim varian yang sudah di-resolve (varian "sama_dengan" memakai komposisi acuannya)
-      const resolvedMenu = VARIANT_CONFIG.reduce(
-        (acc, cfg) => {
-          acc[cfg.key] = resolveVariant(formMenuData, cfg.key);
-          return acc;
+      const payloadMenuData: MenuData = {
+        ...formMenuData,
+        porsi_besar: {
+          ...formMenuData.porsi_besar,
+          nama_menu: formNamaMenu.trim() || finalName,
+          jumlah_porsi: targetPorsiBesar,
+          nilai_gizi: statBesar.gizi,
+          estimasi_biaya: statBesar.foodCost,
         },
-        {} as Record<VariantKey, MenuVariant>
-      );
+        porsi_kecil: {
+          ...formMenuData.porsi_kecil,
+          sama_dengan: null,
+          nama_menu: formNamaMenu.trim() || finalName,
+          jumlah_porsi: targetPorsiKecil,
+          nilai_gizi: statKecil.gizi,
+          estimasi_biaya: statKecil.foodCost,
+        },
+      };
 
-      const res = await fetch("/api/ai/menu-generator", {
-        method: "POST",
+      const body = {
+        ...(editingMenuId && !asTemplate ? { id: editingMenuId } : {}),
+        nama_menu: formNamaMenu.trim() || finalName,
+        tanggal: asTemplate ? null : formTanggal,
+        sppg_id: effectiveSppgId || null,
+        period_id: activePeriod?.id || null,
+        menu_data: payloadMenuData,
+        status: formStatus,
+        catatan: formCatatan.trim() || null,
+        is_template: asTemplate,
+        template_name: asTemplate ? finalName : null,
+      };
+
+      const res = await fetch("/api/menus", {
+        method: editingMenuId && !asTemplate ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "give_suggestions",
-          fullMenuData: resolvedMenu,
-          targetVariant: "all",
-        }),
+        body: JSON.stringify(body),
       });
-
       const json = await res.json();
-      if (json.status !== "success" || !json.data) {
-        showToast(json.message || "Gagal mendapatkan telaah gizi.", "error");
-        setShowAiSuggestionsModal(false);
-        return;
-      }
+      if (json.status !== "success") throw new Error(json.message || "Gagal menyimpan menu.");
 
-      if (json.model) setAiModelUsed(json.model);
-      if (json.modelVersion) setAiModelVersion(json.modelVersion);
-
-      setAiSuggestionsData(json.data);
-    } catch (err) {
-      console.error("AI Suggestions error:", err);
-      showToast("Terjadi kesalahan saat memproses telaah gizi.", "error");
-      setShowAiSuggestionsModal(false);
+      showToast(asTemplate ? "Template menu berhasil disimpan!" : "Menu harian berhasil disimpan!", "success");
+      setShowTemplateModal(false);
+      setTemplateNameInput("");
+      await fetchAll();
+      if (!asTemplate) setActiveTab("calendar");
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : "Gagal menyimpan menu.", "error");
     } finally {
-      setAiSuggestionsLoading(false);
+      setSaving(false);
     }
-  }, [formMenuData, showToast]);
+  };
 
-  // ── AI: Inspirasi Cepat — ide menu siap pakai sesuai standar BGN ────────────
-  const handleAiSuggestIdeas = useCallback(async () => {
-    setAiIdeasLoading(true);
-    setAiIdeas([]);
+  const handleDeleteMenu = async (id: string) => {
+    if (!confirm("Hapus menu harian ini?")) return;
     try {
-      const res = await fetch("/api/ai/menu-generator", {
+      const res = await fetch(`/api/menus?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const json = await res.json();
+      if (json.status !== "success") throw new Error(json.message);
+      showToast("Menu berhasil dihapus.", "success");
+      await fetchAll();
+    } catch {
+      showToast("Gagal menghapus menu.", "error");
+    }
+  };
+
+  const handleToggleHoliday = async (dateStr: string) => {
+    const existing = holidayByDate.get(dateStr);
+    try {
+      if (existing) {
+        const res = await fetch(`/api/menus/holidays?id=${encodeURIComponent(existing.id)}`, { method: "DELETE" });
+        const json = await res.json();
+        if (json.status !== "success") throw new Error(json.message);
+        showToast(`${dateStr} diatur sebagai Hari Kerja.`, "info");
+      } else {
+        const res = await fetch("/api/menus/holidays", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sppg_id: effectiveSppgId || null,
+            period_id: activePeriod?.id || null,
+            tanggal: dateStr,
+            keterangan: "Hari Libur Operasional",
+          }),
+        });
+        const json = await res.json();
+        if (json.status !== "success") throw new Error(json.message);
+        showToast(`${dateStr} ditandai sebagai Hari Libur.`, "info");
+      }
+      await fetchAll();
+    } catch {
+      showToast("Gagal mengubah status hari libur.", "error");
+    }
+  };
+
+  const handleTransferMenu = async () => {
+    if (!transferSourceDate || !transferTargetDate) {
+      showToast("Pilih tanggal sumber dan tanggal tujuan.", "error");
+      return;
+    }
+    try {
+      const res = await fetch("/api/menus/transfer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "suggest_menu_ideas",
-          targetVariant: aiTargetVariant === "all" ? "porsi_besar" : aiTargetVariant,
-          wilayah: aiWilayah.trim() || null,
+          action: transferAction,
+          source_date: transferSourceDate,
+          target_date: transferTargetDate,
+          sppg_id: effectiveSppgId || null,
+          period_id: activePeriod?.id || null,
         }),
       });
-
       const json = await res.json();
-      if (json.status !== "success" || !json.data?.ide) {
-        showToast(json.message || "Gagal mendapatkan ide menu dari AI.", "error");
-        return;
-      }
-
-      if (json.model) setAiModelUsed(json.model);
-      if (json.modelVersion) setAiModelVersion(json.modelVersion);
-
-      const ide: MenuIdea[] = Array.isArray(json.data.ide) ? json.data.ide : [];
-      setAiIdeas(ide);
-      if (ide.length === 0) {
-        showToast("AI tidak menghasilkan ide menu.", "error");
-      }
-    } catch (err) {
-      console.error("AI Ideas error:", err);
-      showToast("Terjadi kesalahan saat meminta ide menu AI.", "error");
-    } finally {
-      setAiIdeasLoading(false);
+      if (json.status !== "success") throw new Error(json.message || "Gagal transfer menu.");
+      showToast(json.message || "Menu berhasil ditransfer.", "success");
+      setShowTransferModal(false);
+      await fetchAll();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : "Gagal transfer menu.", "error");
     }
-  }, [aiTargetVariant, aiWilayah, showToast]);
+  };
 
-  /** Masukkan ide menu AI ke kolom ide pada modal AI. */
-  const handlePakaiIde = useCallback(
-    (ide: MenuIdea) => {
-      const rincian = ide.komponen
-        ? Object.entries(ide.komponen)
-            .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
-            .join("; ")
-        : "";
-      const teks = [ide.judul, rincian, ide.prompt].filter(Boolean).join(". ");
-      setAiPrompt(teks);
-      showToast("Ide menu dimasukkan. Tekan Generate Menu dengan AI.");
-    },
-    [showToast]
+  const handleSavePeriodConfig = async () => {
+    try {
+      const res = await fetch("/api/menus/period-config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...periodConfig,
+          period_id: activePeriod?.id || "default",
+        }),
+      });
+      const json = await res.json();
+      if (json.status !== "success") throw new Error(json.message);
+      setPeriodConfig(json.data);
+      setShowConfigModal(false);
+      showToast("Target gizi & pagu periode berhasil disimpan.", "success");
+    } catch {
+      showToast("Gagal menyimpan konfigurasi periode.", "error");
+    }
+  };
+
+  // Live stats for editor
+  const statKecil = useMemo(
+    () => hitungStatistikVarian(formMenuData.porsi_kecil, targetPorsiKecil),
+    [formMenuData.porsi_kecil, targetPorsiKecil]
+  );
+  const statBesar = useMemo(
+    () => hitungStatistikVarian(formMenuData.porsi_besar, targetPorsiBesar),
+    [formMenuData.porsi_besar, targetPorsiBesar]
+  );
+  const evaluasiBesar = useMemo(
+    () =>
+      evaluasiVarian(
+        "porsi_besar",
+        formMenuData.porsi_besar.komposisi,
+        statBesar.gizi,
+        statBesar.foodCost
+      ),
+    [formMenuData.porsi_besar.komposisi, statBesar]
   );
 
-  // ── Filtered list ────────────────────────────────────────────────────────
-  const displayList = useMemo(() => {
-    const source = showTemplates ? templates : menus;
-    return source.filter((m) => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const matchName = m.nama_menu.toLowerCase().includes(q);
-        const matchTemplate = m.template_name?.toLowerCase().includes(q);
-        if (!matchName && !matchTemplate) return false;
-      }
-      if (!showTemplates && statusFilter !== "ALL" && m.status !== statusFilter) return false;
-      return true;
-    });
-  }, [menus, templates, searchQuery, statusFilter, showTemplates]);
-
-  // ── Toggle section ───────────────────────────────────────────────────────
-  const toggleSection = useCallback((section: string) => {
-    setExpandedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(section)) next.delete(section);
-      else next.add(section);
-      return next;
-    });
-  }, []);
-
-  // ── Shopping list ────────────────────────────────────────────────────────
-  const shoppingList = useMemo(() => {
-    if ((view === "detail" || view === "shopping") && selectedMenu) {
-      return buildShoppingList(selectedMenu.menu_data);
-    }
-    if (view === "create" || view === "edit") {
-      return buildShoppingList(formMenuData);
-    }
-    return [];
-  }, [view, selectedMenu, formMenuData]);
-
-  // ── Render helpers ───────────────────────────────────────────────────────
-
-  /** Baris nilai gizi vs rentang standar (helper panel kepatuhan). */
-  const barisNilai = (
-    label: string,
-    nilai: { nilai: number; min: number; max: number; status: string }
-  ) => {
-    const warna =
-      nilai.status === "ok"
-        ? "text-[#1cc88a]"
-        : nilai.status === "belum_ada"
-          ? "text-[#858796] dark:text-gray-500"
-          : "text-[#e74a3b]";
-    return (
-      <div className="flex items-center justify-between gap-1">
-        <span className="text-[#858796] dark:text-gray-400">{label}</span>
-        <span className={`font-bold ${warna}`}>
-          {nilai.nilai > 0 ? nilai.nilai : "-"}
-          <span className="text-[#858796] dark:text-gray-500 font-normal">
-            {" "}
-            ({nilai.min}-{nilai.max})
-          </span>
-        </span>
-      </div>
-    );
-  };
-
-  /** Warna teks untuk status kepatuhan yang dikembalikan AI. */
-  const warnaStatusAi = (status: string) => {
-    const s = (status || "").toUpperCase();
-    if (
-      s.includes("MELEBIHI") ||
-      s.includes("DI BAWAH") ||
-      s.includes("DI ATAS") ||
-      s.includes("KURANG") ||
-      s.includes("TIDAK")
-    ) {
-      return "text-[#e74a3b]";
-    }
-    if (s.includes("SESUAI") || s.includes("OK") || s.includes("LENGKAP")) {
-      return "text-[#1cc88a]";
-    }
-    return "text-[#858796] dark:text-gray-400";
-  };
-
-  /** Panel "Cek Kepatuhan Standar BGN" untuk satu varian. */
-  const renderPanelKepatuhan = (key: VariantKey) => {
-    const variant = resolveVariant(formMenuData, key);
-    const hasil = evaluasiVarian(
-      key,
-      variant.komposisi,
-      variant.nilai_gizi,
-      variant.estimasi_biaya
-    );
-    const std = hasil.standar;
-    const skorWarna =
-      hasil.skor >= 80
-        ? "text-[#1cc88a] bg-[#1cc88a]/10 border-[#1cc88a]/30"
-        : hasil.skor >= 50
-          ? "text-[#f6c23e] bg-[#f6c23e]/10 border-[#f6c23e]/30"
-          : "text-[#e74a3b] bg-[#e74a3b]/10 border-[#e74a3b]/30";
-
-    return (
-      <div className="p-3 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#d1d3e2] dark:border-gray-700 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-200 flex items-center gap-1.5">
-            <ShieldCheck size={13} /> Cek Kepatuhan Standar BGN
-          </label>
-          <span
-            className={`text-[10px] font-black px-2 py-0.5 rounded border ${skorWarna}`}
-            title="Skor kepatuhan: 40% kelengkapan komponen, 40% nilai gizi, 20% anggaran"
-          >
-            {hasil.skor}/100
-          </span>
-        </div>
-
-        {/* Lima komponen wajib */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-          {hasil.komponen.daftar.map((k) => (
-            <div
-              key={k.key}
-              className={`flex items-center gap-1 text-[10px] font-semibold px-1.5 py-1 rounded border ${
-                k.terpenuhi
-                  ? "text-[#1cc88a] bg-[#1cc88a]/10 border-[#1cc88a]/25"
-                  : "text-[#e74a3b] bg-[#e74a3b]/10 border-[#e74a3b]/25"
-              }`}
-            >
-              {k.terpenuhi ? <CheckCircle2 size={10} /> : <CircleAlert size={10} />}
-              <span className="truncate">{k.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Target gizi */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
-          {barisNilai("Energi (kkal)", hasil.energi)}
-          {barisNilai("Protein (g)", hasil.protein)}
-          {barisNilai("Lemak (g)", hasil.lemak)}
-          {barisNilai("Karbohidrat (g)", hasil.karbohidrat)}
-          {barisNilai("Serat (g)", hasil.serat)}
-        </div>
-
-        {/* Anggaran bahan baku */}
-        <div>
-          <div className="flex items-center justify-between text-[11px] mb-1">
-            <span className="font-semibold text-[#5a5c69] dark:text-gray-300 flex items-center gap-1">
-              <Wallet size={11} /> Estimasi bahan baku per porsi
-            </span>
-            <span
-              className={`font-bold ${
-                hasil.biaya.status === "ok"
-                  ? "text-[#1cc88a]"
-                  : hasil.biaya.status === "melebihi"
-                    ? "text-[#e74a3b]"
-                    : "text-[#858796] dark:text-gray-400"
-              }`}
-            >
-              {formatRupiah(hasil.biaya.estimasi)} / {formatRupiah(hasil.biaya.cap)}
-            </span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-[#e3e6f0] dark:bg-gray-700 overflow-hidden">
-            <div
-              className={`h-full rounded-full ${
-                hasil.biaya.status === "melebihi" ? "bg-[#e74a3b]" : "bg-[#1cc88a]"
-              }`}
-              style={{ width: `${Math.min(100, Math.max(2, hasil.biaya.persen))}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Catatan */}
-        {hasil.ringkas.length > 0 && (
-          <ul className="space-y-1">
-            {hasil.ringkas.map((catatan, i) => (
-              <li
-                key={i}
-                className="text-[11px] text-[#e74a3b] dark:text-red-400 flex items-start gap-1.5"
-              >
-                <TriangleAlert size={11} className="mt-0.5 shrink-0" />
-                <span>{catatan}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <p className="text-[10px] text-[#858796] dark:text-gray-400 leading-relaxed">
-          Acuan: {std.label} ({std.kelompok.join(", ")}) - target {std.energi.min}-
-          {std.energi.max} kkal, protein {std.protein.min}-{std.protein.max} g, pagu bahan baku{" "}
-          {formatRupiah(std.capAnggaran)}/porsi, {std.persenAkg.min}-{std.persenAkg.max}% AKG (
-          {STANDAR_PORSI[key]?.waktuPemberian ?? std.waktuPemberian}).
-        </p>
-      </div>
-    );
-  };
-
-  // Ingredient row editor
-  const renderIngredientEditor = (key: VariantKey, ingredients: Ingredient[]) => (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Komposisi Bahan</label>
-        <button
-          type="button"
-          onClick={() => updateVariant(key, (v) => v.komposisi.push({ bahan: "", jumlah_per_porsi: 0, satuan: "gram" }))}
-          className="text-xs flex items-center gap-1 px-2.5 py-1 rounded-[0.35rem] bg-[#4e73df]/10 text-[#4e73df] hover:bg-[#4e73df]/20 font-bold transition-colors"
-        >
-          <Plus size={12} /> Tambah Bahan
-        </button>
-      </div>
-
-      {ingredients.length === 0 && (
-        <p className="text-xs text-[#858796] dark:text-gray-400 italic py-3 text-center">Belum ada bahan. Klik &quot;Tambah Bahan&quot; untuk mulai.</p>
-      )}
-
-      {ingredients.map((ing, idx) => (
-        <div key={idx} className="flex items-center gap-2 group">
-          <GripVertical size={14} className="text-[#b7b9cc] dark:text-gray-500 shrink-0" />
-          <input
-            type="text"
-            value={ing.bahan}
-            onChange={(e) =>
-              updateVariant(key, (v) => {
-                v.komposisi[idx].bahan = e.target.value;
-              })
-            }
-            placeholder="Nama bahan"
-            className="flex-1 min-w-0 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
-          />
-          <input
-            type="number"
-            value={ing.jumlah_per_porsi || ""}
-            onChange={(e) =>
-              updateVariant(key, (v) => {
-                v.komposisi[idx].jumlah_per_porsi = Number(e.target.value) || 0;
-              })
-            }
-            placeholder="Qty"
-            className="w-20 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 text-right focus:border-[#4e73df] focus:outline-none transition-colors"
-          />
-          <select
-            value={ing.satuan}
-            onChange={(e) =>
-              updateVariant(key, (v) => {
-                v.komposisi[idx].satuan = e.target.value;
-              })
-            }
-            className="w-24 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-2 py-2 text-sm text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors appearance-none"
-          >
-            {SATUAN_OPTIONS.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-          <select
-            value={ing.kategori || ""}
-            onChange={(e) =>
-              updateVariant(key, (v) => {
-                v.komposisi[idx].kategori = e.target.value || undefined;
-              })
-            }
-            title="Komponen menu wajib BGN (Auto = dideteksi dari nama bahan)"
-            className="w-32 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-2 py-2 text-[11px] text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors appearance-none"
-          >
-            <option value="">
-              {(() => {
-                const auto = normalisasiKategoriKomponen(ing.bahan);
-                return auto ? `Auto: ${auto.replace(/_/g, " ")}` : "Auto";
-              })()}
-            </option>
-            {KOMPONEN_WAJIB.map((k) => (
-              <option key={k.key} value={k.key}>{k.label}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => updateVariant(key, (v) => v.komposisi.splice(idx, 1))}
-            className="p-1.5 rounded-[0.35rem] text-[#858796] hover:text-[#e74a3b] hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-
-  // Step list editor (persiapan / pengolahan)
-  const renderStepEditor = (key: VariantKey, field: "langkah_persiapan" | "langkah_pengolahan", label: string) => {
-    const variant = formMenuData[key];
-    const steps = variant[field] as string[];
-
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">{label}</label>
-          <button
-            type="button"
-            onClick={() => updateVariant(key, (v) => (v[field] as string[]).push(""))}
-            className="text-xs flex items-center gap-1 px-2.5 py-1 rounded-[0.35rem] bg-[#4e73df]/10 text-[#4e73df] hover:bg-[#4e73df]/20 font-bold transition-colors"
-          >
-            <Plus size={12} /> Tambah Langkah
-          </button>
-        </div>
-
-        {steps.length === 0 && (
-          <p className="text-xs text-[#858796] dark:text-gray-400 italic py-2 text-center">Belum ada langkah.</p>
-        )}
-
-        {steps.map((step, idx) => (
-          <div key={idx} className="flex items-start gap-2 group">
-            <span className="w-6 h-8 flex items-center justify-center text-xs font-bold text-[#858796] dark:text-gray-400 shrink-0">{idx + 1}.</span>
-            <textarea
-              value={step}
-              onChange={(e) =>
-                updateVariant(key, (v) => {
-                  (v[field] as string[])[idx] = e.target.value;
-                })
-              }
-              placeholder={`Langkah ${idx + 1}...`}
-              rows={2}
-              className="flex-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors resize-none"
-            />
-            <button
-              type="button"
-              onClick={() => updateVariant(key, (v) => (v[field] as string[]).splice(idx, 1))}
-              className="p-1.5 mt-1 rounded-[0.35rem] text-[#858796] hover:text-[#e74a3b] hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  // Gizi editor
-  const renderGiziEditor = (key: VariantKey) => {
-    const variant = formMenuData[key];
-    const gizi = variant.nilai_gizi;
-    const isCalculating = aiCalculatingGizi === key;
-
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Nilai Gizi (per porsi)</label>
-          <button
-            type="button"
-            onClick={() => handleAiEstimateGizi(key)}
-            disabled={isCalculating}
-            className="text-xs flex items-center gap-1.5 px-2.5 py-1 rounded-[0.35rem] bg-[#1cc88a]/10 text-[#1cc88a] border border-[#1cc88a]/30 hover:bg-[#1cc88a]/20 font-bold transition-colors disabled:opacity-50"
-            title="Hitung otomatis nilai gizi dari bahan komposisi menggunakan AI"
-          >
-            {isCalculating ? (
-              <RefreshCw size={12} className="animate-spin" />
-            ) : (
-              <Sparkles size={12} />
-            )}
-            <span>{isCalculating ? "Menghitung..." : "Hitung Gizi dengan AI"}</span>
-          </button>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {(["energi", "protein", "lemak", "karbohidrat", "serat"] as (keyof NilaiGizi)[]).map((field) => (
-            <div key={field}>
-              <label className="text-[10px] text-[#858796] dark:text-gray-400 uppercase tracking-wider">{field} {field === "energi" ? "(kcal)" : "(g)"}</label>
-              <input
-                type="number"
-                value={gizi[field] || ""}
-                onChange={(e) =>
-                  updateVariant(key, (v) => {
-                    v.nilai_gizi[field] = Number(e.target.value) || 0;
-                  })
-                }
-                className="w-full bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-sm text-[#5a5c69] dark:text-gray-200 text-right focus:border-[#4e73df] focus:outline-none transition-colors"
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  // Full variant form (for porsi_besar or standalone variants)
-  const renderVariantForm = (key: VariantKey) => {
-    const variant = formMenuData[key];
-    const config = VARIANT_CONFIG.find((c) => c.key === key)!;
-    const isRef = key !== "porsi_besar";
-    const varRef = isRef ? (variant as MenuVariantWithRef) : null;
-    const isSame = varRef?.sama_dengan != null;
-
-    return (
-      <div className="space-y-4">
-        {/* "Same as" toggle for non-primary variants */}
-        {isRef && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700">
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isSame}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      updateVariant(key, (v) => {
-                        (v as MenuVariantWithRef).sama_dengan = "porsi_besar";
-                      });
-                    } else {
-                      updateVariant(key, (v) => {
-                        (v as MenuVariantWithRef).sama_dengan = null;
-                      });
-                    }
-                  }}
-                  className="w-4 h-4 rounded border-[#d1d3e2] dark:border-gray-600 text-[#4e73df] focus:ring-[#4e73df]/30 bg-white dark:bg-gray-800"
-                />
-                <span className="text-sm font-semibold text-[#5a5c69] dark:text-gray-200">Sama dengan</span>
-              </label>
-              {isSame && (
-                <select
-                  value={varRef!.sama_dengan || "porsi_besar"}
-                  onChange={(e) =>
-                    updateVariant(key, (v) => {
-                      (v as MenuVariantWithRef).sama_dengan = e.target.value;
-                    })
-                  }
-                  className="bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-sm text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors"
-                >
-                  {REFERENCE_OPTIONS.filter((o) => o.value !== key).map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            {/* AI Adapt Button for this variant */}
-            <button
-              type="button"
-              onClick={() => handleAiAdaptVariant(key)}
-              disabled={aiAdaptingVariant === key}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[0.35rem] text-xs font-semibold bg-[#4e73df]/10 text-[#4e73df] border border-[#4e73df]/20 hover:bg-[#4e73df]/20 transition-colors disabled:opacity-50"
-              title="Gunakan AI untuk mengadaptasi takaran dan tekstur dari Porsi Besar khusus untuk kelompok ini"
-            >
-              {aiAdaptingVariant === key ? (
-                <RefreshCw size={12} className="animate-spin" />
-              ) : (
-                <Wand2 size={12} />
-              )}
-              <span>{aiAdaptingVariant === key ? "Mengadaptasi..." : "✨ Adaptasikan dari Porsi Besar"}</span>
-            </button>
-          </div>
-        )}
-
-        {isSame ? (
-          <div className="flex items-center gap-2 p-4 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900/60 border border-dashed border-[#d1d3e2] dark:border-gray-700">
-            <Layers size={16} className="text-[#858796] dark:text-gray-400" />
-            <p className="text-sm text-[#5a5c69] dark:text-gray-300">
-              Menu {config.label} menggunakan menu yang sama dengan <strong className="text-[#4e73df] dark:text-indigo-400">{getVariantLabel(varRef!.sama_dengan!)}</strong>
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Menu name */}
-            <div>
-              <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Nama Menu</label>
-              <input
-                type="text"
-                value={variant.nama_menu}
-                onChange={(e) => updateVariant(key, (v) => { v.nama_menu = e.target.value; })}
-                placeholder={`Contoh: Nasi Ayam Goreng, Tumis Buncis, Buah`}
-                className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
-              />
-            </div>
-
-            {/* Jumlah porsi */}
-            <div>
-              <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Jumlah Porsi</label>
-              <input
-                type="number"
-                value={variant.jumlah_porsi || ""}
-                onChange={(e) => updateVariant(key, (v) => { v.jumlah_porsi = Number(e.target.value) || 0; })}
-                placeholder="0"
-                className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
-              />
-              {formSppgId && (
-                <p className="text-[10px] text-[#858796] dark:text-gray-400 mt-1">Auto-fill dari data SPPG</p>
-              )}
-            </div>
-
-            {/* Ingredients */}
-            {renderIngredientEditor(key, variant.komposisi)}
-
-            {/* Auto-calculated total */}
-            {variant.komposisi.length > 0 && variant.jumlah_porsi > 0 && (
-              <div className="p-3 rounded-[0.35rem] bg-emerald-500/10 dark:bg-emerald-950/20 border border-emerald-500/20">
-                <p className="text-xs font-bold text-[#1cc88a] mb-2 flex items-center gap-1.5">
-                  <ShoppingCart size={13} /> Total Bahan untuk {formatNumber(variant.jumlah_porsi)} Porsi
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {variant.komposisi.filter((i) => i.bahan).map((ing, idx) => (
-                    <div key={idx} className="text-xs text-[#5a5c69] dark:text-gray-300">
-                      <span className="text-[#1cc88a] font-bold">{formatNumber(ing.jumlah_per_porsi * variant.jumlah_porsi)}</span>
-                      <span className="text-[#858796] dark:text-gray-400"> {ing.satuan}</span>
-                      <span className="text-[#5a5c69] dark:text-gray-300"> — {ing.bahan}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Recipe */}
-            <div>
-              <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Resep / Deskripsi Menu</label>
-              <textarea
-                value={variant.resep}
-                onChange={(e) => updateVariant(key, (v) => { v.resep = e.target.value; })}
-                placeholder="Deskripsi singkat resep menu..."
-                rows={3}
-                className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors resize-none"
-              />
-            </div>
-
-            {/* Preparation steps */}
-            {renderStepEditor(key, "langkah_persiapan", "Langkah Persiapan")}
-
-            {/* Cooking steps */}
-            {renderStepEditor(key, "langkah_pengolahan", "Langkah Pengolahan")}
-
-            {/* Nutrition */}
-            {renderGiziEditor(key)}
-
-            {/* Cek Kepatuhan Standar BGN */}
-            {renderPanelKepatuhan(key)}
-          </>
-        )}
-      </div>
-    );
-  };
-
-  // ── Render: Detail View ──────────────────────────────────────────────────
-  const renderDetailVariant = (menuData: MenuData, key: VariantKey) => {
-    const resolved = resolveVariant(menuData, key);
-    const variant = menuData[key];
-    const isSame = "sama_dengan" in variant && variant.sama_dengan != null;
-
-    if (isSame) {
-      return (
-        <div className="flex items-center gap-2 text-sm text-[#858796] dark:text-gray-400 italic">
-          <Layers size={14} className="text-[#858796] dark:text-gray-400" />
-          Sama dengan {getVariantLabel((variant as MenuVariantWithRef).sama_dengan!)}
-        </div>
-      );
-    }
-
-    return (
-      <div className="space-y-3">
-        {resolved.nama_menu && (
-          <p className="text-sm font-bold text-[#5a5c69] dark:text-gray-100">{resolved.nama_menu}</p>
-        )}
-
-        {resolved.jumlah_porsi > 0 && (
-          <div className="flex items-center gap-2 text-xs text-[#858796] dark:text-gray-400">
-            <Users size={13} /> {formatNumber(resolved.jumlah_porsi)} porsi
-          </div>
-        )}
-
-        {/* Ingredients */}
-        {resolved.komposisi.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 mb-1.5">Komposisi Bahan:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-              {resolved.komposisi.map((ing, i) => (
-                <div key={i} className="text-xs text-[#5a5c69] dark:text-gray-300 flex items-baseline gap-1">
-                  <span className="text-[#b7b9cc] dark:text-gray-500">•</span>
-                  <span className="font-medium">{ing.bahan}</span>
-                  <span className="text-[#858796] dark:text-gray-400">— {ing.jumlah_per_porsi} {ing.satuan}/porsi</span>
-                  {resolved.jumlah_porsi > 0 && (
-                    <span className="text-[#1cc88a] font-bold">(Total: {formatNumber(ing.jumlah_per_porsi * resolved.jumlah_porsi)} {ing.satuan})</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Recipe */}
-        {resolved.resep && (
-          <div>
-            <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 mb-1">Resep:</p>
-            <p className="text-sm text-[#5a5c69] dark:text-gray-300 whitespace-pre-wrap">{resolved.resep}</p>
-          </div>
-        )}
-
-        {/* Preparation */}
-        {resolved.langkah_persiapan.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 mb-1">Langkah Persiapan:</p>
-            <ol className="list-decimal list-inside space-y-0.5">
-              {resolved.langkah_persiapan.map((s, i) => (
-                <li key={i} className="text-sm text-[#5a5c69] dark:text-gray-300">{s}</li>
-              ))}
-            </ol>
-          </div>
-        )}
-
-        {/* Cooking */}
-        {resolved.langkah_pengolahan.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 mb-1">Langkah Pengolahan:</p>
-            <ol className="list-decimal list-inside space-y-0.5">
-              {resolved.langkah_pengolahan.map((s, i) => (
-                <li key={i} className="text-sm text-[#5a5c69] dark:text-gray-300">{s}</li>
-              ))}
-            </ol>
-          </div>
-        )}
-
-        {/* Nutrition */}
-        {(resolved.nilai_gizi.energi > 0 || resolved.nilai_gizi.protein > 0) && (
-          <div>
-            <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 mb-1.5">Nilai Gizi (per porsi):</p>
-            <div className="flex flex-wrap gap-3">
-              {Object.entries(resolved.nilai_gizi).map(([k, v]) => (
-                <div key={k} className="px-2.5 py-1.5 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 shadow-xs">
-                  <span className="text-[10px] text-[#858796] dark:text-gray-400 uppercase font-bold">{k}</span>
-                  <p className="text-sm font-bold text-[#4e73df] dark:text-indigo-400">{v} {k === "energi" ? "kcal" : "g"}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // ─── MAIN RENDER ─────────────────────────────────────────────────────────
+  // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-6 relative">
-      {/* Toast */}
+    <div className="space-y-6">
+      {/* Toast Notification */}
       {toast && (
-        <div className={`fixed top-24 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-[0.35rem] shadow-lg border animate-in slide-in-from-right duration-300 ${
-          toast.type === "success"
-            ? "bg-emerald-50 dark:bg-emerald-950/80 border-[#1cc88a] text-[#1cc88a]"
-            : "bg-red-50 dark:bg-red-950/80 border-[#e74a3b] text-[#e74a3b]"
-        }`}>
-          {toast.type === "success" ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-          <span className="text-sm font-medium whitespace-pre-line text-left">{toast.message}</span>
+        <div
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white flex items-center gap-2 ${
+            toast.type === "success"
+              ? "bg-emerald-600"
+              : toast.type === "error"
+                ? "bg-red-600"
+                : "bg-brand-600"
+          }`}
+        >
+          {toast.msg}
         </div>
       )}
 
-      {/* ════════════════════════════════════════════════════════════════════
-          LIST VIEW
-          ════════════════════════════════════════════════════════════════════ */}
-      {view === "list" && (
-        <>
-          {/* Top actions */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-bold text-[#5a5c69] dark:text-gray-100 flex items-center gap-2">
-                <ChefHat size={22} className="text-[#f6c23e]" />
-                {showTemplates ? "Template Menu" : "Daftar Menu"}
-              </h3>
-              <p className="text-xs text-[#858796] dark:text-gray-400 mt-0.5">
-                {showTemplates
-                  ? `${templates.length} template tersimpan`
-                  : `${menus.length} menu dibuat`}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => setShowTemplates(!showTemplates)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-semibold transition-all ${
-                  showTemplates
-                    ? "bg-[#f6c23e]/20 text-[#f6c23e] border border-[#f6c23e]/40 font-bold"
-                    : "bg-white dark:bg-gray-800 text-[#5a5c69] dark:text-gray-300 border border-[#d1d3e2] dark:border-gray-700 hover:bg-[#f8f9fc] dark:hover:bg-gray-700"
-                }`}
-              >
-                <Bookmark size={14} />
-                {showTemplates ? "Lihat Menu" : "Template"}
-              </button>
-              <button
-                onClick={() => {
-                  resetForm();
-                  setView("create");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-[0.35rem] bg-[#4e73df] hover:bg-[#2e59d9] text-white text-xs font-bold shadow-sm hover:shadow transition-all"
-              >
-                <Plus size={16} strokeWidth={2.5} /> Buat Menu Baru
-              </button>
-            </div>
+      {/* TailAdmin Page Breadcrumb */}
+      <PageBreadcrumb pageTitle="Menu Planner" />
+
+      {/* TailAdmin Toolbar & Action Strip */}
+      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-gray-800 dark:text-white/90 flex items-center gap-2">
+            <ChefHat className="w-4 h-4 text-brand-500" />
+            <span>
+              {activePeriod
+                ? `Periode: ${activePeriod.name} (${activePeriod.start_date.slice(0, 10)} s/d ${activePeriod.end_date.slice(0, 10)})`
+                : `Penyusunan Menu Harian (${periods.length} periode)`}
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            startIcon={<SlidersHorizontal size={14} />}
+            onClick={() => setShowConfigModal(true)}
+          >
+            Target & Pagu
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            startIcon={<ArrowLeftRight size={14} />}
+            onClick={() => {
+              setTransferSourceDate(calendarDates[0] || formTanggal);
+              setTransferTargetDate(calendarDates[1] || formTanggal);
+              setShowTransferModal(true);
+            }}
+          >
+            Salin / Tukar
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchAll}
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+          </Button>
+        </div>
+      </div>
+
+      {/* TailAdmin Navigation + Target Porsi Strip */}
+      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] px-4 py-3 shadow-theme-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("calendar")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              activeTab === "calendar"
+                ? "bg-brand-500 text-white shadow-theme-xs"
+                : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
+            }`}
+          >
+            <Calendar size={14} /> Kalender Periode
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("editor")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              activeTab === "editor"
+                ? "bg-brand-500 text-white shadow-theme-xs"
+                : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
+            }`}
+          >
+            <Utensils size={14} /> Penyusun Menu Harian
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("compliance")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              activeTab === "compliance"
+                ? "bg-brand-500 text-white shadow-theme-xs"
+                : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
+            }`}
+          >
+            <FileSpreadsheet size={14} /> Rekap & Template ({templates.length})
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge color="info">
+            Kecil: {targetPorsiKecil.toLocaleString("id-ID")} ({formatRupiah(periodConfig.price_portion_kecil)})
+          </Badge>
+          <Badge color="success">
+            Besar: {targetPorsiBesar.toLocaleString("id-ID")} ({formatRupiah(periodConfig.price_portion_besar)})
+          </Badge>
+          <Badge color="gold">{filteredMenus.length} menu terjadwal</Badge>
+        </div>
+      </div>
+
+      {/* ─── TAB 1: KALENDER PERIODE (FOKUS HARI KERJA SENIN-JUMAT) ────────── */}
+      {activeTab === "calendar" && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-gray-500">
+              {showWeekends ? "Menampilkan seluruh hari (Senin–Minggu)" : "Menampilkan Hari Kerja Operasional (Senin–Jumat)"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowWeekends((v) => !v)}
+              className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50"
+            >
+              {showWeekends ? "Sembunyikan Akhir Pekan" : "Tampilkan Sabtu–Minggu"}
+            </button>
           </div>
 
-          {/* Search & Filter */}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#b7b9cc] dark:text-gray-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari menu..."
-                className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
-              />
-            </div>
-            {!showTemplates && (
-              <div className="flex items-center gap-1 p-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem]">
-                {(["ALL", "DRAFT", "FINALIZED"] as const).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setStatusFilter(s)}
-                    className={`px-3 py-1.5 rounded-[0.35rem] text-xs font-semibold transition-all ${
-                      statusFilter === s
-                        ? "bg-[#4e73df] text-white shadow-xs font-bold"
-                        : "text-[#858796] dark:text-gray-400 hover:text-[#5a5c69] dark:hover:text-gray-200"
-                    }`}
-                  >
-                    {s === "ALL" ? "Semua" : s === "DRAFT" ? "Draft" : "Final"}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Loading */}
-          {loading && (
-            <div className="flex items-center justify-center py-16">
-              <RefreshCw size={24} className="text-[#4e73df] animate-spin" />
-            </div>
-          )}
-
-          {/* Empty state */}
-          {!loading && displayList.length === 0 && (
-            <div className="text-center py-16">
-              <div className="w-16 h-16 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 flex items-center justify-center mx-auto mb-4">
-                <ChefHat size={32} className="text-[#b7b9cc] dark:text-gray-500" />
-              </div>
-              <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-300">
-                {showTemplates ? "Belum ada template" : "Belum ada menu"}
-              </h4>
-              <p className="text-xs text-[#858796] dark:text-gray-400 mt-1">
-                {showTemplates ? "Simpan menu sebagai template untuk dipakai ulang." : "Klik \"Buat Menu Baru\" untuk memulai."}
-              </p>
-            </div>
-          )}
-
-          {/* Menu Cards */}
-          {!loading && displayList.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {displayList.map((menu) => {
-                const md = menu.menu_data;
-                const totalPorsi = md
-                  ? (resolveVariant(md, "porsi_besar").jumlah_porsi || 0) +
-                    (resolveVariant(md, "porsi_kecil").jumlah_porsi || 0) +
-                    (resolveVariant(md, "pmt_balita").jumlah_porsi || 0) +
-                    (resolveVariant(md, "pmt_bumil").jumlah_porsi || 0) +
-                    (resolveVariant(md, "pmt_busui").jumlah_porsi || 0)
-                  : 0;
-                const sppgName = menu.sppg_data?.nama_sppg;
+          <div className={`grid grid-cols-1 md:grid-cols-2 ${showWeekends ? "xl:grid-cols-4" : "lg:grid-cols-5"} gap-3`}>
+            {calendarDates
+              .filter((dateStr) => {
+                if (showWeekends) return true;
+                const d = new Date(`${dateStr}T00:00:00`).getDay();
+                return d !== 0 && d !== 6;
+              })
+              .map((dateStr) => {
+                const holiday = holidayByDate.get(dateStr);
+                const dayMenus = menusByDate.get(dateStr) || [];
+                const dayOfWeek = new Date(`${dateStr}T00:00:00`).getDay();
+                const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
                 return (
                   <div
-                    key={menu.id}
-                    className="group bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-4 shadow-sm hover:border-[#4e73df] dark:hover:border-indigo-500/40 transition-all cursor-pointer relative overflow-hidden"
-                    onClick={() => {
-                      setSelectedMenu(menu);
-                      setView("detail");
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    key={dateStr}
+                    className={`rounded-2xl border p-3.5 space-y-2.5 transition-all ${
+                      holiday
+                        ? "bg-amber-50/50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30"
+                        : isWeekend
+                          ? "bg-gray-50/70 dark:bg-white/[0.02] border-gray-200 dark:border-gray-800"
+                          : "bg-white dark:bg-white/[0.03] border-gray-200 dark:border-gray-800 shadow-theme-xs"
+                    }`}
                   >
-                    {/* Top border accent */}
-                    <div className="absolute top-0 left-0 right-0 h-1 bg-[#4e73df] opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 truncate">{menu.is_template ? (menu.template_name || menu.nama_menu) : menu.nama_menu}</h4>
-                        {sppgName && (
-                          <p className="text-[10px] text-[#4e73df] font-bold mt-0.5 truncate">{sppgName}</p>
-                        )}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div>
+                        <span className="text-xs font-black text-gray-900 dark:text-white block">
+                          {formatTanggalPendek(dateStr)}
+                        </span>
+                        <span className="text-[10px] text-gray-400">{dateStr}</span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-[0.25rem] text-[10px] font-bold shrink-0 ml-2 ${
-                        menu.is_template
-                          ? "bg-[#f6c23e]/20 text-[#f6c23e] border border-[#f6c23e]/30"
-                          : menu.status === "FINALIZED"
-                            ? "bg-[#1cc88a]/20 text-[#1cc88a] border border-[#1cc88a]/30"
-                            : "bg-gray-100 dark:bg-gray-700 text-[#858796] dark:text-gray-300 border border-[#d1d3e2] dark:border-gray-600"
-                      }`}>
-                        {menu.is_template ? "TEMPLATE" : menu.status}
-                      </span>
-                    </div>
-
-                    {/* Quick info */}
-                    <div className="flex flex-wrap gap-2 mb-3">
-                      {menu.tanggal && (
-                        <span className="flex items-center gap-1 text-[11px] text-[#858796] dark:text-gray-400">
-                          <Calendar size={11} /> {menu.tanggal}
-                        </span>
-                      )}
-                      {totalPorsi > 0 && (
-                        <span className="flex items-center gap-1 text-[11px] text-[#858796] dark:text-gray-400">
-                          <Users size={11} /> {formatNumber(totalPorsi)} porsi
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Variant pills */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {md && VARIANT_CONFIG.map((vc) => {
-                        const resolved = resolveVariant(md, vc.key);
-                        if (!resolved.nama_menu) return null;
-                        const isSame = vc.key !== "porsi_besar" && (md[vc.key] as MenuVariantWithRef).sama_dengan != null;
-                        return (
-                          <span key={vc.key} className={`px-2 py-0.5 rounded-[0.25rem] text-[10px] font-medium border ${
-                            isSame
-                              ? "bg-gray-100 dark:bg-gray-700 text-[#858796] dark:text-gray-400 border-[#d1d3e2] dark:border-gray-600"
-                              : `bg-${vc.color}-500/10 text-${vc.color}-600 dark:text-${vc.color}-400 border-${vc.color}-500/20`
-                          }`}>
-                            {vc.label}
-                          </span>
-                        );
-                      })}
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-1 mt-3 pt-3 border-t border-[#e3e6f0] dark:border-gray-700 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => {
-                          setSelectedMenu(menu);
-                          loadMenuIntoForm(menu);
-                          setView("edit");
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-[0.35rem] text-[11px] font-bold text-[#4e73df] hover:bg-[#4e73df]/10 transition-colors"
+                        type="button"
+                        onClick={() => handleToggleHoliday(dateStr)}
+                        className={`p-1 rounded-lg border text-xs ${
+                          holiday
+                            ? "border-amber-300 bg-amber-100 text-amber-800"
+                            : "border-gray-200 dark:border-gray-700 text-gray-400 hover:text-amber-600"
+                        }`}
+                        title={holiday ? "Ubah ke Hari Kerja" : "Tandai Hari Libur"}
                       >
-                        <Edit size={12} /> Edit
-                      </button>
-                      <button
-                        onClick={() => handleDuplicate(menu)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-[0.35rem] text-[11px] font-bold text-[#36b9cc] hover:bg-[#36b9cc]/10 transition-colors"
-                      >
-                        <Copy size={12} /> Duplikat
-                      </button>
-                      <button
-                        onClick={() => handleDelete(menu.id)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-[0.35rem] text-[11px] font-bold text-[#e74a3b] hover:bg-[#e74a3b]/10 transition-colors ml-auto"
-                      >
-                        <Trash2 size={12} /> Hapus
+                        <CalendarOff size={12} />
                       </button>
                     </div>
+
+                    {holiday ? (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium py-2">
+                        {holiday.keterangan}
+                      </p>
+                    ) : dayMenus.length > 0 ? (
+                      <div className="space-y-2">
+                        {dayMenus.map((dm) => {
+                          const kStat = hitungStatistikVarian(dm.menu_data?.porsi_kecil, targetPorsiKecil);
+                          const bStat = hitungStatistikVarian(dm.menu_data?.porsi_besar, targetPorsiBesar);
+                          const costKecilOk = kStat.foodCost > 0 && kStat.foodCost <= periodConfig.price_portion_kecil;
+                          const costBesarOk = bStat.foodCost > 0 && bStat.foodCost <= periodConfig.price_portion_besar;
+
+                          return (
+                            <div
+                              key={dm.id}
+                              className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/70 border border-gray-100 dark:border-gray-700 space-y-2"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => openEditorForDate(dateStr, dm)}
+                                className="text-left w-full group"
+                              >
+                                <span className="text-xs font-bold text-gray-900 dark:text-white group-hover:text-brand-600 line-clamp-2 block">
+                                  {dm.nama_menu}
+                                </span>
+                              </button>
+
+                              <div className="flex flex-wrap gap-1">
+                                {kStat.foodCost > 0 && (
+                                  <span
+                                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                      costKecilOk
+                                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                                        : "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400"
+                                    }`}
+                                  >
+                                    K: {formatRupiah(kStat.foodCost)}
+                                  </span>
+                                )}
+                                {bStat.foodCost > 0 && (
+                                  <span
+                                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                      costBesarOk
+                                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                                        : "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400"
+                                    }`}
+                                  >
+                                    B: {formatRupiah(bStat.foodCost)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1 pt-0.5 border-t border-gray-100 dark:border-gray-700/60">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditorForDate(dateStr, dm)}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTransferSourceDate(dateStr);
+                                    setTransferTargetDate("");
+                                    setTransferAction("copy");
+                                    setShowTransferModal(true);
+                                  }}
+                                  className="text-[10px] font-bold p-1 rounded text-brand-600 hover:bg-brand-50"
+                                  title="Salin ke Tanggal Lain"
+                                >
+                                  <Copy size={11} />
+                                </button>
+                                {onNavigateToPo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onNavigateToPo(dm.id)}
+                                    className="text-[10px] font-bold p-1 rounded text-emerald-600 hover:bg-emerald-50"
+                                    title="Buat PO Bahan Baku"
+                                  >
+                                    <ShoppingCart size={11} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMenu(dm.id)}
+                                  className="text-[10px] font-bold p-1 rounded text-red-500 hover:bg-red-50 ml-auto"
+                                  title="Hapus Menu"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openEditorForDate(dateStr)}
+                        className="w-full py-5 rounded-xl border border-dashed border-gray-200 dark:border-gray-700 text-[11px] font-bold text-gray-400 hover:text-brand-600 hover:border-brand-400 transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Plus size={13} /> Susun Menu
+                      </button>
+                    )}
                   </div>
                 );
               })}
-            </div>
-          )}
-        </>
+          </div>
+        </div>
       )}
 
-      {/* ════════════════════════════════════════════════════════════════════
-          CREATE / EDIT VIEW
-          ════════════════════════════════════════════════════════════════════ */}
-      {(view === "create" || view === "edit") && (
-        <>
-          {/* Back + Title */}
-          <div className="flex items-center gap-3 mb-2">
-            <button
-              onClick={() => {
-                resetForm();
-                setView("list");
-              }}
-              className="p-2 rounded-[0.35rem] bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 text-[#5a5c69] dark:text-gray-300 hover:bg-[#f8f9fc] dark:hover:bg-gray-700 transition-colors"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h3 className="text-lg font-bold text-[#5a5c69] dark:text-gray-100">
-                {view === "edit" ? "Edit Menu" : "Buat Menu Baru"}
-              </h3>
-              <p className="text-xs text-[#858796] dark:text-gray-400">Isi detail menu dan komposisi bahan</p>
-            </div>
-            <div className="ml-auto flex items-center gap-2 flex-wrap">
+      {/* ─── TAB 2: PENYUSUN MENU HARIAN (EDITOR DAPUR ONLINE) ─────────────── */}
+      {activeTab === "editor" && (
+        <div className="space-y-5">
+          {/* Top Bar Editor */}
+          <div className="bg-white dark:bg-white/[0.03] rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-theme-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => handleAiGetSuggestions()}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-bold bg-[#1cc88a]/10 text-[#1cc88a] border border-[#1cc88a]/30 hover:bg-[#1cc88a]/20 transition-colors"
-                title="Dapatkan evaluasi gizi dan rekomendasi keamanan pangan dari AI Ahli Gizi"
+                onClick={() => setActiveTab("calendar")}
+                className="text-xs font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 flex items-center gap-1.5"
               >
-                <Sparkles size={14} className="text-[#1cc88a]" /> Telaah Gizi AI
+                <ArrowLeft size={14} /> Kembali ke Kalender
               </button>
-              <button
-                type="button"
-                onClick={() => setShowAiModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-[0.35rem] text-xs font-bold bg-[#4e73df] hover:bg-[#2e59d9] text-white shadow-sm transition-all"
-                title="Buka asisten AI untuk membuat resep dan komposisi otomatis"
-              >
-                <Wand2 size={14} /> ✨ Buat dengan AI
-              </button>
-              {aiModelBadge && (
-                <span
-                  className="hidden md:inline-flex items-center gap-1 px-2 py-2 rounded-[0.35rem] text-[10px] font-mono font-semibold bg-[#4e73df]/10 text-[#4e73df] dark:text-indigo-400 border border-[#4e73df]/20"
-                  title="Model Gemini yang dipakai pada permintaan AI terakhir"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTemplateNameInput(formNamaMenu);
+                    setShowTemplateModal(true);
+                  }}
+                  className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-50 flex items-center gap-1.5"
                 >
-                  <Sparkles size={11} /> {aiModelBadge}
-                </span>
-              )}
+                  <Bookmark size={13} /> Simpan Template
+                </button>
+                {editingMenuId && onNavigateToPo && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToPo(editingMenuId)}
+                    className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <ShoppingCart size={13} /> Buat PO
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveMenu(false)}
+                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Save size={14} /> {saving ? "Menyimpan..." : "Simpan Menu"}
+                </button>
+              </div>
+            </div>
+
+            {/* Identitas Menu & 5 Komponen */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-gray-500 block mb-1">Tanggal Operasional</label>
+                <input
+                  type="date"
+                  value={formTanggal}
+                  onChange={(e) => setFormTanggal(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-bold"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="text-[11px] font-bold text-gray-500 block mb-1">Nama Menu Harian</label>
+                <input
+                  type="text"
+                  value={formNamaMenu}
+                  onChange={(e) => setFormNamaMenu(e.target.value)}
+                  placeholder="Contoh: Nasi Putih, Ayam Bakar, Tempe Bacem, Tumis Buncis, Jeruk"
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-gray-500 block mb-1">Status Menu</label>
+                <button
+                  type="button"
+                  onClick={() => setFormStatus((s) => (s === "FINALIZED" ? "DRAFT" : "FINALIZED"))}
+                  className={`w-full h-9 px-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all ${
+                    formStatus === "FINALIZED"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-300"
+                      : "bg-gray-50 border-gray-200 text-gray-700 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300"
+                  }`}
+                >
+                  <span>{formStatus === "FINALIZED" ? "FINALIZED" : "DRAFT"}</span>
+                  <span
+                    className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                      formStatus === "FINALIZED" ? "bg-emerald-500 justify-end" : "bg-gray-300 dark:bg-gray-600 justify-start"
+                    }`}
+                  >
+                    <span className="w-3 h-3 rounded-full bg-white shadow-xs block" />
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Toggle Panel Opsional: 5 Komponen & Asisten AI */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowLoadTemplateModal(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-bold bg-[#f6c23e]/10 text-[#f6c23e] border border-[#f6c23e]/30 hover:bg-[#f6c23e]/20 transition-colors"
+                onClick={() => setShowMetaFields((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                  showMetaFields
+                    ? "bg-brand-50 dark:bg-brand-500/15 border-brand-300 dark:border-brand-500/40 text-brand-700 dark:text-brand-300"
+                    : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"
+                }`}
               >
-                <BookTemplate size={14} /> Muat Template
+                {showMetaFields ? "Sembunyikan Rincian 5 Komponen" : "+ Rincian 5 Komponen"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAiPanel((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  showAiPanel
+                    ? "bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300"
+                    : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"
+                }`}
+              >
+                <Sparkles size={13} /> {showAiPanel ? "Tutup Asisten AI" : "Bantu Susun AI & Buffer"}
               </button>
             </div>
-          </div>
 
-          {/* ── Section: Info Umum ───────────────────────────────────────── */}
-          <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm overflow-hidden">
-            <button
-              onClick={() => toggleSection("info")}
-              className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#f8f9fc] dark:hover:bg-gray-700/50 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-[0.35rem] bg-[#4e73df]/10 flex items-center justify-center">
-                  <FileText size={16} className="text-[#4e73df]" />
-                </div>
-                <span className="text-sm font-bold text-[#5a5c69] dark:text-gray-100">Informasi Umum</span>
+            {showMetaFields && (
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 pt-2 border-t border-gray-100 dark:border-gray-800">
+                {(
+                  [
+                    ["makanan_pokok", "Makanan Pokok"],
+                    ["lauk_pauk", "Lauk Pauk"],
+                    ["sayur", "Sayur"],
+                    ["buah", "Buah"],
+                    ["susu", "Susu / Pelengkap"],
+                  ] as const
+                ).map(([field, label]) => (
+                  <div key={field}>
+                    <label className="text-[10px] font-bold text-gray-500 block mb-1">{label}</label>
+                    <input
+                      type="text"
+                      value={formMenuData.dapur_online_meta?.[field] || ""}
+                      onChange={(e) => updateMetaField(field, e.target.value)}
+                      placeholder={label}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"
+                    />
+                  </div>
+                ))}
               </div>
-              {expandedSections.has("info") ? <ChevronUp size={18} className="text-[#858796] dark:text-gray-400" /> : <ChevronDown size={18} className="text-[#858796] dark:text-gray-400" />}
-            </button>
+            )}
 
-            {expandedSections.has("info") && (
-              <div className="px-5 pb-5 space-y-4 border-t border-[#e3e6f0] dark:border-gray-700 pt-4">
-                {/* Nama Menu */}
-                <div>
-                  <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Nama Menu <span className="text-[#e74a3b]">*</span></label>
+            {showAiPanel && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    value={formNamaMenu}
-                    onChange={(e) => setFormNamaMenu(e.target.value)}
-                    placeholder="Contoh: Menu Senin - Ayam Goreng Kuning"
-                    className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="Minta Gemini AI susun menu (mis. menu ikan lokal ekonomis)..."
+                    className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"
                   />
+                  <button
+                    type="button"
+                    disabled={aiLoading}
+                    onClick={handleGenerateAiMenu}
+                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                  >
+                    <Sparkles size={13} /> {aiLoading ? "Menyusun..." : "Susun AI"}
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Tanggal */}
-                  <div>
-                    <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Tanggal</label>
-                    <input
-                      type="date"
-                      value={formTanggal}
-                      onChange={(e) => setFormTanggal(e.target.value)}
-                      className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors"
-                    />
-                  </div>
-
-                  {/* SPPG Selection */}
-                  <div>
-                    <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">SPPG (opsional)</label>
-                    <select
-                      value={formSppgId}
-                      onChange={(e) => handleSppgChange(e.target.value)}
-                      className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors"
-                    >
-                      <option value="">— Pilih SPPG —</option>
-                      {sppgList.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nama_sppg} (B:{s.porsi_besar} K:{s.porsi_kecil})
-                        </option>
-                      ))}
-                    </select>
-                    {formSppgId && (
-                      <p className="text-[10px] text-[#1cc88a] font-bold mt-1">✓ Jumlah porsi akan otomatis terisi dari data SPPG</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* All same toggle */}
-                <div className="p-3 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700">
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={allSameMenu}
-                      onChange={(e) => handleAllSameMenuToggle(e.target.checked)}
-                      className="w-4 h-4 rounded border-[#d1d3e2] dark:border-gray-600 text-[#4e73df] focus:ring-[#4e73df]/30 bg-white dark:bg-gray-800"
-                    />
-                    <div>
-                      <span className="text-sm font-semibold text-[#5a5c69] dark:text-gray-200">Semua jenis porsi menggunakan menu yang sama</span>
-                      <p className="text-[10px] text-[#858796] dark:text-gray-400">Porsi Kecil, PMT Balita, Bumil, dan Busui akan mengikuti Porsi Besar</p>
-                    </div>
-                  </label>
-                </div>
-
-                {/* Catatan */}
-                <div>
-                  <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Catatan (opsional)</label>
-                  <textarea
-                    value={formCatatan}
-                    onChange={(e) => setFormCatatan(e.target.value)}
-                    placeholder="Catatan tambahan..."
-                    rows={2}
-                    className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors resize-none"
+                <div className="flex items-center justify-end gap-2">
+                  <span className="text-[11px] font-bold text-gray-500">Buffer AI (%):</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={bufferPercent}
+                    onChange={(e) => setBufferPercent(Number(e.target.value) || 0)}
+                    className="w-16 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-bold text-center"
                   />
+                  <button
+                    type="button"
+                    onClick={handleApplyBufferRecommendation}
+                    className="px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Calculator size={13} /> Hitung Kebutuhan AI
+                  </button>
                 </div>
               </div>
             )}
-          </div>
 
-          {/* ── Section: Each Variant ────────────────────────────────────── */}
-          {VARIANT_CONFIG.map((vc) => (
-            <div key={vc.key} className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm overflow-hidden">
-              <button
-                onClick={() => toggleSection(vc.key)}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#f8f9fc] dark:hover:bg-gray-700/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-[0.35rem] bg-${vc.color}-500/10 flex items-center justify-center text-${vc.color}-600 dark:text-${vc.color}-400`}>
-                    {vc.icon}
-                  </div>
-                  <div className="text-left">
-                    <span className="text-sm font-bold text-[#5a5c69] dark:text-gray-100">{vc.label}</span>
-                    <p className="text-[10px] text-[#858796] dark:text-gray-400">{vc.desc}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  {formMenuData[vc.key].jumlah_porsi > 0 && (
-                    <span className="text-[10px] font-bold text-[#4e73df] bg-[#4e73df]/10 border border-[#4e73df]/20 px-2 py-0.5 rounded-[0.25rem]">
-                      {formatNumber(resolveVariant(formMenuData, vc.key).jumlah_porsi)} porsi
-                    </span>
-                  )}
-                  {expandedSections.has(vc.key)
-                    ? <ChevronUp size={18} className="text-[#858796] dark:text-gray-400" />
-                    : <ChevronDown size={18} className="text-[#858796] dark:text-gray-400" />}
-                </div>
-              </button>
-
-              {expandedSections.has(vc.key) && (
-                <div className="px-5 pb-5 border-t border-[#e3e6f0] dark:border-gray-700 pt-4">
-                  {renderVariantForm(vc.key)}
-                </div>
-              )}
-            </div>
-          ))}
-
-          {/* ── Shopping List Preview ────────────────────────────────────── */}
-          {shoppingList.length > 0 && (
-            <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] overflow-hidden shadow-sm">
-              <button
-                type="button"
-                onClick={() => toggleSection("shopping")}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#f8f9fc] dark:hover:bg-gray-700/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-[0.35rem] bg-[#1cc88a]/10 border border-[#1cc88a]/30 flex items-center justify-center text-[#1cc88a]">
-                    <ShoppingCart size={18} />
-                  </div>
-                  <div className="text-left">
-                    <span className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 block">Estimasi Daftar Belanja Gabungan</span>
-                    <p className="text-[11px] text-[#858796] dark:text-gray-400">Akumulasi otomatis seluruh varian untuk persiapan logistik</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-[#1cc88a] bg-[#1cc88a]/10 border border-[#1cc88a]/30 px-3 py-1 rounded-full">
-                    {shoppingList.length} Bahan
-                  </span>
-                  {expandedSections.has("shopping")
-                    ? <ChevronUp size={18} className="text-[#858796] dark:text-gray-400" />
-                    : <ChevronDown size={18} className="text-[#858796] dark:text-gray-400" />}
-                </div>
-              </button>
-
-              {expandedSections.has("shopping") && (
-                <div className="px-5 pb-5 border-t border-[#e3e6f0] dark:border-gray-700 pt-4 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {shoppingList.map((item, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 hover:border-[#1cc88a] transition-all">
-                        <div className="min-w-0 pr-2">
-                          <span className="text-xs font-bold text-[#5a5c69] dark:text-gray-200 block truncate">{item.bahan}</span>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[9px] px-1.5 py-0.5 rounded-[0.25rem] bg-white dark:bg-gray-800 text-[#858796] dark:text-gray-400 border border-[#d1d3e2] dark:border-gray-700 font-medium">
-                              {item.kategori}
-                            </span>
-                            <span className="text-[10px] text-[#858796] dark:text-gray-400 truncate">
-                              ({item.sources.join(", ")})
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className="text-sm font-bold text-[#1cc88a]">{formatNumber(item.totalJumlah)}</span>
-                          <span className="text-xs text-[#858796] dark:text-gray-400 ml-1 font-medium">{item.satuan}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Action Buttons ───────────────────────────────────────────── */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sticky bottom-20 lg:bottom-4 z-30 bg-white/95 dark:bg-gray-800/95 p-4 rounded-[0.35rem] border border-[#e3e6f0] dark:border-gray-700 shadow-xl backdrop-blur-sm">
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-bold text-[#5a5c69] dark:text-gray-300">Status:</label>
-              <select
-                value={formStatus}
-                onChange={(e) => setFormStatus(e.target.value as "DRAFT" | "FINALIZED")}
-                className="bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors"
-              >
-                <option value="DRAFT">Draft</option>
-                <option value="FINALIZED">Finalized</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 sm:ml-auto">
-              <button
-                onClick={() => setShowTemplateModal(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-bold bg-[#f6c23e]/10 text-[#f6c23e] border border-[#f6c23e]/30 hover:bg-[#f6c23e]/20 transition-all"
-              >
-                <Bookmark size={14} /> Simpan Template
-              </button>
-              <button
-                onClick={() => handleSave(false)}
-                disabled={saving}
-                className="flex items-center gap-1.5 px-5 py-2 rounded-[0.35rem] text-xs font-bold bg-[#4e73df] hover:bg-[#2e59d9] text-white shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
-                {view === "edit" ? "Perbarui Menu" : "Simpan Menu"}
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════════
-          DETAIL VIEW
-          ════════════════════════════════════════════════════════════════════ */}
-      {view === "detail" && selectedMenu && (
-        <>
-          {/* Back + Title */}
-          <div className="flex items-center gap-3 mb-2">
-            <button
-              onClick={() => {
-                setView("list");
-                setSelectedMenu(null);
-              }}
-              className="p-2 rounded-[0.35rem] bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 text-[#5a5c69] dark:text-gray-300 hover:bg-[#f8f9fc] dark:hover:bg-gray-700 transition-colors"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div className="flex-1 min-w-0">
-              <h3 className="text-lg font-bold text-[#5a5c69] dark:text-gray-100 truncate">{selectedMenu.nama_menu}</h3>
-              <div className="flex items-center gap-2 mt-0.5">
-                {selectedMenu.tanggal && (
-                  <span className="text-xs text-[#858796] dark:text-gray-400 flex items-center gap-1"><Calendar size={11} /> {selectedMenu.tanggal}</span>
-                )}
-                {selectedMenu.sppg_data?.nama_sppg && (
-                  <span className="text-xs text-[#4e73df] font-bold">{selectedMenu.sppg_data.nama_sppg}</span>
-                )}
-                <span className={`px-2 py-0.5 rounded-[0.25rem] text-[10px] font-bold ${
-                  selectedMenu.status === "FINALIZED"
-                    ? "bg-[#1cc88a]/20 text-[#1cc88a] border border-[#1cc88a]/30"
-                    : "bg-gray-100 dark:bg-gray-700 text-[#858796] dark:text-gray-300 border border-[#d1d3e2] dark:border-gray-600"
-                }`}>
-                  {selectedMenu.status}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  loadMenuIntoForm(selectedMenu);
-                  setView("edit");
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-bold bg-[#4e73df]/10 text-[#4e73df] border border-[#4e73df]/30 hover:bg-[#4e73df]/20 transition-colors"
-              >
-                <Edit size={13} /> Edit
-              </button>
-              <button
-                onClick={() => handleDuplicate(selectedMenu)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-bold bg-[#36b9cc]/10 text-[#36b9cc] border border-[#36b9cc]/30 hover:bg-[#36b9cc]/20 transition-colors"
-              >
-                <Copy size={13} /> Duplikat
-              </button>
-              <button
-                onClick={() => {
-                  setView("shopping");
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-bold bg-[#1cc88a]/10 text-[#1cc88a] border border-[#1cc88a]/30 hover:bg-[#1cc88a]/20 transition-colors"
-              >
-                <ShoppingCart size={13} /> Belanja
-              </button>
-            </div>
-          </div>
-
-          {/* Catatan */}
-          {selectedMenu.catatan && (
-            <div className="p-3 rounded-[0.35rem] bg-amber-500/10 border border-amber-500/20 text-sm text-[#5a5c69] dark:text-amber-200">
-              <span className="text-xs font-bold text-[#f6c23e]">Catatan:</span> {selectedMenu.catatan}
-            </div>
-          )}
-
-          {/* Variants */}
-          {VARIANT_CONFIG.map((vc) => {
-            const resolved = resolveVariant(selectedMenu.menu_data, vc.key);
-            if (!resolved.nama_menu && resolved.komposisi.length === 0) return null;
-
-            return (
-              <div key={vc.key} className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-sm overflow-hidden">
-                <button
-                  onClick={() => toggleSection(`detail_${vc.key}`)}
-                  className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#f8f9fc] dark:hover:bg-gray-700/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-8 h-8 rounded-[0.35rem] bg-${vc.color}-500/10 flex items-center justify-center text-${vc.color}-600 dark:text-${vc.color}-400`}>
-                      {vc.icon}
-                    </div>
-                    <div className="text-left">
-                      <span className="text-sm font-bold text-[#5a5c69] dark:text-gray-100">{vc.label}</span>
-                      <p className="text-[10px] text-[#858796] dark:text-gray-400">{vc.desc}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {resolved.jumlah_porsi > 0 && (
-                      <span className="text-[10px] font-bold text-[#4e73df] bg-[#4e73df]/10 border border-[#4e73df]/20 px-2 py-0.5 rounded-[0.25rem]">
-                        {formatNumber(resolved.jumlah_porsi)} porsi
-                      </span>
-                    )}
-                    {expandedSections.has(`detail_${vc.key}`)
-                      ? <ChevronUp size={18} className="text-[#858796] dark:text-gray-400" />
-                      : <ChevronDown size={18} className="text-[#858796] dark:text-gray-400" />}
-                  </div>
-                </button>
-
-                {expandedSections.has(`detail_${vc.key}`) && (
-                  <div className="px-5 pb-5 border-t border-[#e3e6f0] dark:border-gray-700 pt-4">
-                    {renderDetailVariant(selectedMenu.menu_data, vc.key)}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {/* ── Shopping List Preview in Detail View ─────────────────────── */}
-          {shoppingList.length > 0 && (
-            <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] overflow-hidden shadow-sm">
-              <button
-                type="button"
-                onClick={() => toggleSection("detail_shopping")}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#f8f9fc] dark:hover:bg-gray-700/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-[0.35rem] bg-[#1cc88a]/10 border border-[#1cc88a]/30 flex items-center justify-center text-[#1cc88a]">
-                    <ShoppingCart size={18} />
-                  </div>
-                  <div className="text-left">
-                    <span className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 block">Ringkasan Estimasi Bahan Belanja</span>
-                    <p className="text-[11px] text-[#858796] dark:text-gray-400">Akumulasi otomatis seluruh varian porsi</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-[#1cc88a] bg-[#1cc88a]/10 border border-[#1cc88a]/30 px-3 py-1 rounded-full">
-                    {shoppingList.length} Bahan
-                  </span>
-                  {expandedSections.has("detail_shopping")
-                    ? <ChevronUp size={18} className="text-[#858796] dark:text-gray-400" />
-                    : <ChevronDown size={18} className="text-[#858796] dark:text-gray-400" />}
-                </div>
-              </button>
-
-              {expandedSections.has("detail_shopping") && (
-                <div className="px-5 pb-5 border-t border-[#e3e6f0] dark:border-gray-700 pt-4 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#858796] dark:text-gray-400">
-                      Rincian bahan yang diperlukan berdasarkan porsi SPPG:
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setView("shopping")}
-                      className="text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-[0.35rem] bg-[#1cc88a]/10 text-[#1cc88a] border border-[#1cc88a]/30 hover:bg-[#1cc88a]/20 font-bold transition-colors"
-                    >
-                      <Printer size={13} /> Buka Format Cetak & Ceklis
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {shoppingList.map((item, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 hover:border-[#1cc88a] transition-all">
-                        <div className="min-w-0 pr-2">
-                          <span className="text-xs font-bold text-[#5a5c69] dark:text-gray-200 block truncate">{item.bahan}</span>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[9px] px-1.5 py-0.5 rounded-[0.25rem] bg-white dark:bg-gray-800 text-[#858796] dark:text-gray-400 border border-[#d1d3e2] dark:border-gray-700 font-medium">
-                              {item.kategori}
-                            </span>
-                            <span className="text-[10px] text-[#858796] dark:text-gray-400 truncate">
-                              ({item.sources.join(", ")})
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className="text-sm font-bold text-[#1cc88a]">{formatNumber(item.totalJumlah)}</span>
-                          <span className="text-xs text-[#858796] dark:text-gray-400 ml-1 font-medium">{item.satuan}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════════
-          SHOPPING LIST VIEW (Printable)
-          ════════════════════════════════════════════════════════════════════ */}
-      {view === "shopping" && selectedMenu && (
-        <>
-          {/* Top Bar */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 print:hidden">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setView("detail")}
-                className="p-2 rounded-[0.35rem] bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 text-[#5a5c69] dark:text-gray-300 hover:bg-[#f8f9fc] dark:hover:bg-gray-700 transition-colors"
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <div>
-                <h3 className="text-lg font-bold text-[#5a5c69] dark:text-gray-100 flex items-center gap-2">
-                  <ShoppingCart size={22} className="text-[#1cc88a]" />
-                  Daftar Belanja & Logistik
-                </h3>
-                <p className="text-xs text-[#858796] dark:text-gray-400">
-                  {selectedMenu.nama_menu} — {selectedMenu.sppg_data?.nama_sppg || "Semua SPPG"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap self-end sm:self-auto">
-              <button
-                onClick={() => {
-                  if (shoppingCheckedItems.size === shoppingList.length) {
-                    setShoppingCheckedItems(new Set());
-                  } else {
-                    setShoppingCheckedItems(new Set(shoppingList.map((i) => i.bahan)));
-                  }
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-[0.35rem] text-xs font-semibold bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 text-[#5a5c69] dark:text-gray-200 hover:bg-[#f8f9fc] dark:hover:bg-gray-700 transition-colors"
-              >
-                <CheckSquare size={14} className="text-[#1cc88a]" />
-                {shoppingCheckedItems.size === shoppingList.length ? "Reset Centang" : "Centang Semua"}
-              </button>
-
-              <button
-                onClick={() => window.print()}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-[0.35rem] text-xs font-bold bg-[#1cc88a] hover:bg-[#17a673] text-white transition-all shadow-sm"
-              >
-                <Printer size={15} /> Cetak Daftar Belanja
-              </button>
-            </div>
-          </div>
-
-          {/* Category Filter Pills (Screen only) */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 print:hidden scrollbar-thin">
-            {["ALL", "Karbohidrat & Pokok", "Lauk Hewani (Protein)", "Lauk Nabati", "Sayuran Segar", "Buah-Buahan", "Bumbu & Minyak", "Bahan Lainnya"].map((cat) => {
-              const count = cat === "ALL" ? shoppingList.length : shoppingList.filter((i) => i.kategori === cat).length;
-              if (cat !== "ALL" && count === 0) return null;
+            {/* Grand Total Harga Bahan Baku & Pengingat Pagu Harian */}
+            {(() => {
+              const grandTotalBiaya = statKecil.totalBiaya + statBesar.totalBiaya;
+              const paguHarian =
+                targetPorsiKecil * periodConfig.price_portion_kecil +
+                targetPorsiBesar * periodConfig.price_portion_besar;
+              const selisih = paguHarian - grandTotalBiaya;
+              const isOver = paguHarian > 0 && grandTotalBiaya > paguHarian;
               return (
-                <button
-                  key={cat}
-                  onClick={() => setShoppingCategoryFilter(cat)}
-                  className={`text-xs px-3 py-1.5 rounded-[0.35rem] font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                    shoppingCategoryFilter === cat
-                      ? "bg-[#1cc88a] text-white shadow-xs font-bold"
-                      : "bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 text-[#5a5c69] dark:text-gray-300 hover:bg-[#f8f9fc] dark:hover:bg-gray-700"
+                <div
+                  className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                    isOver
+                      ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300"
+                      : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
                   }`}
                 >
-                  <span>{cat === "ALL" ? "Semua Kategori" : cat}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                    shoppingCategoryFilter === cat ? "bg-white/20 text-white" : "bg-gray-100 dark:bg-gray-700 text-[#858796] dark:text-gray-400"
-                  }`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Printable & Interactive Shopping Container */}
-          <div ref={printRef} className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-6 shadow-sm print:p-4 print:bg-white print:text-black print:border-none print:shadow-none space-y-6">
-            
-            {/* Header Document */}
-            <div className="border-b border-[#e3e6f0] dark:border-gray-700 pb-5 print:border-gray-800 print:pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#1cc88a] print:text-gray-700 bg-[#1cc88a]/10 print:bg-gray-100 px-2.5 py-1 rounded-[0.25rem]">
-                  Badan Gizi Nasional (BGN) • Rekap Logistik SPPG
-                </span>
-                <h2 className="text-xl font-bold text-[#5a5c69] dark:text-gray-100 print:text-black mt-2">DAFTAR BELANJA BAHAN MAKANAN</h2>
-                <p className="text-sm font-semibold text-[#858796] dark:text-gray-300 print:text-gray-800">{selectedMenu.nama_menu}</p>
-              </div>
-              <div className="text-left sm:text-right space-y-0.5 text-xs text-[#858796] dark:text-gray-400 print:text-gray-600">
-                {selectedMenu.tanggal && <p><strong className="text-[#5a5c69] dark:text-gray-200 print:text-black">Tanggal Rencana:</strong> {selectedMenu.tanggal}</p>}
-                {selectedMenu.sppg_data?.nama_sppg && <p><strong className="text-[#5a5c69] dark:text-gray-200 print:text-black">Dapur SPPG:</strong> {selectedMenu.sppg_data.nama_sppg}</p>}
-                <p className="text-[#1cc88a] print:text-gray-800 font-bold">Total: {shoppingList.length} Item Bahan</p>
-              </div>
-            </div>
-
-            {/* Target Beneficiary Badges */}
-            <div className="bg-[#f8f9fc] dark:bg-gray-900 print:bg-gray-50 border border-[#e3e6f0] dark:border-gray-700 print:border-gray-300 rounded-[0.35rem] p-3.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#858796] dark:text-gray-400 print:text-gray-600 block mb-2">
-                Rincian Porsi Penerima Manfaat:
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                {VARIANT_CONFIG.map((vc) => {
-                  const rawV = selectedMenu.menu_data[vc.key];
-                  const resolved = resolveVariant(selectedMenu.menu_data, vc.key);
-                  const porsi = Number((rawV && rawV.jumlah_porsi) || resolved.jumlah_porsi || 0);
-                  return (
-                    <div key={vc.key} className="p-2 rounded-[0.35rem] bg-white dark:bg-gray-800 print:bg-white border border-[#e3e6f0] dark:border-gray-700 print:border-gray-200">
-                      <span className="text-[10px] text-[#858796] dark:text-gray-400 print:text-gray-500 block truncate font-semibold">{vc.label}</span>
-                      <span className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 print:text-black mt-0.5 block">
-                        {formatNumber(porsi)} <span className="text-[11px] font-normal text-[#858796] dark:text-gray-400 print:text-gray-600">porsi</span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {shoppingList.some((i) => i.isStandarPorsi) && (
-                <div className="mt-3 px-3 py-2 rounded-[0.35rem] bg-amber-500/10 border border-amber-500/20 text-[#5a5c69] dark:text-amber-200 text-[11px] flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#f6c23e] animate-pulse shrink-0" />
-                  <span>
-                    <strong>Catatan:</strong> Jumlah porsi di SPPG belum diset atau bernilai 0. Nilai total bahan di bawah ini dihitung berdasarkan estimasi <strong>standar 1 porsi</strong> per kategori.
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Modern Table */}
-            <div className="overflow-x-auto border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem]">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#e3e6f0] dark:border-gray-700 print:border-black text-left text-xs uppercase tracking-wider text-[#4e73df] dark:text-indigo-400 print:text-gray-800 bg-[#f8f9fc] dark:bg-gray-900 print:bg-gray-100 font-bold">
-                    <th className="py-2.5 px-3 print:hidden w-10 text-center">Cek</th>
-                    <th className="py-2.5 px-3 w-12 text-center">No</th>
-                    <th className="py-2.5 px-4">Nama Bahan Baku</th>
-                    <th className="py-2.5 px-4">Kategori</th>
-                    <th className="py-2.5 px-4 text-right">Total Kebutuhan</th>
-                    <th className="py-2.5 px-4">Satuan</th>
-                    <th className="py-2.5 px-4">Diperuntukkan Untuk</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e3e6f0] dark:divide-gray-700 print:divide-gray-300">
-                  {(() => {
-                    const filtered = shoppingList.filter((item) => shoppingCategoryFilter === "ALL" || item.kategori === shoppingCategoryFilter);
-                    if (filtered.length === 0) {
-                      return (
-                        <tr>
-                          <td colSpan={7} className="py-8 text-center text-[#858796] dark:text-gray-400 print:text-gray-500">
-                            <ShoppingCart size={24} className="mx-auto mb-2 opacity-40 text-[#858796]" />
-                            {shoppingList.length === 0
-                              ? "Belum ada bahan komposisi yang tercatat pada menu ini."
-                              : "Tidak ada bahan yang cocok dengan kategori filter ini."}
-                          </td>
-                        </tr>
-                      );
-                    }
-                    return filtered.map((item, i) => {
-                      const isChecked = shoppingCheckedItems.has(item.bahan);
-                      return (
-                        <tr
-                          key={i}
-                          onClick={() => {
-                            setShoppingCheckedItems((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(item.bahan)) next.delete(item.bahan);
-                              else next.add(item.bahan);
-                              return next;
-                            });
-                          }}
-                          className={`cursor-pointer transition-colors ${
-                            isChecked
-                              ? "bg-emerald-50 dark:bg-emerald-950/20 text-[#858796] line-through print:no-underline"
-                              : "hover:bg-[#f8f9fc] dark:hover:bg-gray-700/50 print:hover:bg-transparent text-[#5a5c69] dark:text-gray-200 print:text-black"
-                          }`}
-                        >
-                          <td className="py-3 px-3 print:hidden text-center" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShoppingCheckedItems((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(item.bahan)) next.delete(item.bahan);
-                                  else next.add(item.bahan);
-                                  return next;
-                                });
-                              }}
-                              className="text-[#858796] hover:text-[#1cc88a] transition-colors"
-                            >
-                              {isChecked ? <CheckSquare size={16} className="text-[#1cc88a]" /> : <Square size={16} />}
-                            </button>
-                          </td>
-                          <td className="py-3 px-3 text-center text-xs text-[#858796] dark:text-gray-400 print:text-gray-700 font-mono">{i + 1}</td>
-                          <td className="py-3 px-4 font-semibold text-[#5a5c69] dark:text-gray-100 print:text-black">
-                            <span className={isChecked ? "opacity-60" : ""}>{item.bahan}</span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-[11px] px-2 py-0.5 rounded-[0.25rem] bg-[#f8f9fc] dark:bg-gray-900 print:bg-gray-200 text-[#858796] dark:text-gray-300 print:text-gray-800 border border-[#d1d3e2] dark:border-gray-700 print:border-gray-300 font-medium">
-                              {item.kategori}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right font-bold text-[#1cc88a] print:text-black text-base">
-                            {formatNumber(item.totalJumlah)}
-                          </td>
-                          <td className="py-3 px-4 text-xs font-semibold text-[#5a5c69] dark:text-gray-300 print:text-gray-800">
-                            {item.satuan}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-[#858796] dark:text-gray-400 print:text-gray-600">
-                            {item.sources.join(", ")}
-                          </td>
-                        </tr>
-                      );
-                    });
-                  })()}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Signature box for print */}
-            <div className="hidden print:grid grid-cols-3 gap-6 pt-10 mt-6 border-t border-gray-400 text-center text-xs text-black">
-              <div>
-                <p className="font-semibold">Petugas Logistik / Pengadaan</p>
-                <div className="h-16" />
-                <p className="border-t border-gray-400 inline-block px-8 pt-1">( ........................................ )</p>
-              </div>
-              <div>
-                <p className="font-semibold">Pengawas Gizi SPPG</p>
-                <div className="h-16" />
-                <p className="border-t border-gray-400 inline-block px-8 pt-1">( ........................................ )</p>
-              </div>
-              <div>
-                <p className="font-semibold">Kepala SPPG</p>
-                <div className="h-16" />
-                <p className="border-t border-gray-400 inline-block px-8 pt-1">( ........................................ )</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Recipe Cards for print */}
-          <div className="space-y-4 print:break-before-page">
-            <h3 className="text-lg font-bold text-[#5a5c69] dark:text-gray-100 flex items-center gap-2 print:text-black">
-              <Utensils size={18} className="text-[#f6c23e] print:text-gray-600" />
-              Kartu Resep
-            </h3>
-
-            {VARIANT_CONFIG.map((vc) => {
-              const resolved = resolveVariant(selectedMenu.menu_data, vc.key);
-              if (!resolved.nama_menu) return null;
-              const variant = selectedMenu.menu_data[vc.key];
-              const isSame = "sama_dengan" in variant && variant.sama_dengan != null;
-              if (isSame) return null; // Skip duplicates
-
-              return (
-                <div key={vc.key} className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-5 shadow-sm print:bg-white print:border-gray-300 print:break-inside-avoid">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className={`w-2 h-2 rounded-full bg-${vc.color}-500`} />
-                    <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 print:text-black">{vc.label} — {resolved.nama_menu}</h4>
-                  </div>
-
-                  {resolved.komposisi.length > 0 && (
-                    <div className="mb-3">
-                      <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 print:text-gray-600 mb-1">Bahan (per porsi):</p>
-                      <div className="grid grid-cols-2 gap-1">
-                        {resolved.komposisi.map((ing, i) => (
-                          <p key={i} className="text-xs text-[#5a5c69] dark:text-gray-300 print:text-gray-700">• {ing.bahan}: {ing.jumlah_per_porsi} {ing.satuan}</p>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {resolved.resep && (
-                    <div className="mb-3">
-                      <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 print:text-gray-600 mb-1">Resep:</p>
-                      <p className="text-xs text-[#5a5c69] dark:text-gray-300 print:text-gray-700 whitespace-pre-wrap">{resolved.resep}</p>
-                    </div>
-                  )}
-
-                  {resolved.langkah_persiapan.length > 0 && (
-                    <div className="mb-3">
-                      <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 print:text-gray-600 mb-1">Persiapan:</p>
-                      <ol className="list-decimal list-inside space-y-0.5">
-                        {resolved.langkah_persiapan.map((s, i) => <li key={i} className="text-xs text-[#5a5c69] dark:text-gray-300 print:text-gray-700">{s}</li>)}
-                      </ol>
-                    </div>
-                  )}
-
-                  {resolved.langkah_pengolahan.length > 0 && (
-                    <div className="mb-3">
-                      <p className="text-xs font-semibold text-[#858796] dark:text-gray-400 print:text-gray-600 mb-1">Pengolahan:</p>
-                      <ol className="list-decimal list-inside space-y-0.5">
-                        {resolved.langkah_pengolahan.map((s, i) => <li key={i} className="text-xs text-[#5a5c69] dark:text-gray-300 print:text-gray-700">{s}</li>)}
-                      </ol>
-                    </div>
-                  )}
-
-                  {(resolved.nilai_gizi.energi > 0 || resolved.nilai_gizi.protein > 0) && (
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[#e3e6f0] dark:border-gray-700 print:border-gray-200">
-                      {Object.entries(resolved.nilai_gizi).map(([k, v]) => (
-                        <span key={k} className="text-[10px] text-[#858796] dark:text-gray-400 print:text-gray-600">
-                          <strong className="text-[#5a5c69] dark:text-gray-200 print:text-gray-800">{v}</strong> {k === "energi" ? "kcal" : "g"} {k}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════════
-          TEMPLATE SAVE MODAL
-          ════════════════════════════════════════════════════════════════════ */}
-      {showTemplateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowTemplateModal(false)}>
-          <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-6 w-full max-w-md shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4 border-b border-[#e3e6f0] dark:border-gray-700 pb-3">
-              <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 flex items-center gap-2">
-                <Bookmark size={16} className="text-[#f6c23e]" /> Simpan sebagai Template
-              </h4>
-              <button onClick={() => setShowTemplateModal(false)} className="p-1.5 rounded-[0.35rem] text-[#858796] hover:text-[#5a5c69] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Nama Template</label>
-              <input
-                type="text"
-                value={templateSaveName}
-                onChange={(e) => setTemplateSaveName(e.target.value)}
-                placeholder={formNamaMenu || "Nama template..."}
-                className="w-full mt-1 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 mt-4 justify-end pt-3 border-t border-[#e3e6f0] dark:border-gray-700">
-              <button onClick={() => setShowTemplateModal(false)} className="px-4 py-2 rounded-[0.35rem] text-xs font-semibold border border-[#d1d3e2] dark:border-gray-600 bg-white dark:bg-gray-700 text-[#5a5c69] dark:text-gray-200 hover:bg-[#f8f9fc] dark:hover:bg-gray-600 transition-colors">
-                Batal
-              </button>
-              <button
-                onClick={() => handleSave(true)}
-                disabled={saving}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-[0.35rem] text-xs font-bold bg-[#f6c23e] hover:bg-[#dfa82b] text-white shadow-sm transition-colors disabled:opacity-50"
-              >
-                {saving ? <RefreshCw size={13} className="animate-spin" /> : <Bookmark size={13} />}
-                Simpan Template
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════════
-          LOAD TEMPLATE MODAL
-          ════════════════════════════════════════════════════════════════════ */}
-      {showLoadTemplateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowLoadTemplateModal(false)}>
-          <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-6 w-full max-w-lg shadow-xl max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4 border-b border-[#e3e6f0] dark:border-gray-700 pb-3">
-              <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-100 flex items-center gap-2">
-                <BookTemplate size={16} className="text-[#f6c23e]" /> Muat dari Template
-              </h4>
-              <button onClick={() => setShowLoadTemplateModal(false)} className="p-1.5 rounded-[0.35rem] text-[#858796] hover:text-[#5a5c69] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-2">
-              {templates.length === 0 && (
-                <div className="text-center py-8">
-                  <Bookmark size={24} className="text-[#b7b9cc] dark:text-gray-500 mx-auto mb-2" />
-                  <p className="text-xs text-[#858796] dark:text-gray-400">Belum ada template tersimpan.</p>
-                </div>
-              )}
-
-              {templates.map((tmpl) => (
-                <button
-                  key={tmpl.id}
-                  onClick={() => handleLoadTemplate(tmpl)}
-                  className="w-full text-left p-3 rounded-[0.35rem] border border-[#e3e6f0] dark:border-gray-700 hover:border-[#f6c23e] hover:bg-[#f8f9fc] dark:hover:bg-gray-750 transition-all group"
-                >
-                  <div className="flex items-center justify-between">
-                    <h5 className="text-sm font-bold text-[#5a5c69] dark:text-gray-200 group-hover:text-[#4e73df] transition-colors">{tmpl.template_name || tmpl.nama_menu}</h5>
-                    <ChevronRight size={14} className="text-[#b7b9cc] dark:text-gray-500 group-hover:text-[#4e73df] transition-colors" />
-                  </div>
-                  {tmpl.menu_data?.porsi_besar?.nama_menu && (
-                    <p className="text-xs text-[#858796] dark:text-gray-400 mt-0.5 truncate">{tmpl.menu_data.porsi_besar.nama_menu}</p>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════════
-          AI MENU GENERATOR MODAL
-          ════════════════════════════════════════════════════════════════════ */}
-      {showAiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !aiLoading && setShowAiModal(false)}>
-          <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-6 w-full max-w-lg shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-[#e3e6f0] dark:border-gray-700 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[0.35rem] bg-[#4e73df]/10 flex items-center justify-center text-[#4e73df]">
-                  <Sparkles size={16} />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-100">AI Menu & Recipe Generator</h4>
-                  <p className="text-[11px] text-[#858796] dark:text-gray-400">Didukung Gemini AI standar gizi BGN</p>
-                  {aiModelBadge && (
-                    <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-[#4e73df]/10 text-[10px] font-mono font-semibold text-[#4e73df] dark:text-indigo-400">
-                      <Sparkles size={10} /> {aiModelBadge}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span>
+                      Grand Total Harga Bahan Baku:{" "}
+                      <strong className="text-sm font-black">{formatRupiah(grandTotalBiaya)}</strong>
                     </span>
-                  )}
+                    <span className="opacity-75">•</span>
+                    <span>
+                      Pagu Harian Maks ({(targetPorsiKecil + targetPorsiBesar).toLocaleString("id-ID")} porsi):{" "}
+                      <strong>{formatRupiah(paguHarian)}</strong>
+                    </span>
+                  </div>
+                  <div className="font-bold">
+                    {paguHarian <= 0
+                      ? "Atur jumlah porsi SPPG untuk cek pagu."
+                      : isOver
+                        ? `OVER PAGU HARIAN sebesar ${formatRupiah(Math.abs(selisih))}! Sesuaikan kuantitas/bahan.`
+                        : `Memenuhi Pagu Harian (Sisa anggaran: ${formatRupiah(selisih)})`}
+                  </div>
                 </div>
+              );
+            })()}
+          </div>
+
+          {/* Sticky Ringkasan Food Cost, Kalori & Skor BGN Real-Time */}
+          <div className="sticky top-16 z-20 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-900/95 backdrop-blur px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-gray-500 font-semibold">Cost Kecil:</span>
+                <span className={`font-black ${statKecil.foodCost > periodConfig.price_portion_kecil ? "text-red-600" : "text-emerald-600"}`}>
+                  {formatRupiah(statKecil.foodCost)}
+                </span>
+                <span className="text-gray-400">/ {formatRupiah(periodConfig.price_portion_kecil)}</span>
               </div>
-              <button
-                disabled={aiLoading}
-                onClick={() => setShowAiModal(false)}
-                className="p-1.5 rounded-[0.35rem] text-[#858796] hover:text-[#5a5c69] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                <X size={16} />
-              </button>
+              <span className="text-gray-300">|</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-gray-500 font-semibold">Cost Besar:</span>
+                <span className={`font-black ${statBesar.foodCost > periodConfig.price_portion_besar ? "text-red-600" : "text-emerald-600"}`}>
+                  {formatRupiah(statBesar.foodCost)}
+                </span>
+                <span className="text-gray-400">/ {formatRupiah(periodConfig.price_portion_besar)}</span>
+              </div>
+              <span className="text-gray-300">|</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-gray-500 font-semibold">Kalori Besar:</span>
+                <span className="font-black text-gray-900 dark:text-white">{statBesar.gizi.energi} kkal</span>
+              </div>
             </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 flex items-center gap-1">
+                <ShieldCheck size={12} /> Skor BGN: {evaluasiBesar.skor}/100
+              </span>
+              <span className="text-[11px] font-bold text-gray-500">
+                {evaluasiBesar.komponen.daftar.filter((k) => k.terpenuhi).length}/5 komponen
+              </span>
+            </div>
+          </div>
 
-            <div className="space-y-3 pt-1">
-              {/* Ringkasan standar BGN yang diterapkan otomatis */}
-              <div className="p-2.5 rounded-[0.35rem] bg-[#1cc88a]/5 border border-[#1cc88a]/20 space-y-1">
-                <p className="text-[10px] font-bold text-[#1cc88a] uppercase tracking-wider flex items-center gap-1">
-                  <ShieldCheck size={12} /> Standar BGN yang diterapkan otomatis
-                </p>
-                <ul className="text-[10px] text-[#5a5c69] dark:text-gray-300 space-y-0.5 list-disc pl-4">
-                  <li>5 komponen wajib: karbohidrat, protein hewani, protein nabati, sayur, buah</li>
-                  <li>Gramasi sesuai AKG (Permenkes 28/2019) per kelompok sasaran</li>
-                  <li>
-                    Pagu bahan baku Rp8.000 (Porsi Kecil) dan Rp10.000 (Porsi Besar) per porsi
-                  </li>
-                  <li>Mengutamakan pangan lokal, musiman, dan harga acuan pasar</li>
-                </ul>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">
-                  Ide / Tema Menu atau Preferensi Bahan <span className="text-[#e74a3b]">*</span>
-                </label>
-                <textarea
-                  value={aiPrompt}
-                  onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="Contoh: Menu ayam fillet saus tiram, tumis buncis wortel, tempe orek, dan buah semangka. Bahan lokal ekonomis dan tinggi protein."
-                  rows={3}
-                  disabled={aiLoading}
-                  className="w-full mt-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3.5 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors resize-none"
-                />
-              </div>
-
-              {/* Quick suggestions */}
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[10px] text-[#858796] dark:text-gray-400 uppercase tracking-wider font-bold">
-                    Inspirasi Cepat (5 Komponen Wajib BGN)
-                  </label>
+          {/* Tab Porsi Dapur Online: Master | Kecil | Besar */}
+          <div className="bg-white dark:bg-white/[0.03] rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-theme-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                {(
+                  [
+                    ["master", "Master (Gabungan Kecil & Besar)"],
+                    ["kecil", `Porsi Kecil (${targetPorsiKecil})`],
+                    ["besar", `Porsi Besar (${targetPorsiBesar})`],
+                  ] as const
+                ).map(([key, label]) => (
                   <button
+                    key={key}
                     type="button"
-                    onClick={handleAiSuggestIdeas}
-                    disabled={aiIdeasLoading || aiLoading}
-                    title="Minta ide menu dari AI sesuai standar BGN"
-                    className="flex items-center gap-1 px-2 py-1 rounded-[0.35rem] text-[10px] font-bold bg-[#1cc88a]/10 text-[#1cc88a] border border-[#1cc88a]/25 hover:bg-[#1cc88a]/20 transition-colors disabled:opacity-50"
+                    onClick={() => setPortionTab(key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      portionTab === key
+                        ? "bg-brand-600 text-white"
+                        : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                    }`}
                   >
-                    {aiIdeasLoading ? (
-                      <RefreshCw size={11} className="animate-spin" />
-                    ) : (
-                      <Sparkles size={11} />
-                    )}
-                    Saran AI
+                    {label}
                   </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {INSPIRASI_CEPAT.map((sug) => (
-                    <button
-                      key={sug.label}
-                      type="button"
-                      disabled={aiLoading}
-                      onClick={() => setAiPrompt(sug.prompt)}
-                      title={sug.prompt}
-                      className="text-[11px] px-2.5 py-1 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-700 border border-[#d1d3e2] dark:border-gray-600 text-[#5a5c69] dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
-                    >
-                      {sug.label}
-                    </button>
-                  ))}
-                </div>
+                ))}
+              </div>
 
-                {/* Ide menu dari AI */}
-                {aiIdeas.length > 0 && (
-                  <div className="mt-2 space-y-1.5">
-                    {aiIdeas.map((ide, i) => (
+              {/* Search & Add Master Bahan Baku SIPGN */}
+              <div className="relative w-full sm:w-80">
+                <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                  <Search size={14} className="text-gray-400" />
+                  <input
+                    type="text"
+                    value={acQuery}
+                    onFocus={() => setAcOpen(true)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAcQuery(val);
+                      if (!val.trim()) setAcResults([]);
+                      setAcOpen(true);
+                    }}
+                    placeholder="Cari & tambah bahan baku SIPGN..."
+                    className="w-full bg-transparent text-xs outline-none"
+                  />
+                </div>
+                {acOpen && acResults.length > 0 && (
+                  <div className="absolute z-30 mt-1 w-full max-h-64 overflow-y-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl divide-y divide-gray-100 dark:divide-gray-800">
+                    {acResults.map((item) => (
                       <button
-                        key={`${ide.judul}-${i}`}
+                        key={item.id}
                         type="button"
-                        disabled={aiLoading}
-                        onClick={() => handlePakaiIde(ide)}
-                        className="w-full text-left p-2 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#d1d3e2] dark:border-gray-700 hover:border-[#4e73df] transition-colors"
+                        onClick={() => handleSelectMasterBahan(item)}
+                        className="w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-gray-800 flex items-center justify-between gap-2"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-[11px] font-bold text-[#5a5c69] dark:text-gray-100">
-                            {ide.judul}
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-gray-900 dark:text-white block truncate">
+                            {item.kode} - {item.nama}
                           </span>
-                          {typeof ide.estimasi_biaya === "number" && ide.estimasi_biaya > 0 && (
-                            <span className="text-[10px] font-bold text-[#1cc88a] shrink-0">
-                              {formatRupiah(ide.estimasi_biaya)}
-                            </span>
-                          )}
+                          <span className="text-[10px] text-gray-500">
+                            Satuan: {item.satuan} · BDD {item.bdd}%
+                          </span>
                         </div>
-                        {ide.komponen && (
-                          <p className="text-[10px] text-[#858796] dark:text-gray-400 mt-0.5">
-                            {KOMPONEN_WAJIB.map((k) => ide.komponen?.[k.key])
-                              .filter(Boolean)
-                              .join(" | ")}
-                          </p>
-                        )}
-                        {ide.alasan && (
-                          <p className="text-[10px] text-[#858796] dark:text-gray-400 mt-0.5">
-                            {ide.alasan}
-                          </p>
-                        )}
+                        <span className="text-[10px] font-bold text-emerald-600 shrink-0">
+                          {item.energi} kkal
+                        </span>
                       </button>
                     ))}
                   </div>
                 )}
               </div>
-
-              {/* Wilayah kerja SPPG */}
-              <div>
-                <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300 flex items-center gap-1.5">
-                  <MapPin size={13} /> Wilayah / Provinsi SPPG
-                  <span className="text-[10px] font-normal text-[#858796]">(opsional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={aiWilayah}
-                  onChange={(e) => setAiWilayah(e.target.value)}
-                  placeholder="Contoh: Kabupaten Bandung, Jawa Barat"
-                  disabled={aiLoading}
-                  className="w-full mt-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3.5 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 placeholder:text-[#b7b9cc] dark:placeholder:text-gray-500 focus:border-[#4e73df] focus:outline-none transition-colors"
-                />
-                <p className="text-[10px] text-[#858796] dark:text-gray-400 mt-1">
-                  Dipakai AI untuk mengutamakan pangan lokal dan musiman di wilayah tersebut.
-                </p>
-              </div>
-
-              {/* Target variant */}
-              <div>
-                <label className="text-xs font-semibold text-[#5a5c69] dark:text-gray-300">Target Varian</label>
-                <select
-                  value={aiTargetVariant}
-                  onChange={(e) => setAiTargetVariant(e.target.value as "all" | VariantKey)}
-                  disabled={aiLoading}
-                  className="w-full mt-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3.5 py-2.5 text-sm text-[#5a5c69] dark:text-gray-200 focus:border-[#4e73df] focus:outline-none transition-colors"
-                >
-                  <option value="all">✨ Seluruh Varian Lengkap (Besar, Kecil, Balita, Bumil, Busui)</option>
-                  <option value="porsi_besar">Porsi Besar Saja (SD 4-6, SMP, SMA)</option>
-                  <option value="porsi_kecil">Porsi Kecil Saja (PAUD-TK, SD 1-3)</option>
-                  <option value="pmt_balita">PMT Balita Saja</option>
-                  <option value="pmt_bumil">PMT Bumil Saja</option>
-                  <option value="pmt_busui">PMT Busui Saja</option>
-                </select>
-              </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-3 justify-end border-t border-[#e3e6f0] dark:border-gray-700">
+            {/* Tabel Bahan Baku */}
+            {portionTab === "master" ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-gray-200 dark:border-gray-800 text-left text-[11px] text-gray-500">
+                      <th className="py-2 pr-2">Bahan Baku</th>
+                      <th className="py-2 px-2">Supplier</th>
+                      <th className="py-2 px-2 w-24">Qty Kecil</th>
+                      <th className="py-2 px-2 w-24">Qty Besar</th>
+                      <th className="py-2 px-2 w-20">Satuan</th>
+                      <th className="py-2 px-2 w-28">Harga Satuan</th>
+                      <th className="py-2 px-2 text-right">Subtotal</th>
+                      <th className="py-2 pl-2 w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {masterRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-6 text-center text-gray-400">
+                          Belum ada bahan baku. Gunakan kolom pencarian SIPGN di atas untuk menambahkan bahan.
+                        </td>
+                      </tr>
+                    ) : (
+                      masterRows.map((row) => {
+                        const sub = (row.qty_kecil + row.qty_besar) * row.harga_satuan;
+                        return (
+                          <tr key={row.bahan}>
+                            <td className="py-2 pr-2 font-bold text-gray-900 dark:text-white">
+                              {row.bahan}
+                              {row.kode_bahan && (
+                                <span className="block text-[10px] font-normal text-gray-400">{row.kode_bahan}</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2">
+                              <select
+                                value={row.supplier}
+                                onChange={(e) => updateMasterRow(row.bahan, { supplier: e.target.value })}
+                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                              >
+                                <option value="">-- Pilih Supplier --</option>
+                                {row.supplier && !suppliers.some((s) => s.nama === row.supplier) && (
+                                  <option value={row.supplier}>{row.supplier}</option>
+                                )}
+                                {suppliers.map((s) => (
+                                  <option key={s.id} value={s.nama}>{s.nama}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                value={row.qty_kecil}
+                                onChange={(e) => updateMasterRow(row.bahan, { qty_kecil: Number(e.target.value) || 0 })}
+                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                value={row.qty_besar}
+                                onChange={(e) => updateMasterRow(row.bahan, { qty_besar: Number(e.target.value) || 0 })}
+                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <select
+                                value={(row.satuan || "KG").toUpperCase()}
+                                onChange={(e) => updateMasterRow(row.bahan, { satuan: e.target.value })}
+                                className="w-full px-1.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                              >
+                                {SATUAN_OPTIONS.map((s) => (
+                                  <option key={s} value={s}>{s}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                min={0}
+                                value={row.harga_satuan}
+                                onChange={(e) => updateMasterRow(row.bahan, { harga_satuan: Number(e.target.value) || 0 })}
+                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                              />
+                            </td>
+                            <td className="py-2 px-2 text-right font-bold text-gray-800 dark:text-gray-200">
+                              {formatRupiah(sub)}
+                            </td>
+                            <td className="py-2 pl-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() => removeIngredientEverywhere(row.bahan)}
+                                className="p-1 text-gray-400 hover:text-red-500"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                {(() => {
+                  const vKey = portionTab === "kecil" ? "porsi_kecil" : "porsi_besar";
+                  const list = formMenuData[vKey].komposisi;
+                  const porsiRef = portionTab === "kecil" ? targetPorsiKecil : targetPorsiBesar;
+                  return (
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-gray-200 dark:border-gray-800 text-left text-[11px] text-gray-500">
+                          <th className="py-2 pr-2">Bahan Baku</th>
+                          <th className="py-2 px-2">Supplier</th>
+                          <th className="py-2 px-2 w-24">Qty Total</th>
+                          <th className="py-2 px-2 w-20">Satuan</th>
+                          <th className="py-2 px-2 w-24 text-right">Per Porsi</th>
+                          <th className="py-2 px-2 w-28">Harga Satuan</th>
+                          <th className="py-2 px-2 w-32">Komponen BGN</th>
+                          <th className="py-2 pl-2 w-10"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        {list.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="py-6 text-center text-gray-400">
+                              Belum ada bahan untuk {portionTab === "kecil" ? "Porsi Kecil" : "Porsi Besar"}.
+                            </td>
+                          </tr>
+                        ) : (
+                          list.map((ing, idx) => (
+                            <tr key={`${ing.bahan}-${idx}`}>
+                              <td className="py-2 pr-2 font-bold">{ing.bahan}</td>
+                              <td className="py-2 px-2">
+                                <select
+                                  value={ing.supplier || ""}
+                                  onChange={(e) => updatePortionItem(vKey, idx, { supplier: e.target.value })}
+                                  className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                                >
+                                  <option value="">-- Pilih Supplier --</option>
+                                  {ing.supplier && !suppliers.some((s) => s.nama === ing.supplier) && (
+                                    <option value={ing.supplier}>{ing.supplier}</option>
+                                  )}
+                                  {suppliers.map((s) => (
+                                    <option key={s.id} value={s.nama}>{s.nama}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2 px-2">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min={0}
+                                  value={ing.jumlah_total || 0}
+                                  onChange={(e) => updatePortionItem(vKey, idx, { jumlah_total: Number(e.target.value) || 0 })}
+                                  className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                />
+                              </td>
+                              <td className="py-2 px-2">
+                                <select
+                                  value={(ing.satuan || "KG").toUpperCase()}
+                                  onChange={(e) => updatePortionItem(vKey, idx, { satuan: e.target.value })}
+                                  className="w-full px-1.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
+                                >
+                                  {SATUAN_OPTIONS.map((s) => (
+                                    <option key={s} value={s}>{s}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2 px-2 text-right font-bold text-brand-600">
+                                {hitungTakaranPerPorsi(Number(ing.jumlah_total || 0), ing.satuan, porsiRef)} g
+                              </td>
+                              <td className="py-2 px-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={ing.harga_satuan || 0}
+                                  onChange={(e) => updatePortionItem(vKey, idx, { harga_satuan: Number(e.target.value) || 0 })}
+                                  className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                />
+                              </td>
+                              <td className="py-2 px-2">
+                                <select
+                                  value={ing.kategori || ""}
+                                  onChange={(e) => updatePortionItem(vKey, idx, { kategori: e.target.value || undefined })}
+                                  className="w-full px-1.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
+                                >
+                                  <option value="">Auto</option>
+                                  {KOMPONEN_WAJIB.map((k: { key: KomponenKey; label: string }) => (
+                                    <option key={k.key} value={k.key}>{k.label}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2 pl-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFormMenuData((prev) => ({
+                                      ...prev,
+                                      [vKey]: {
+                                        ...prev[vKey],
+                                        komposisi: prev[vKey].komposisi.filter((_, i) => i !== idx),
+                                      },
+                                    }))
+                                  }
+                                  className="p-1 text-gray-400 hover:text-red-500"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* Grand Total Harga Bahan Baku & Pengingat Pagu Harian */}
+            {(() => {
+              const grandTotalBiaya = statKecil.totalBiaya + statBesar.totalBiaya;
+              const paguHarian =
+                targetPorsiKecil * periodConfig.price_portion_kecil +
+                targetPorsiBesar * periodConfig.price_portion_besar;
+              const selisih = paguHarian - grandTotalBiaya;
+              const isOver = paguHarian > 0 && grandTotalBiaya > paguHarian;
+              return (
+                <div
+                  className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                    isOver
+                      ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300"
+                      : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span>
+                      Grand Total Harga Bahan Baku:{" "}
+                      <strong className="text-sm font-black">{formatRupiah(grandTotalBiaya)}</strong>
+                    </span>
+                    <span className="opacity-75">•</span>
+                    <span>
+                      Pagu Harian Maks ({(targetPorsiKecil + targetPorsiBesar).toLocaleString("id-ID")} porsi):{" "}
+                      <strong>{formatRupiah(paguHarian)}</strong>
+                    </span>
+                  </div>
+                  <div className="font-bold">
+                    {paguHarian <= 0
+                      ? "Atur jumlah porsi SPPG untuk cek pagu."
+                      : isOver
+                        ? `OVER PAGU HARIAN sebesar ${formatRupiah(Math.abs(selisih))}! Sesuaikan kuantitas/bahan.`
+                        : `Memenuhi Pagu Harian (Sisa anggaran: ${formatRupiah(selisih)})`}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Catatan & SOP Produksi */}
+          <div className="bg-white dark:bg-white/[0.03] rounded-2xl border border-gray-200 dark:border-gray-800 p-4 space-y-3">
+            <label className="text-xs font-bold text-gray-700 dark:text-gray-200 block">
+              Catatan Produksi & Penyajian Ompreng
+            </label>
+            <textarea
+              rows={2}
+              value={formCatatan}
+              onChange={(e) => setFormCatatan(e.target.value)}
+              placeholder="Catatan persiapan, pengolahan, atau instruksi khusus pembagian ompreng..."
+              className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ─── TAB 3: REKAP KEPATUHAN GIZI PERIODE & TEMPLATE ─────────────────── */}
+      {activeTab === "compliance" && (
+        <div className="space-y-6">
+          <ComponentCard
+            title="Rekap Kepatuhan Gizi & Food Cost Periode"
+            desc="Ringkasan biaya bahan per porsi dan kalori seluruh menu terjadwal"
+            actions={<Wallet size={16} className="text-brand-500" />}
+          >
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+              <div className="max-w-full overflow-x-auto">
+                <Table className="text-xs text-left">
+                  <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+                    <TableRow>
+                      <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400">Tanggal</TableCell>
+                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400">Nama Menu</TableCell>
+                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Food Cost Kecil</TableCell>
+                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Kalori Kecil</TableCell>
+                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Food Cost Besar</TableCell>
+                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Kalori Besar</TableCell>
+                      <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Total Belanja</TableCell>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+                    {filteredMenus.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="px-5 py-8 text-center text-gray-400">
+                          Belum ada menu terjadwal.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredMenus.map((m) => {
+                        const k = hitungStatistikVarian(m.menu_data?.porsi_kecil, targetPorsiKecil);
+                        const b = hitungStatistikVarian(m.menu_data?.porsi_besar, targetPorsiBesar);
+                        return (
+                          <TableRow key={m.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+                            <TableCell className="px-5 py-3.5 font-mono font-medium text-gray-800 dark:text-white/90">{m.tanggal || "-"}</TableCell>
+                            <TableCell className="px-4 py-3.5 font-medium text-gray-800 dark:text-white/90">{m.nama_menu}</TableCell>
+                            <TableCell className="px-4 py-3.5 text-right">
+                              <Badge color={k.foodCost > periodConfig.price_portion_kecil ? "error" : "success"}>
+                                {formatRupiah(k.foodCost)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="px-4 py-3.5 text-right font-mono text-gray-600 dark:text-gray-400">{k.gizi.energi} kkal</TableCell>
+                            <TableCell className="px-4 py-3.5 text-right">
+                              <Badge color={b.foodCost > periodConfig.price_portion_besar ? "error" : "success"}>
+                                {formatRupiah(b.foodCost)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="px-4 py-3.5 text-right font-mono text-gray-600 dark:text-gray-400">{b.gizi.energi} kkal</TableCell>
+                            <TableCell className="px-5 py-3.5 text-right font-semibold font-mono text-gray-800 dark:text-white/90">
+                              {formatRupiah(k.totalBiaya + b.totalBiaya)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          </ComponentCard>
+
+          <ComponentCard title="Template Menu Tersimpan" desc="Klik pakai untuk menyalin komposisi template ke tanggal aktif">
+            {templates.length === 0 ? (
+              <p className="text-xs text-gray-400">Belum ada template menu tersimpan.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {templates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/70 space-y-2"
+                  >
+                    <span className="text-xs font-bold text-gray-900 dark:text-white block">{tpl.template_name || tpl.nama_menu}</span>
+                    <span className="text-[11px] text-gray-500 block line-clamp-2">{tpl.nama_menu}</span>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditorForDate(formTanggal, { ...tpl, id: "" })}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white flex items-center gap-1"
+                      >
+                        <Copy size={11} /> Pakai Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMenu(tpl.id)}
+                        className="text-[11px] font-bold p-1 text-red-500 ml-auto"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </ComponentCard>
+        </div>
+      )}
+
+      {/* ─── MODAL: TARGET GIZI & PAGU PERIODE ─────────────────────────────── */}
+      {showConfigModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-lg w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-gray-900 dark:text-white">
+                Target Gizi & Pagu Periode
+              </h3>
+              <button type="button" onClick={() => setShowConfigModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Pagu Porsi Kecil (Rp)</label>
+                <input
+                  type="number"
+                  value={periodConfig.price_portion_kecil}
+                  onChange={(e) => setPeriodConfig({ ...periodConfig, price_portion_kecil: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Pagu Porsi Besar (Rp)</label>
+                <input
+                  type="number"
+                  value={periodConfig.price_portion_besar}
+                  onChange={(e) => setPeriodConfig({ ...periodConfig, price_portion_besar: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Target Kalori Kecil (kkal)</label>
+                <input
+                  type="number"
+                  value={periodConfig.calories_kecil}
+                  onChange={(e) => setPeriodConfig({ ...periodConfig, calories_kecil: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Target Kalori Besar (kkal)</label>
+                <input
+                  type="number"
+                  value={periodConfig.calories_besar}
+                  onChange={(e) => setPeriodConfig({ ...periodConfig, calories_besar: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Target Protein Kecil (g)</label>
+                <input
+                  type="number"
+                  value={periodConfig.protein_kecil}
+                  onChange={(e) => setPeriodConfig({ ...periodConfig, protein_kecil: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Target Protein Besar (g)</label>
+                <input
+                  type="number"
+                  value={periodConfig.protein_besar}
+                  onChange={(e) => setPeriodConfig({ ...periodConfig, protein_besar: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                disabled={aiLoading}
-                onClick={() => setShowAiModal(false)}
-                className="px-4 py-2 rounded-[0.35rem] text-xs font-semibold border border-[#d1d3e2] dark:border-gray-600 bg-white dark:bg-gray-700 text-[#5a5c69] dark:text-gray-200 hover:bg-[#f8f9fc] dark:hover:bg-gray-600 transition-colors"
+                onClick={() => setShowConfigModal(false)}
+                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold"
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={handleAiGenerateMenu}
-                disabled={aiLoading || !aiPrompt.trim()}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-[0.35rem] text-xs font-bold bg-[#4e73df] hover:bg-[#2e59d9] text-white shadow-sm transition-all disabled:opacity-50"
+                onClick={handleSavePeriodConfig}
+                className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
               >
-                {aiLoading ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin" />
-                    <span>AI sedang meracik menu...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={14} />
-                    <span>Generate Menu dengan AI</span>
-                  </>
-                )}
+                Simpan Pengaturan
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ════════════════════════════════════════════════════════════════════
-          AI SUGGESTIONS / TELAAH GIZI MODAL
-          ════════════════════════════════════════════════════════════════════ */}
-      {showAiSuggestionsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !aiSuggestionsLoading && setShowAiSuggestionsModal(false)}>
-          <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-6 w-full max-w-xl shadow-xl space-y-4 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-[#e3e6f0] dark:border-gray-700 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[0.35rem] bg-[#1cc88a]/10 flex items-center justify-center text-[#1cc88a]">
-                  <Sparkles size={16} />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#5a5c69] dark:text-gray-100">Telaah Gizi & Saran Ahli Gizi BGN</h4>
-                  <p className="text-[11px] text-[#858796] dark:text-gray-400">Evaluasi gizi dan keamanan pangan SPPG</p>
-                </div>
-              </div>
-              <button
-                disabled={aiSuggestionsLoading}
-                onClick={() => setShowAiSuggestionsModal(false)}
-                className="p-1.5 rounded-[0.35rem] text-[#858796] hover:text-[#5a5c69] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                <X size={16} />
+      {/* ─── MODAL: TRANSFER (SALIN / TUKAR MENU) ──────────────────────────── */}
+      {showTransferModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-gray-900 dark:text-white">
+                Asisten Salin / Tukar Menu
+              </h3>
+              <button type="button" onClick={() => setShowTransferModal(false)}>
+                <X size={18} />
               </button>
             </div>
-
-            <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-              {aiSuggestionsLoading && (
-                <div className="py-12 flex flex-col items-center justify-center gap-3">
-                  <RefreshCw size={24} className="animate-spin text-[#1cc88a]" />
-                  <p className="text-xs text-[#858796] dark:text-gray-400">Menganalisis komposisi gizi dan keamanan pangan...</p>
-                </div>
-              )}
-
-              {!aiSuggestionsLoading && aiSuggestionsData && (
-                <>
-                  {/* Status & Score Banner */}
-                  <div className="p-4 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900 border border-[#e3e6f0] dark:border-gray-700 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] text-[#858796] dark:text-gray-400 uppercase tracking-wider font-bold">Status Evaluasi</span>
-                      <h5 className="text-base font-bold text-[#5a5c69] dark:text-gray-100 mt-0.5">{aiSuggestionsData.status_evaluasi || "BAIK"}</h5>
-                      {aiSuggestionsData.ringkasan && (
-                        <p className="text-xs text-[#858796] dark:text-gray-300 mt-1">{aiSuggestionsData.ringkasan}</p>
-                      )}
-                    </div>
-                    {typeof aiSuggestionsData.skor_kebugaran_gizi === "number" && (
-                      <div className="text-center px-4 py-2 rounded-[0.35rem] bg-[#1cc88a]/10 border border-[#1cc88a]/30 shrink-0">
-                        <span className="text-2xl font-black text-[#1cc88a]">{aiSuggestionsData.skor_kebugaran_gizi}</span>
-                        <p className="text-[10px] text-[#858796] dark:text-gray-400 font-bold">/ 100 Skor</p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Cek Kepatuhan per Varian */}
-                  {aiSuggestionsData.cek_kepatuhan && aiSuggestionsData.cek_kepatuhan.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-[#4e73df] flex items-center gap-1.5">
-                        <ShieldCheck size={13} /> Cek Kepatuhan Standar BGN per Varian
-                      </label>
-                      <div className="space-y-1.5">
-                        {aiSuggestionsData.cek_kepatuhan.map((cek, idx) => (
-                          <div
-                            key={`${cek.varian}-${idx}`}
-                            className="p-2.5 rounded-[0.35rem] bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#e3e6f0] dark:border-gray-700"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-[#5a5c69] dark:text-gray-100">
-                                {getVariantLabel(cek.varian)}
-                              </span>
-                              <span
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                                  cek.komponen_lengkap
-                                    ? "text-[#1cc88a] bg-[#1cc88a]/10 border-[#1cc88a]/30"
-                                    : "text-[#e74a3b] bg-[#e74a3b]/10 border-[#e74a3b]/30"
-                                }`}
-                              >
-                                {cek.komponen_lengkap
-                                  ? "5 Komponen lengkap"
-                                  : "Komponen kurang"}
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 mt-1.5 text-[10px]">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[#858796] dark:text-gray-400">Energi</span>
-                                <span className={`font-bold ${warnaStatusAi(cek.status_energi)}`}>
-                                  {cek.status_energi}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[#858796] dark:text-gray-400">Protein</span>
-                                <span className={`font-bold ${warnaStatusAi(cek.status_protein)}`}>
-                                  {cek.status_protein}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[#858796] dark:text-gray-400">Anggaran</span>
-                                <span className={`font-bold ${warnaStatusAi(cek.status_anggaran)}`}>
-                                  {cek.status_anggaran}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[#858796] dark:text-gray-400">Biaya bahan baku</span>
-                                <span className="font-bold text-[#5a5c69] dark:text-gray-200">
-                                  {formatRupiah(cek.estimasi_biaya)}
-                                </span>
-                              </div>
-                            </div>
-
-                            {cek.komponen_kurang && cek.komponen_kurang.length > 0 && (
-                              <p className="text-[10px] text-[#e74a3b] mt-1">
-                                Komponen belum lengkap: {cek.komponen_kurang.join(", ")}
-                              </p>
-                            )}
-                            {cek.catatan && (
-                              <p className="text-[10px] text-[#858796] dark:text-gray-400 mt-1">
-                                {cek.catatan}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Kelebihan */}
-                  {aiSuggestionsData.kelebihan && aiSuggestionsData.kelebihan.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-[#1cc88a] flex items-center gap-1.5">
-                        <CheckCircle2 size={13} /> Kelebihan Menu
-                      </label>
-                      <ul className="space-y-1 bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3">
-                        {aiSuggestionsData.kelebihan.map((point, idx) => (
-                          <li key={idx} className="text-xs text-[#5a5c69] dark:text-gray-300 flex items-start gap-2">
-                            <span className="text-[#1cc88a] font-bold">•</span>
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* Kekurangan / Gap */}
-                  {aiSuggestionsData.kekurangan && aiSuggestionsData.kekurangan.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-[#f6c23e] flex items-center gap-1.5">
-                        <AlertCircle size={13} /> Catatan & Hal Perlu Diperhatikan
-                      </label>
-                      <ul className="space-y-1 bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3">
-                        {aiSuggestionsData.kekurangan.map((point, idx) => (
-                          <li key={idx} className="text-xs text-[#5a5c69] dark:text-gray-300 flex items-start gap-2">
-                            <span className="text-[#f6c23e] font-bold">•</span>
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* Saran Ahli Gizi */}
-                  {aiSuggestionsData.saran_ahli_gizi && aiSuggestionsData.saran_ahli_gizi.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-[#4e73df] flex items-center gap-1.5">
-                        <Sparkles size={13} /> Rekomendasi Ahli Gizi BGN
-                      </label>
-                      <ul className="space-y-1 bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3">
-                        {aiSuggestionsData.saran_ahli_gizi.map((saran, idx) => (
-                          <li key={idx} className="text-xs text-[#5a5c69] dark:text-gray-300 flex items-start gap-2">
-                            <span className="text-[#4e73df] font-bold">{idx + 1}.</span>
-                            <span>{saran}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* Tips Keamanan Pangan */}
-                  {aiSuggestionsData.tips_keamanan_pangan && aiSuggestionsData.tips_keamanan_pangan.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-[#36b9cc] flex items-center gap-1.5">
-                        <Utensils size={13} /> Keamanan Pangan & Sanitasi Dapur SPPG
-                      </label>
-                      <ul className="space-y-1 bg-[#f8f9fc] dark:bg-gray-900/60 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3">
-                        {aiSuggestionsData.tips_keamanan_pangan.map((tip, idx) => (
-                          <li key={idx} className="text-xs text-[#5a5c69] dark:text-gray-300 flex items-start gap-2">
-                            <span className="text-[#36b9cc] font-bold">✓</span>
-                            <span>{tip}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </>
-              )}
+            <div className="flex gap-2">
+              {(
+                [
+                  ["copy", "Salin (Copy)"],
+                  ["swap", "Tukar (Swap)"],
+                ] as const
+              ).map(([act, lbl]) => (
+                <button
+                  key={act}
+                  type="button"
+                  onClick={() => setTransferAction(act)}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold border ${
+                    transferAction === act
+                      ? "bg-brand-600 text-white border-brand-600"
+                      : "border-gray-200 text-gray-600"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
-
-            <div className="flex items-center justify-end pt-3 border-t border-[#e3e6f0] dark:border-gray-700">
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Tanggal Sumber</label>
+                <input
+                  type="date"
+                  value={transferSourceDate}
+                  onChange={(e) => setTransferSourceDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-gray-500 block mb-1">Tanggal Tujuan</label>
+                <input
+                  type="date"
+                  value={transferTargetDate}
+                  onChange={(e) => setTransferTargetDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowAiSuggestionsModal(false)}
-                className="px-4 py-2 rounded-[0.35rem] text-xs font-semibold border border-[#d1d3e2] dark:border-gray-600 bg-white dark:bg-gray-700 text-[#5a5c69] dark:text-gray-200 hover:bg-[#f8f9fc] dark:hover:bg-gray-600 transition-colors"
+                onClick={() => setShowTransferModal(false)}
+                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold"
               >
-                Tutup
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleTransferMenu}
+                className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
+              >
+                Proses
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── MODAL: SIMPAN TEMPLATE ────────────────────────────────────────── */}
+      {showTemplateModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-sm w-full p-5 space-y-4">
+            <h3 className="text-base font-black text-gray-900 dark:text-white">Simpan sebagai Template</h3>
+            <input
+              type="text"
+              value={templateNameInput}
+              onChange={(e) => setTemplateNameInput(e.target.value)}
+              placeholder="Nama Template Menu..."
+              className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTemplateModal(false)}
+                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSaveMenu(true)}
+                className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
+              >
+                Simpan Template
               </button>
             </div>
           </div>

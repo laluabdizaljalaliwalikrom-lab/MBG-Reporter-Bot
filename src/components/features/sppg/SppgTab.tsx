@@ -46,12 +46,12 @@ export default function SppgTab({
                 placeholder="Cari nama SPPG..."
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
-                className="pl-8 pr-3 py-1.5 bg-white dark:bg-gray-800 border border-[#d1d3e2] dark:border-gray-700 focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] rounded text-gray-700 dark:text-gray-200 text-xs outline-none w-full sm:w-56"
+                className="pl-8 pr-3 py-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded text-gray-700 dark:text-gray-200 text-xs outline-none w-full sm:w-56"
               />
             </div>
             <button
               onClick={onAdd}
-              className="shrink-0 px-3.5 py-1.5 bg-[#4e73df] hover:bg-[#2e59d9] rounded text-xs font-bold text-white flex items-center gap-1.5 transition-colors shadow-sm"
+              className="shrink-0 px-3.5 py-1.5 bg-[#0e357a] hover:bg-[#071e49] rounded text-xs font-bold text-white flex items-center gap-1.5 transition-colors shadow-sm"
             >
               <Plus size={14} />
               <span className="hidden sm:inline">Tambah SPPG</span>
@@ -61,14 +61,14 @@ export default function SppgTab({
       >
         {loading ? (
           <div className="py-16 flex flex-col justify-center items-center text-gray-500 dark:text-gray-400 text-xs gap-3">
-            <Loader2 className="w-7 h-7 text-[#4e73df] animate-spin" />
+            <Loader2 className="w-7 h-7 text-[#0e357a] animate-spin" />
             <span>Memuat data master SPPG...</span>
           </div>
         ) : (
           <SbTable>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#e3e6f0] dark:border-gray-700 text-[11px] uppercase font-bold text-[#4e73df] dark:text-gray-300 tracking-wider bg-[#f8f9fc] dark:bg-gray-800/80">
+                <tr className="border-b border-[#e4e7ec] dark:border-gray-700 text-[11px] uppercase font-bold text-[#0e357a] dark:text-gray-300 tracking-wider bg-[#f9fafb] dark:bg-gray-800/80">
                   <th className="py-3 px-4">Nama SPPG</th>
                   <th className="py-3 px-4 text-center">Kepala SPPG</th>
                   <th className="py-3 px-4 text-center">Pengawas Gizi</th>
@@ -77,16 +77,16 @@ export default function SppgTab({
                   <th className="py-3 px-4 text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#e3e6f0] dark:divide-gray-700">
+              <tbody className="divide-y divide-[#e4e7ec] dark:divide-gray-700">
                 {filtered.length > 0 ? (
                   filtered.map((sppg) => (
                     <tr
                       key={sppg.id}
-                      className="text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f8f9fc]/80 dark:hover:bg-gray-700/40 transition-colors"
+                      className="text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40 transition-colors"
                     >
                       <td className="py-3 px-4 font-semibold text-gray-900 dark:text-white">
                         <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-[#4e73df] shrink-0" />
+                          <span className="w-2 h-2 rounded-full bg-[#0e357a] shrink-0" />
                           <span>{sppg.nama_sppg}</span>
                         </div>
                       </td>
@@ -101,7 +101,7 @@ export default function SppgTab({
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-[#4e73df] dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-[#0e357a] dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold">
                           {sppg.porsi_besar}
                         </span>
                         <span className="text-gray-400 mx-1">/</span>
@@ -120,14 +120,14 @@ export default function SppgTab({
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => onEdit(sppg)}
-                            className="p-1.5 bg-[#f8f9fc] dark:bg-gray-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-[#d1d3e2] dark:border-gray-600 text-[#4e73df] rounded transition-colors"
+                            className="p-1.5 bg-[#f9fafb] dark:bg-gray-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-[#d0d5dd] dark:border-gray-600 text-[#0e357a] rounded transition-colors"
                             title="Edit SPPG"
                           >
                             <Edit size={13} />
                           </button>
                           <button
                             onClick={() => sppg.id && onDelete(sppg.id)}
-                            className="p-1.5 bg-[#f8f9fc] dark:bg-gray-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-[#d1d3e2] dark:border-gray-600 text-rose-500 rounded transition-colors"
+                            className="p-1.5 bg-[#f9fafb] dark:bg-gray-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-[#d0d5dd] dark:border-gray-600 text-rose-500 rounded transition-colors"
                             title="Hapus SPPG"
                           >
                             <Trash2 size={13} />

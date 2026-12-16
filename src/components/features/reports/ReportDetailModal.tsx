@@ -220,16 +220,16 @@ export default function ReportDetailModal({
       />
 
       {/* Main Modal Box */}
-      <div className="relative w-full max-w-5xl bg-white dark:bg-[#1f2937] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-2xl z-10 flex flex-col max-h-[92vh] overflow-hidden text-gray-800 dark:text-gray-100">
+      <div className="relative w-full max-w-5xl bg-white dark:bg-[#1f2937] border border-[#e4e7ec] dark:border-gray-700 rounded-xl shadow-2xl z-10 flex flex-col max-h-[92vh] overflow-hidden text-gray-800 dark:text-gray-100">
         {/* ── HEADER ──────────────────────────────────────────────── */}
-        <div className="shrink-0 bg-[#f8f9fc] dark:bg-gray-800/90 border-b border-[#e3e6f0] dark:border-gray-700 px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
+        <div className="shrink-0 bg-[#f9fafb] dark:bg-gray-800/90 border-b border-[#e4e7ec] dark:border-gray-700 px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-9 h-9 rounded-[0.35rem] bg-[#4e73df]/10 text-[#4e73df] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-[#0e357a]/10 text-[#0e357a] flex items-center justify-center shrink-0 shadow-xs">
               <ClipboardList size={20} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                <span className="text-[11px] font-bold text-[#4e73df] uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-[#0e357a] uppercase tracking-wider">
                   Detail Laporan Harian MBG
                 </span>
                 <span className="text-gray-300 dark:text-gray-600">•</span>
@@ -237,10 +237,10 @@ export default function ReportDetailModal({
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[0.25rem] text-[11px] font-bold text-white shadow-xs ${
                     report.status === "Draft"
-                      ? "bg-[#f6c23e]"
+                      ? "bg-[#d1b06c]"
                       : report.status === "Sent"
-                      ? "bg-[#1cc88a]"
-                      : "bg-[#4e73df]"
+                      ? "bg-[#12b76a]"
+                      : "bg-[#0e357a]"
                   }`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -251,7 +251,7 @@ export default function ReportDetailModal({
                     : "Terkirim"}
                 </span>
               </div>
-              <h3 className="text-base sm:text-lg font-bold text-[#5a5c69] dark:text-gray-100 truncate leading-tight">
+              <h3 className="text-base sm:text-lg font-bold text-[#344054] dark:text-gray-100 truncate leading-tight">
                 {report.sppgName}
               </h3>
             </div>
@@ -259,7 +259,7 @@ export default function ReportDetailModal({
 
           <button
             onClick={onClose}
-            className="shrink-0 w-8 h-8 rounded-[0.25rem] bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 text-[#858796] dark:text-gray-300 border border-[#e3e6f0] dark:border-gray-600 transition-colors flex items-center justify-center shadow-xs"
+            className="shrink-0 w-8 h-8 rounded-[0.25rem] bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 text-[#667085] dark:text-gray-300 border border-[#e4e7ec] dark:border-gray-600 transition-colors flex items-center justify-center shadow-xs"
             aria-label="Tutup Modal"
           >
             <X size={16} />
@@ -270,15 +270,15 @@ export default function ReportDetailModal({
         <div className="flex-1 overflow-y-auto">
           <div className="grid grid-cols-1 lg:grid-cols-[330px_1fr] gap-0">
             {/* ══ LEFT COLUMN: MEDIA PREVIEW & TEMPLATES ══════════════ */}
-            <div className="bg-[#f8f9fc] dark:bg-gray-900/60 border-b lg:border-b-0 lg:border-r border-[#e3e6f0] dark:border-gray-700 p-4 sm:p-5 flex flex-col gap-4">
+            <div className="bg-[#f9fafb] dark:bg-gray-900/60 border-b lg:border-b-0 lg:border-r border-[#e4e7ec] dark:border-gray-700 p-4 sm:p-5 flex flex-col gap-4">
               {/* Media Switcher Tab */}
-              <div className="flex rounded-[0.35rem] bg-gray-200/80 dark:bg-gray-800 p-1 border border-[#e3e6f0] dark:border-gray-700 text-xs font-bold">
+              <div className="flex rounded-xl bg-gray-200/80 dark:bg-gray-800 p-1 border border-[#e4e7ec] dark:border-gray-700 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setActiveMediaTab("poster")}
                   className={`flex-1 py-1.5 px-3 rounded-[0.25rem] flex items-center justify-center gap-1.5 transition-all ${
                     activeMediaTab === "poster"
-                      ? "bg-white dark:bg-gray-700 text-[#4e73df] dark:text-white shadow-xs"
+                      ? "bg-white dark:bg-gray-700 text-[#0e357a] dark:text-white shadow-xs"
                       : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
                   }`}
                 >
@@ -290,7 +290,7 @@ export default function ReportDetailModal({
                   onClick={() => setActiveMediaTab("photo")}
                   className={`flex-1 py-1.5 px-3 rounded-[0.25rem] flex items-center justify-center gap-1.5 transition-all ${
                     activeMediaTab === "photo"
-                      ? "bg-white dark:bg-gray-700 text-[#4e73df] dark:text-white shadow-xs"
+                      ? "bg-white dark:bg-gray-700 text-[#0e357a] dark:text-white shadow-xs"
                       : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
                   }`}
                 >
@@ -300,7 +300,7 @@ export default function ReportDetailModal({
               </div>
 
               {/* Active Media Container */}
-              <div className="relative rounded-[0.35rem] overflow-hidden border border-[#e3e6f0] dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm group flex flex-col items-center justify-center min-h-[340px]">
+              <div className="relative rounded-xl overflow-hidden border border-[#e4e7ec] dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm group flex flex-col items-center justify-center min-h-[340px]">
                 {activeMediaTab === "poster" ? (
                   report.posterUrl ? (
                     <div className="relative w-full aspect-[4/5] bg-gray-950 flex items-center justify-center overflow-hidden">
@@ -314,7 +314,7 @@ export default function ReportDetailModal({
                         href={report.posterUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="absolute bottom-2.5 right-2.5 p-2 bg-gray-900/80 hover:bg-black text-white rounded-[0.35rem] text-[11px] font-bold flex items-center gap-1.5 shadow-md backdrop-blur-xs transition-colors"
+                        className="absolute bottom-2.5 right-2.5 p-2 bg-gray-900/80 hover:bg-black text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-md backdrop-blur-xs transition-colors"
                         title="Lihat Ukuran Penuh"
                       >
                         <ExternalLink size={12} />
@@ -323,7 +323,7 @@ export default function ReportDetailModal({
                     </div>
                   ) : (
                     <div className="w-full aspect-[4/5] flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-gray-50 dark:bg-gray-800/50">
-                      <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#4e73df] flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#0e357a] flex items-center justify-center">
                         <ImageIcon size={24} />
                       </div>
                       <div>
@@ -344,7 +344,7 @@ export default function ReportDetailModal({
                       href={report.photoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="absolute bottom-2.5 right-2.5 p-2 bg-gray-900/80 hover:bg-black text-white rounded-[0.35rem] text-[11px] font-bold flex items-center gap-1.5 shadow-md backdrop-blur-xs transition-colors"
+                      className="absolute bottom-2.5 right-2.5 p-2 bg-gray-900/80 hover:bg-black text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-md backdrop-blur-xs transition-colors"
                       title="Lihat Ukuran Penuh"
                     >
                       <ExternalLink size={12} />
@@ -365,14 +365,14 @@ export default function ReportDetailModal({
               </div>
 
               {/* Template Selector Card */}
-              <div className="bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3.5 space-y-2 shadow-sm">
+              <div className="bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-3.5 space-y-2 shadow-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-[#5a5c69] dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <Palette size={12} className="text-[#4e73df]" />
+                  <span className="text-[10px] font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Palette size={12} className="text-[#0e357a]" />
                     <span>Ganti Template Poster</span>
                   </span>
                   {isGeneratingPoster && (
-                    <span className="text-[10px] text-[#4e73df] flex items-center gap-1 animate-pulse font-bold">
+                    <span className="text-[10px] text-[#0e357a] flex items-center gap-1 animate-pulse font-bold">
                       <RefreshCw size={10} className="animate-spin" /> Memproses...
                     </span>
                   )}
@@ -382,7 +382,7 @@ export default function ReportDetailModal({
                   value={selectedTemplate}
                   disabled={isGeneratingPoster}
                   onChange={(e) => handleTemplateChange(e.target.value)}
-                  className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 focus:border-[#4e73df] focus:ring-1 focus:ring-[#4e73df] rounded-[0.35rem] px-2.5 py-1.5 text-xs font-bold text-[#4e73df] dark:text-blue-400 outline-none cursor-pointer disabled:opacity-50 transition-colors"
+                  className="w-full bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#0e357a] dark:text-blue-400 outline-none cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   <option value="1">Template 1: Modern Classic</option>
                   <option value="2">Template 2: Classic Beige</option>
@@ -401,35 +401,35 @@ export default function ReportDetailModal({
             <div className="p-5 sm:p-6 space-y-5">
               {/* META INFO ROW: TANGGAL, WAKTU, SUHU */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="bg-[#f8f9fc] dark:bg-gray-800/70 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-2.5 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-[0.25rem] bg-blue-50 dark:bg-blue-950/40 text-[#4e73df] flex items-center justify-center shrink-0">
+                <div className="bg-[#f9fafb] dark:bg-gray-800/70 border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-2.5 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-[0.25rem] bg-blue-50 dark:bg-blue-950/40 text-[#0e357a] flex items-center justify-center shrink-0">
                     <Calendar size={15} />
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Tanggal</p>
-                    <p className="text-xs font-bold text-[#5a5c69] dark:text-gray-200 truncate">{formattedDate}</p>
+                    <p className="text-xs font-bold text-[#344054] dark:text-gray-200 truncate">{formattedDate}</p>
                   </div>
                 </div>
 
-                <div className="bg-[#f8f9fc] dark:bg-gray-800/70 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-2.5 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-[0.25rem] bg-emerald-50 dark:bg-emerald-950/40 text-[#1cc88a] flex items-center justify-center shrink-0">
+                <div className="bg-[#f9fafb] dark:bg-gray-800/70 border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-2.5 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-[0.25rem] bg-emerald-50 dark:bg-emerald-950/40 text-[#12b76a] flex items-center justify-center shrink-0">
                     <Clock size={15} />
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Waktu Distribusi</p>
-                    <p className="text-xs font-bold text-[#5a5c69] dark:text-gray-200 font-mono truncate">
+                    <p className="text-xs font-bold text-[#344054] dark:text-gray-200 font-mono truncate">
                       {report.distributionTime || "11:30 WIB"}
                     </p>
                   </div>
                 </div>
 
-                <div className="bg-[#f8f9fc] dark:bg-gray-800/70 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-2.5 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-[0.25rem] bg-amber-50 dark:bg-amber-950/40 text-[#f6c23e] flex items-center justify-center shrink-0">
+                <div className="bg-[#f9fafb] dark:bg-gray-800/70 border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-2.5 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-[0.25rem] bg-amber-50 dark:bg-amber-950/40 text-[#d1b06c] flex items-center justify-center shrink-0">
                     <Thermometer size={15} />
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Suhu Makanan</p>
-                    <p className="text-xs font-bold text-[#5a5c69] dark:text-gray-200 font-mono truncate">
+                    <p className="text-xs font-bold text-[#344054] dark:text-gray-200 font-mono truncate">
                       {report.temperatureServed || "62°C"} (Higienis)
                     </p>
                   </div>
@@ -437,14 +437,14 @@ export default function ReportDetailModal({
               </div>
 
               {/* MENU MAKANAN CARD */}
-              <div className="bg-[#f8f9fc] dark:bg-gray-800/90 border-l-[0.25rem] border-l-[#4e73df] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-4 shadow-xs">
+              <div className="bg-[#f9fafb] dark:bg-gray-800/90 border-l-[0.25rem] border-l-[#0e357a] border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-4 shadow-xs">
                 <div className="flex items-center gap-2 mb-1.5">
-                  <Utensils size={14} className="text-[#4e73df]" />
-                  <span className="text-[10px] font-bold text-[#4e73df] uppercase tracking-wider">
+                  <Utensils size={14} className="text-[#0e357a]" />
+                  <span className="text-[10px] font-bold text-[#0e357a] uppercase tracking-wider">
                     Menu Makanan yang Disajikan
                   </span>
                 </div>
-                <p className="text-sm sm:text-base font-bold text-[#5a5c69] dark:text-gray-100 leading-relaxed">
+                <p className="text-sm sm:text-base font-bold text-[#344054] dark:text-gray-100 leading-relaxed">
                   {report.menu || "-"}
                 </p>
               </div>
@@ -453,47 +453,47 @@ export default function ReportDetailModal({
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <div className="flex items-center gap-2">
-                    <Users size={14} className="text-[#4e73df]" />
-                    <span className="text-[11px] font-bold text-[#4e73df] uppercase tracking-wider">
+                    <Users size={14} className="text-[#0e357a]" />
+                    <span className="text-[11px] font-bold text-[#0e357a] uppercase tracking-wider">
                       Distribusi Penerima Manfaat
                     </span>
                   </div>
-                  <span className="text-[11px] text-[#858796] dark:text-gray-400 font-medium">
+                  <span className="text-[11px] text-[#667085] dark:text-gray-400 font-medium">
                     Total: <strong className="text-gray-900 dark:text-white font-bold">{report.totalBeneficiaries.toLocaleString("id-ID")}</strong> porsi
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {/* Card 1: Total */}
-                  <div className="bg-[#f8f9fc] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#4e73df] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3 text-center shadow-xs">
-                    <p className="text-[10px] font-bold text-[#4e73df] uppercase tracking-wider">Total Porsi</p>
-                    <p className="text-xl font-extrabold text-[#5a5c69] dark:text-gray-100 mt-1 leading-none">
+                  <div className="bg-[#f9fafb] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#0e357a] border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-3 text-center shadow-xs">
+                    <p className="text-[10px] font-bold text-[#0e357a] uppercase tracking-wider">Total Porsi</p>
+                    <p className="text-xl font-extrabold text-[#344054] dark:text-gray-100 mt-1 leading-none">
                       {report.totalBeneficiaries.toLocaleString("id-ID")}
                     </p>
                   </div>
 
                   {/* Card 2: Porsi Besar */}
-                  <div className="bg-[#f8f9fc] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#36b9cc] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3 text-center shadow-xs">
-                    <p className="text-[10px] font-bold text-[#36b9cc] uppercase tracking-wider">Porsi Besar</p>
-                    <p className="text-xl font-extrabold text-[#5a5c69] dark:text-gray-100 mt-1 leading-none">
+                  <div className="bg-[#f9fafb] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#0ba5ec] border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-3 text-center shadow-xs">
+                    <p className="text-[10px] font-bold text-[#0ba5ec] uppercase tracking-wider">Porsi Besar</p>
+                    <p className="text-xl font-extrabold text-[#344054] dark:text-gray-100 mt-1 leading-none">
                       {report.largePortions.toLocaleString("id-ID")}
                     </p>
                     <p className="text-[9px] text-gray-400 mt-1 truncate">SD 4-6, SMP, Tendik</p>
                   </div>
 
                   {/* Card 3: Porsi Kecil */}
-                  <div className="bg-[#f8f9fc] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#1cc88a] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3 text-center shadow-xs">
-                    <p className="text-[10px] font-bold text-[#1cc88a] uppercase tracking-wider">Porsi Kecil</p>
-                    <p className="text-xl font-extrabold text-[#5a5c69] dark:text-gray-100 mt-1 leading-none">
+                  <div className="bg-[#f9fafb] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#12b76a] border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-3 text-center shadow-xs">
+                    <p className="text-[10px] font-bold text-[#12b76a] uppercase tracking-wider">Porsi Kecil</p>
+                    <p className="text-xl font-extrabold text-[#344054] dark:text-gray-100 mt-1 leading-none">
                       {report.smallPortions.toLocaleString("id-ID")}
                     </p>
                     <p className="text-[9px] text-gray-400 mt-1 truncate">PAUD, TK, SD 1-3</p>
                   </div>
 
                   {/* Card 4: PMT B3 */}
-                  <div className="bg-[#f8f9fc] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#f6c23e] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3 text-center shadow-xs">
-                    <p className="text-[10px] font-bold text-[#f6c23e] uppercase tracking-wider">PMT B3</p>
-                    <p className="text-xl font-extrabold text-[#5a5c69] dark:text-gray-100 mt-1 leading-none">
+                  <div className="bg-[#f9fafb] dark:bg-gray-800/80 border-l-[0.25rem] border-l-[#d1b06c] border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-3 text-center shadow-xs">
+                    <p className="text-[10px] font-bold text-[#d1b06c] uppercase tracking-wider">PMT B3</p>
+                    <p className="text-xl font-extrabold text-[#344054] dark:text-gray-100 mt-1 leading-none">
                       {totalB3.toLocaleString("id-ID")}
                     </p>
                     <p className="text-[9px] text-gray-400 mt-1 truncate">Balita, Bumil, Busui</p>
@@ -502,22 +502,22 @@ export default function ReportDetailModal({
 
                 {/* PMT B3 Detail Chips */}
                 {totalB3 > 0 && (
-                  <div className="flex items-center gap-2 mt-2.5 p-2 bg-[#f8f9fc] dark:bg-gray-800/50 rounded border border-[#e3e6f0] dark:border-gray-700/60 flex-wrap text-xs">
-                    <span className="text-[10px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 mt-2.5 p-2 bg-[#f9fafb] dark:bg-gray-800/50 rounded border border-[#e4e7ec] dark:border-gray-700/60 flex-wrap text-xs">
+                    <span className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
                       Rincian B3:
                     </span>
                     {(report.balita ?? 0) > 0 && (
-                      <span className="px-2.5 py-0.5 rounded-[0.25rem] bg-[#f6c23e] text-white text-[11px] font-bold shadow-xs">
+                      <span className="px-2.5 py-0.5 rounded-[0.25rem] bg-[#d1b06c] text-white text-[11px] font-bold shadow-xs">
                         {report.balita} Balita
                       </span>
                     )}
                     {(report.bumil ?? 0) > 0 && (
-                      <span className="px-2.5 py-0.5 rounded-[0.25rem] bg-[#e74a3b] text-white text-[11px] font-bold shadow-xs">
+                      <span className="px-2.5 py-0.5 rounded-[0.25rem] bg-[#f04438] text-white text-[11px] font-bold shadow-xs">
                         {report.bumil} Ibu Hamil
                       </span>
                     )}
                     {(report.busui ?? 0) > 0 && (
-                      <span className="px-2.5 py-0.5 rounded-[0.25rem] bg-[#36b9cc] text-white text-[11px] font-bold shadow-xs">
+                      <span className="px-2.5 py-0.5 rounded-[0.25rem] bg-[#0ba5ec] text-white text-[11px] font-bold shadow-xs">
                         {report.busui} Ibu Menyusui
                       </span>
                     )}
@@ -529,66 +529,66 @@ export default function ReportDetailModal({
               {hasNutrition && (
                 <div>
                   <div className="flex items-center gap-2 mb-2">
-                    <Activity size={14} className="text-[#4e73df]" />
-                    <span className="text-[11px] font-bold text-[#4e73df] uppercase tracking-wider">
+                    <Activity size={14} className="text-[#0e357a]" />
+                    <span className="text-[11px] font-bold text-[#0e357a] uppercase tracking-wider">
                       Informasi Nilai Gizi Makanan
                     </span>
                   </div>
 
-                  <div className="overflow-hidden rounded-[0.35rem] border border-[#e3e6f0] dark:border-gray-700 shadow-xs">
+                  <div className="overflow-hidden rounded-xl border border-[#e4e7ec] dark:border-gray-700 shadow-xs">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-[#f8f9fc] dark:bg-gray-800 border-b border-[#e3e6f0] dark:border-gray-700 text-[11px] font-bold uppercase text-[#5a5c69] dark:text-gray-300">
+                        <tr className="bg-[#f9fafb] dark:bg-gray-800 border-b border-[#e4e7ec] dark:border-gray-700 text-[11px] font-bold uppercase text-[#344054] dark:text-gray-300">
                           <th className="py-2 px-3">Zat Gizi</th>
                           <th className="py-2 px-3 text-center">Porsi Besar (SD 4-6, SMP)</th>
                           <th className="py-2 px-3 text-center">Porsi Kecil (PAUD, SD 1-3)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#e3e6f0] dark:divide-gray-700">
+                      <tbody className="divide-y divide-[#e4e7ec] dark:divide-gray-700">
                         <tr className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40">
                           <td className="py-2 px-3 font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                             <Flame size={12} className="text-orange-500" /> Energi
                           </td>
-                          <td className="py-2 px-3 text-center font-bold text-[#4e73df]">
+                          <td className="py-2 px-3 text-center font-bold text-[#0e357a]">
                             {report.giziBesar?.Energi ?? "-"} kkal
                           </td>
-                          <td className="py-2 px-3 text-center font-bold text-[#1cc88a]">
+                          <td className="py-2 px-3 text-center font-bold text-[#12b76a]">
                             {report.giziKecil?.Energi ?? "-"} kkal
                           </td>
                         </tr>
                         <tr className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40">
                           <td className="py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Protein</td>
-                          <td className="py-2 px-3 text-center font-bold text-[#4e73df]">
+                          <td className="py-2 px-3 text-center font-bold text-[#0e357a]">
                             {report.giziBesar?.Protein ?? "-"} g
                           </td>
-                          <td className="py-2 px-3 text-center font-bold text-[#1cc88a]">
+                          <td className="py-2 px-3 text-center font-bold text-[#12b76a]">
                             {report.giziKecil?.Protein ?? "-"} g
                           </td>
                         </tr>
                         <tr className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40">
                           <td className="py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Lemak</td>
-                          <td className="py-2 px-3 text-center font-bold text-[#4e73df]">
+                          <td className="py-2 px-3 text-center font-bold text-[#0e357a]">
                             {report.giziBesar?.Lemak ?? "-"} g
                           </td>
-                          <td className="py-2 px-3 text-center font-bold text-[#1cc88a]">
+                          <td className="py-2 px-3 text-center font-bold text-[#12b76a]">
                             {report.giziKecil?.Lemak ?? "-"} g
                           </td>
                         </tr>
                         <tr className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40">
                           <td className="py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Karbohidrat</td>
-                          <td className="py-2 px-3 text-center font-bold text-[#4e73df]">
+                          <td className="py-2 px-3 text-center font-bold text-[#0e357a]">
                             {report.giziBesar?.Karbohidrat ?? "-"} g
                           </td>
-                          <td className="py-2 px-3 text-center font-bold text-[#1cc88a]">
+                          <td className="py-2 px-3 text-center font-bold text-[#12b76a]">
                             {report.giziKecil?.Karbohidrat ?? "-"} g
                           </td>
                         </tr>
                         <tr className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40">
                           <td className="py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Serat</td>
-                          <td className="py-2 px-3 text-center font-bold text-[#4e73df]">
+                          <td className="py-2 px-3 text-center font-bold text-[#0e357a]">
                             {report.giziBesar?.Serat ?? "-"} g
                           </td>
-                          <td className="py-2 px-3 text-center font-bold text-[#1cc88a]">
+                          <td className="py-2 px-3 text-center font-bold text-[#12b76a]">
                             {report.giziKecil?.Serat ?? "-"} g
                           </td>
                         </tr>
@@ -600,20 +600,20 @@ export default function ReportDetailModal({
 
               {/* CATATAN TAMBAHAN (IF ANY) */}
               {report.notes && (
-                <div className="bg-[#f8f9fc] dark:bg-gray-800/70 border-l-[0.25rem] border-l-[#f6c23e] border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-3.5 shadow-xs">
-                  <span className="text-[10px] font-bold text-[#f6c23e] uppercase tracking-wider block mb-1">
+                <div className="bg-[#f9fafb] dark:bg-gray-800/70 border-l-[0.25rem] border-l-[#d1b06c] border border-[#e4e7ec] dark:border-gray-700 rounded-xl p-3.5 shadow-xs">
+                  <span className="text-[10px] font-bold text-[#d1b06c] uppercase tracking-wider block mb-1">
                     Catatan Lapangan
                   </span>
-                  <p className="text-xs text-[#5a5c69] dark:text-gray-300 italic leading-relaxed">
+                  <p className="text-xs text-[#344054] dark:text-gray-300 italic leading-relaxed">
                     &ldquo;{report.notes}&rdquo;
                   </p>
                 </div>
               )}
 
               {/* STATUS & WORKFLOW SECTION */}
-              <div className="pt-3 border-t border-[#e3e6f0] dark:border-gray-700">
+              <div className="pt-3 border-t border-[#e4e7ec] dark:border-gray-700">
                 <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
-                  <span className="text-[10px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
+                  <span className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
                     Alur Validasi & Status
                   </span>
                   <span className="text-[11px] text-gray-400">
@@ -627,7 +627,7 @@ export default function ReportDetailModal({
                       type="button"
                       disabled={actionLoading !== null}
                       onClick={() => handleStatusChange("Approved")}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#1cc88a] hover:bg-[#17a673] disabled:opacity-50 text-white rounded-[0.35rem] text-xs font-bold shadow-xs transition-colors"
+                      className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#12b76a] hover:bg-[#039855] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
                     >
                       {actionLoading === "status" ? (
                         <RefreshCw size={13} className="animate-spin" />
@@ -644,7 +644,7 @@ export default function ReportDetailModal({
                         type="button"
                         disabled={actionLoading !== null}
                         onClick={() => handleStatusChange("Draft")}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#858796] hover:bg-[#717384] disabled:opacity-50 text-white rounded-[0.35rem] text-xs font-bold transition-colors shadow-xs"
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#667085] hover:bg-[#717384] disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors shadow-xs"
                       >
                         <Undo2 size={13} />
                         <span>Kembalikan ke Draft</span>
@@ -653,7 +653,7 @@ export default function ReportDetailModal({
                         type="button"
                         disabled={actionLoading !== null}
                         onClick={() => handleStatusChange("Sent")}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#4e73df] hover:bg-[#2e59d9] disabled:opacity-50 text-white rounded-[0.35rem] text-xs font-bold shadow-xs transition-colors"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0e357a] hover:bg-[#071e49] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
                       >
                         {actionLoading === "status" ? (
                           <RefreshCw size={13} className="animate-spin" />
@@ -670,7 +670,7 @@ export default function ReportDetailModal({
                       type="button"
                       disabled={actionLoading !== null}
                       onClick={() => handleStatusChange("Approved")}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#858796] hover:bg-[#717384] disabled:opacity-50 text-white rounded-[0.35rem] text-xs font-bold transition-colors shadow-xs"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#667085] hover:bg-[#717384] disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors shadow-xs"
                     >
                       <Undo2 size={13} />
                       <span>Batalkan Pengiriman (Ke Disetujui)</span>
@@ -683,7 +683,7 @@ export default function ReportDetailModal({
         </div>
 
         {/* ── FOOTER ──────────────────────────────────────────────── */}
-        <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-[#f8f9fc] dark:bg-gray-800/90 border-t border-[#e3e6f0] dark:border-gray-700 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-[#f9fafb] dark:bg-gray-800/90 border-t border-[#e4e7ec] dark:border-gray-700 flex flex-wrap items-center justify-between gap-2.5">
           {/* Action Buttons */}
           <div className="flex items-center gap-2 flex-wrap">
             {/* Download Poster */}
@@ -691,7 +691,7 @@ export default function ReportDetailModal({
               type="button"
               disabled={!report.posterUrl || actionLoading !== null}
               onClick={handleDownloadPoster}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#1cc88a] hover:bg-[#17a673] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-[0.35rem] text-xs font-bold shadow-xs transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#12b76a] hover:bg-[#039855] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
               title="Unduh Poster PNG Resolusi Penuh"
             >
               {actionLoading === "download" ? (
@@ -707,7 +707,7 @@ export default function ReportDetailModal({
               type="button"
               disabled={actionLoading !== null}
               onClick={handleCopyCaption}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#4e73df] hover:bg-[#2e59d9] disabled:opacity-50 text-white rounded-[0.35rem] text-xs font-bold shadow-xs transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#0e357a] hover:bg-[#071e49] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
               title="Salin Teks Format WhatsApp"
             >
               {actionLoading === "copy" ? (
@@ -722,7 +722,7 @@ export default function ReportDetailModal({
             <button
               type="button"
               onClick={() => onOpenSticker(report)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#36b9cc] hover:bg-[#2c9faf] text-white rounded-[0.35rem] text-xs font-bold shadow-xs transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#0ba5ec] hover:bg-[#2c9faf] text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
               title="Cetak Stiker Label Ompreng"
             >
               <Printer size={13} />
@@ -735,7 +735,7 @@ export default function ReportDetailModal({
             <button
               type="button"
               onClick={handleCopyId}
-              className="text-[11px] font-mono text-[#858796] dark:text-gray-400 hover:text-[#4e73df] transition-colors flex items-center gap-1"
+              className="text-[11px] font-mono text-[#667085] dark:text-gray-400 hover:text-[#0e357a] transition-colors flex items-center gap-1"
               title="Klik untuk menyalin ID Laporan"
             >
               <span>ID: {report.id?.slice(0, 8)}...</span>
@@ -745,7 +745,7 @@ export default function ReportDetailModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-[#858796] hover:bg-[#717384] text-white rounded-[0.35rem] text-xs font-bold shadow-xs transition-colors"
+              className="px-4 py-2 bg-[#667085] hover:bg-[#717384] text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
             >
               Tutup
             </button>

@@ -16,6 +16,30 @@
 //
 // File ini client-safe (murni data + fungsi tanpa dependensi server).
 
+/** Daftar satuan resmi bahan baku sesuai Master Bahan Baku Dapur Online (SIPGN). */
+export const SATUAN_BAHAN_BAKU = [
+  "KG",
+  "GRAM",
+  "LTR",
+  "ML",
+  "PCS",
+  "BUTIR",
+  "BUAH",
+  "POTONG",
+  "DUS",
+  "KARTON",
+  "KARUNG",
+  "JERIGEN",
+  "GALON",
+  "BOTOL",
+  "BUNGKUS",
+  "SACHET",
+  "RENCENG",
+  "POUCH",
+  "PAX",
+  "IKAT",
+] as const;
+
 // ─── 1. Komponen menu wajib ────────────────────────────────────────────────
 
 export type KomponenKey =
@@ -546,6 +570,7 @@ const GRAM_PER_SATUAN: Record<string, number> = {
 export interface BarisKomposisi {
   bahan?: string;
   nama_bahan?: string;
+  jumlah_total?: number | string;
   jumlah_per_porsi?: number | string;
   jumlah?: number | string;
   satuan?: string;

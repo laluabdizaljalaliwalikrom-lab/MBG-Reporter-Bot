@@ -1,8 +1,23 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { Printer, Calendar, Building2, MapPin, FileText, Download, ChevronDown } from "lucide-react";
+import {
+  Printer,
+  Calendar,
+  MapPin,
+  FileText,
+  Download,
+  ChevronDown,
+  SlidersHorizontal,
+  UserCheck,
+  FileDown,
+} from "lucide-react";
 import { pdf } from "@react-pdf/renderer";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
+import ComponentCard from "@/components/common/ComponentCard";
+import Button from "@/components/ui/button/Button";
+import Badge from "@/components/ui/Badge";
+import { usePeriod } from "@/context/PeriodContext";
 import WeeklyReportPDF from "./WeeklyReportPDF";
 
 interface ReportData {
@@ -37,6 +52,10 @@ interface SppgItem {
   porsi_besar?: number;
   kepala_sppg?: string;
   pengawas_gizi?: string;
+  ahli_gizi?: string;
+  yayasan_name?: string;
+  address_city?: string;
+  address_district?: string;
 }
 
 interface WeeklyReportViewProps {
@@ -46,7 +65,7 @@ interface WeeklyReportViewProps {
 
 const MONTH_NAMES = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ];
 
 function formatTanggalIndo(dateStr?: string | null): string {
@@ -69,7 +88,10 @@ function formatTanggalIndo(dateStr?: string | null): string {
 
 function toTitleCase(str?: string | null): string {
   if (!str) return "";
-  const acronyms = ["SPPG", "BGN", "PMT", "PAUD", "TK", "SD", "SMP", "SMA", "KAB", "KOTA", "PK", "B3", "PIC", "WIB", "WIT", "WITA"];
+  const acronyms = [
+    "SPPG", "BGN", "PMT", "PAUD", "TK", "SD", "SMP", "SMA",
+    "KAB", "KOTA", "PK", "B3", "PIC", "WIB", "WIT", "WITA",
+  ];
   return str
     .split(/\s+/)
     .map((word) => {
@@ -81,47 +103,72 @@ function toTitleCase(str?: string | null): string {
     .join(" ");
 }
 
-export default function WeeklyReportView({ reports = [], sppgList = [] }: WeeklyReportViewProps) {
-  // Date calculations default: current week (Monday to Saturday)
+function getDefaultWeekRange() {
   const now = new Date();
   const currentDay = now.getDay();
   const distanceToMonday = currentDay === 0 ? -6 : 1 - currentDay;
   const monday = new Date(now);
   monday.setDate(now.getDate() + distanceToMonday);
-
   const saturday = new Date(monday);
   saturday.setDate(monday.getDate() + 5);
+  return {
+    start: monday.toISOString().split("T")[0],
+    end: saturday.toISOString().split("T")[0],
+  };
+}
 
-  const formatIsoDate = (d: Date) => d.toISOString().split("T")[0];
+export default function WeeklyReportView({ reports = [], sppgList = [] }: WeeklyReportViewProps) {
+  const { activePeriod } = usePeriod();
+  const defaultRange = useMemo(() => getDefaultWeekRange(), []);
 
-  const [startDate, setStartDate] = useState<string>(formatIsoDate(monday));
-  const [endDate, setEndDate] = useState<string>(formatIsoDate(saturday));
-  const [selectedSppg, setSelectedSppg] = useState<string>("All");
-  const [kabupaten, setKabupaten] = useState<string>("LOMBOK TIMUR");
-  const [kecamatan, setKecamatan] = useState<string>("SIKUR");
-  const [sppgDetailName, setSppgDetailName] = useState<string>("SIKUR 02");
-  const [namaKepalaSppg, setNamaKepalaSppg] = useState<string>("");
-  const [namaPengawasGizi, setNamaPengawasGizi] = useState<string>("");
-  const [copied, setCopied] = useState<boolean>(false);
-  const [showDownloadDropdown, setShowDownloadDropdown] = useState<boolean>(false);
+  const [startDate, setStartDate] = useState<string>(defaultRange.start);
+  const [endDate, setEndDate] = useState<string>(defaultRange.end);
+  const [activePreset, setActivePreset] = useState<"thisWeek" | "lastWeek" | "thisMonth" | "activePeriod" | "custom">("thisWeek");
+
+  const [kabupatenOverride, setKabupatenOverride] = useState<string | null>(null);
+  const [kecamatanOverride, setKecamatanOverride] = useState<string | null>(null);
+  const [sppgDetailOverride, setSppgDetailOverride] = useState<string | null>(null);
+  const [yayasanOverride, setYayasanOverride] = useState<string | null>(null);
+  const [kepalaOverride, setKepalaOverride] = useState<string | null>(null);
+  const [pengawasOverride, setPengawasOverride] = useState<string | null>(null);
+  const [showHeaderConfig, setShowHeaderConfig] = useState<boolean>(false);
   const [isPdfGenerating, setIsPdfGenerating] = useState<boolean>(false);
 
-  React.useEffect(() => {
-    if (selectedSppg !== "All") {
-      const found = sppgList.find((s) => s.nama_sppg === selectedSppg);
-      if (found) {
-        if (found.kepala_sppg) setNamaKepalaSppg(found.kepala_sppg);
-        if (found.pengawas_gizi) setNamaPengawasGizi(found.pengawas_gizi);
-      }
-    } else if (sppgList.length > 0) {
-      const first = sppgList[0];
-      if (first.kepala_sppg && !namaKepalaSppg) setNamaKepalaSppg(first.kepala_sppg);
-      if (first.pengawas_gizi && !namaPengawasGizi) setNamaPengawasGizi(first.pengawas_gizi);
-    }
-  }, [selectedSppg, sppgList]);
+  const activeSppg = sppgList[0] || null;
+  const sppgDetailName = sppgDetailOverride ?? (activeSppg?.nama_sppg || "Lombok Timur Sikur Sikur 2");
+  const cleanSppgName = sppgDetailName.replace(/^SPPG\s+/i, "").trim();
+  const namaYayasan = yayasanOverride ?? (activeSppg?.yayasan_name || "");
+  const kabupaten = kabupatenOverride ?? (activeSppg?.address_city || "LOMBOK TIMUR").toUpperCase();
+  const kecamatan = kecamatanOverride ?? (activeSppg?.address_district || "SIKUR").toUpperCase();
+  const namaKepalaSppg = kepalaOverride ?? (activeSppg?.kepala_sppg || "");
+  const namaPengawasGizi = pengawasOverride ?? (activeSppg?.ahli_gizi || activeSppg?.pengawas_gizi || "");
 
-  const setQuickPeriod = (preset: "thisWeek" | "lastWeek" | "thisMonth") => {
+  const kabFormatted = (() => {
+    const s = kabupaten.trim().toUpperCase();
+    if (!s) return "";
+    const commaMatch = s.match(/^(.+?),\s*(KABUPATEN|KAB\.?|KOTA)$/i);
+    if (commaMatch) {
+      const city = commaMatch[1].trim();
+      const type = commaMatch[2].toUpperCase().startsWith("KOTA") ? "KOTA" : "KABUPATEN";
+      return `${type} ${city}`;
+    }
+    if (/^(KABUPATEN|KAB\.|KOTA)\s+/i.test(s)) {
+      return s.replace(/^KAB\.?\s+/i, "KABUPATEN ");
+    }
+    return `KABUPATEN ${s}`;
+  })();
+  const cleanKec = kecamatan
+    .trim()
+    .toUpperCase()
+    .replace(/^KEC\.?\s+/i, "")
+    .replace(/,\s*KEC(AMATAN)?\.?$/i, "")
+    .trim();
+  const kecFormatted = cleanKec ? `KEC. ${cleanKec}` : "";
+  const locationLine = [kecFormatted, kabFormatted].filter(Boolean).join(", ");
+
+  const setQuickPeriod = (preset: "thisWeek" | "lastWeek" | "thisMonth" | "activePeriod") => {
     const n = new Date();
+    setActivePreset(preset);
     if (preset === "thisWeek") {
       const day = n.getDay();
       const distToMon = day === 0 ? -6 : 1 - day;
@@ -145,10 +192,13 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
       const lastDay = new Date(n.getFullYear(), n.getMonth() + 1, 0);
       setStartDate(firstDay.toISOString().split("T")[0]);
       setEndDate(lastDay.toISOString().split("T")[0]);
+    } else if (preset === "activePeriod" && activePeriod) {
+      if (activePeriod.start_date) setStartDate(activePeriod.start_date.split("T")[0]);
+      if (activePeriod.end_date) setEndDate(activePeriod.end_date.split("T")[0]);
     }
   };
 
-  // Filter reports by date range and selected SPPG
+  // Filter reports by date range (1 SPPG)
   const filteredReports = useMemo(() => {
     return reports
       .filter((r) => {
@@ -156,12 +206,6 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
         if (!rDate) return false;
         if (startDate && rDate < startDate) return false;
         if (endDate && rDate > endDate) return false;
-
-        if (selectedSppg !== "All") {
-          const sppgName = r.extracted_data?.sppg_name || "";
-          if (sppgName !== selectedSppg) return false;
-        }
-
         return true;
       })
       .sort((a, b) => {
@@ -169,7 +213,28 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
         const dateB = b.tanggal || b.created_at || "";
         return dateA.localeCompare(dateB);
       });
-  }, [reports, startDate, endDate, selectedSppg]);
+  }, [reports, startDate, endDate]);
+
+  const summaryStats = useMemo(() => {
+    let totalBesar = 0;
+    let totalKecil = 0;
+    let totalB3 = 0;
+    let withPhoto = 0;
+    for (const r of filteredReports) {
+      totalBesar += Number(r.porsi_besar || 0);
+      totalKecil += Number(r.porsi_kecil || 0);
+      const b3 = r.extracted_data?.B3;
+      totalB3 += Number(b3?.Balita || 0) + Number(b3?.Bumil || 0) + Number(b3?.Busui || 0);
+      if (r.photo_url) withPhoto += 1;
+    }
+    return {
+      count: filteredReports.length,
+      totalBesar,
+      totalKecil,
+      totalB3,
+      withPhoto,
+    };
+  }, [filteredReports]);
 
   const handlePrint = () => {
     window.print();
@@ -186,6 +251,7 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
           kabupaten={kabupaten}
           kecamatan={kecamatan}
           sppgDetailName={sppgDetailName}
+          namaYayasan={namaYayasan}
           startDate={startDate}
           endDate={endDate}
           namaPengawasGizi={namaPengawasGizi}
@@ -212,8 +278,9 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
     if (filteredReports.length === 0) return;
 
     const headerTitle = `LAPORAN MAKAN BERGIZI GRATIS`;
-    const sppgTitle = `SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) ${toTitleCase(kabupaten || "LOMBOK TIMUR")}`;
-    const locationTitle = `${toTitleCase(kecamatan ? `${kecamatan}, ` : "")}${toTitleCase(sppgDetailName || "SIKUR 02")}`;
+    const sppgTitle = `SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) ${toTitleCase(cleanSppgName)}`;
+    const yayasanTitle = namaYayasan ? toTitleCase(namaYayasan) : "";
+    const locationTitle = locationLine;
     const periodText = `Periode: ${formatTanggalIndo(startDate)} s/d ${formatTanggalIndo(endDate)}`;
 
     let tableRowsHtml = "";
@@ -322,8 +389,9 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
         <div class="WordSection1">
           <div style="text-align: center; margin-bottom: 20px;">
             <h1 style="font-size: 14pt; font-weight: bold; margin: 0 0 4px 0; text-transform: uppercase;">${headerTitle}</h1>
-            <h2 style="font-size: 12pt; font-weight: bold; margin: 0 0 4px 0; text-transform: uppercase;">${sppgTitle}</h2>
-            <h3 style="font-size: 11pt; font-weight: bold; margin: 0 0 6px 0; text-transform: uppercase;">${locationTitle}</h3>
+            <h2 style="font-size: 12pt; font-weight: bold; margin: 0 0 4px 0;">${sppgTitle}</h2>
+            ${yayasanTitle ? `<h3 style="font-size: 11pt; font-weight: bold; margin: 0 0 4px 0;">${yayasanTitle}</h3>` : ""}
+            ${locationTitle ? `<h3 style="font-size: 10.5pt; font-weight: bold; margin: 0 0 6px 0; text-transform: uppercase;">${locationTitle}</h3>` : ""}
             <p style="font-size: 10pt; color: #444444; margin: 0;">${periodText}</p>
           </div>
 
@@ -360,8 +428,8 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
       </html>
     `;
 
-    const blob = new Blob(['\ufeff' + wordDocumentHtml], {
-      type: 'application/msword;charset=utf-8'
+    const blob = new Blob(["\ufeff" + wordDocumentHtml], {
+      type: "application/msword;charset=utf-8",
     });
 
     const fileName = `Laporan_Mingguan_MBG_${startDate}_sd_${endDate}.doc`;
@@ -377,380 +445,441 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
 
   return (
     <div className="space-y-6">
-      {/* Top Filter & Control Panel (Hidden on Print) */}
-      <div className="print:hidden bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] p-5 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-lg font-bold text-[#4e73df] uppercase tracking-wide flex items-center gap-2">
-              <FileText className="w-5 h-5 text-[#4e73df]" />
-              Generator Laporan Mingguan MBG
+      <div className="print:hidden space-y-6">
+        <PageBreadCrumb pageTitle="Laporan Mingguan" />
+
+        {/* STEP 1: FILTER PERIODE & RINGKASAN */}
+        <ComponentCard
+          title="Filter & Ekspor Laporan Mingguan"
+          desc="Pilih rentang tanggal laporan harian, sesuaikan kop bila perlu, lalu unduh atau cetak dokumen resmi BGN."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={filteredReports.length === 0}
+                startIcon={<FileDown className="w-4 h-4 text-brand-700 dark:text-bgn-gold" />}
+                onClick={handleDownloadWord}
+              >
+                Word (.doc)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={filteredReports.length === 0 || isPdfGenerating}
+                startIcon={<Download className="w-4 h-4 text-success-600" />}
+                onClick={handleDownloadPDF}
+              >
+                {isPdfGenerating ? "Membuat PDF..." : "PDF (.pdf)"}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={filteredReports.length === 0}
+                startIcon={<Printer className="w-4 h-4" />}
+                onClick={handlePrint}
+              >
+                Cetak A4
+              </Button>
+            </div>
+          }
+        >
+          {/* Preset & Rentang Tanggal */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 block">
+                Pilih Cepat Rentang Waktu
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: "thisWeek", label: "Minggu Ini" },
+                    { id: "lastWeek", label: "Minggu Lalu" },
+                    { id: "thisMonth", label: "Bulan Ini" },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setQuickPeriod(p.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                      activePreset === p.id
+                        ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                        : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 dark:bg-gray-800/60 dark:text-gray-300 dark:border-gray-700"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                {activePeriod && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickPeriod("activePeriod")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                      activePreset === "activePeriod"
+                        ? "bg-bgn-gold-50 text-bgn-gold-600 border-bgn-gold/50 dark:bg-bgn-gold/15 dark:text-bgn-gold"
+                        : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 dark:bg-gray-800/60 dark:text-gray-300 dark:border-gray-700"
+                    }`}
+                  >
+                    Periode: {activePeriod.name}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[360px]">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-brand-600 dark:text-bgn-gold" />
+                  Tanggal Mulai
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActivePreset("custom");
+                  }}
+                  onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-medium text-gray-800 dark:text-gray-100 focus:border-brand-400 outline-none cursor-pointer"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-brand-600 dark:text-bgn-gold" />
+                  Tanggal Selesai
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActivePreset("custom");
+                  }}
+                  onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-medium text-gray-800 dark:text-gray-100 focus:border-brand-400 outline-none cursor-pointer"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Ringkasan & Toggle Konfigurasi Kop */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge color={summaryStats.count > 0 ? "success" : "warning"}>
+                {summaryStats.count} Hari Laporan
+              </Badge>
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                Porsi Besar:{" "}
+                <strong className="text-gray-800 dark:text-white">
+                  {summaryStats.totalBesar.toLocaleString("id-ID")}
+                </strong>
+                {" · "}Porsi Kecil:{" "}
+                <strong className="text-gray-800 dark:text-white">
+                  {summaryStats.totalKecil.toLocaleString("id-ID")}
+                </strong>
+                {" · "}PMT B3:{" "}
+                <strong className="text-gray-800 dark:text-white">
+                  {summaryStats.totalB3.toLocaleString("id-ID")}
+                </strong>
+                {" · "}Foto:{" "}
+                <strong className="text-gray-800 dark:text-white">
+                  {summaryStats.withPhoto}/{summaryStats.count}
+                </strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowHeaderConfig((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-bgn-gold hover:underline self-start sm:self-auto"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Sesuaikan Kop &amp; Penandatangan</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  showHeaderConfig ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Collapsible Kop & Penandatangan */}
+          {showHeaderConfig && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-brand-600" />
+                  Nama Yayasan
+                </label>
+                <input
+                  type="text"
+                  value={namaYayasan}
+                  onChange={(e) => setYayasanOverride(e.target.value)}
+                  placeholder="Yayasan ..."
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-brand-600" />
+                  Kode / Nama SPPG
+                </label>
+                <input
+                  type="text"
+                  value={sppgDetailName}
+                  onChange={(e) => setSppgDetailOverride(e.target.value)}
+                  placeholder="SIKUR 02"
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-brand-600" />
+                  Kecamatan
+                </label>
+                <input
+                  type="text"
+                  value={kecamatan}
+                  onChange={(e) => setKecamatanOverride(e.target.value.toUpperCase())}
+                  placeholder="SIKUR"
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold uppercase text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-brand-600" />
+                  Kabupaten / Kota
+                </label>
+                <input
+                  type="text"
+                  value={kabupaten}
+                  onChange={(e) => setKabupatenOverride(e.target.value.toUpperCase())}
+                  placeholder="LOMBOK TIMUR"
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold uppercase text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
+                  <UserCheck className="w-3 h-3 text-brand-600" />
+                  Pengawas Gizi SPPG
+                </label>
+                <input
+                  type="text"
+                  value={namaPengawasGizi}
+                  onChange={(e) => setPengawasOverride(e.target.value)}
+                  placeholder="Ns. Fatimah, S.Gz"
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
+                  <UserCheck className="w-3 h-3 text-brand-600" />
+                  Kepala SPPG
+                </label>
+                <input
+                  type="text"
+                  value={namaKepalaSppg}
+                  onChange={(e) => setKepalaOverride(e.target.value)}
+                  placeholder="Drs. Ahmad Hidayat"
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                />
+              </div>
+            </div>
+          )}
+        </ComponentCard>
+      </div>
+
+      {/* STEP 2: REPORT DOCUMENT PREVIEW (A4 FORMAT) */}
+      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+        <div
+          id="printable-weekly-report"
+          className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 md:p-12 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none"
+        >
+          {/* Document Header */}
+          <div className="text-center mb-8 font-serif tracking-wide">
+            <div className="flex items-center justify-center gap-4 mb-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo-bgn.png"
+                alt="Logo BGN"
+                className="w-16 h-16 object-contain print:w-16 print:h-16"
+                onError={(e) => {
+                  (e.target as HTMLElement).style.display = "none";
+                }}
+              />
+            </div>
+            <h1 className="text-lg md:text-xl font-bold text-black leading-snug uppercase">
+              LAPORAN MAKAN BERGIZI GRATIS
+            </h1>
+            <h2 className="text-base md:text-lg font-bold text-black mt-1">
+              SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) {toTitleCase(cleanSppgName)}
             </h2>
-            <p className="text-xs text-[#858796] dark:text-gray-400 mt-1">
-              Rekapitulasi menu harian & nilai gizi sesuai format resmi Badan Gizi Nasional.
+            {namaYayasan && (
+              <h3 className="text-sm md:text-base font-bold text-black mt-1">
+                {toTitleCase(namaYayasan)}
+              </h3>
+            )}
+            {locationLine && (
+              <p className="text-xs md:text-sm font-bold text-black mt-0.5 uppercase">
+                {locationLine}
+              </p>
+            )}
+            <p className="text-xs text-slate-600 font-sans mt-1 tracking-normal">
+              Periode: {formatTanggalIndo(startDate)} s/d {formatTanggalIndo(endDate)}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Unified Download Dropdown Button */}
-            <div className="relative">
-              <button
-                type="button"
-                disabled={isPdfGenerating}
-                onClick={() => setShowDownloadDropdown((prev) => !prev)}
-                className="flex items-center gap-2 px-3.5 py-2 bg-[#1cc88a] hover:bg-[#17a673] disabled:opacity-50 text-white rounded-[0.35rem] font-bold text-xs transition-all shadow-sm"
-              >
-                <Download className="w-4 h-4" />
-                <span>{isPdfGenerating ? "Mengunduh PDF..." : "Download"}</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showDownloadDropdown ? "rotate-180" : ""}`} />
-              </button>
-
-              {showDownloadDropdown && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setShowDownloadDropdown(false)} />
-                  
-                  <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] shadow-xl z-20 overflow-hidden py-1 divide-y divide-[#e3e6f0] dark:divide-gray-700">
-                    <button
-                      type="button"
-                      disabled={isPdfGenerating}
-                      onClick={() => {
-                        setShowDownloadDropdown(false);
-                        handleDownloadPDF();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-[#5a5c69] dark:text-gray-200 hover:bg-[#f8f9fc] dark:hover:bg-gray-700 hover:text-[#4e73df] transition-colors text-left font-bold disabled:opacity-50"
-                    >
-                      <Download className="w-4 h-4 text-[#4e73df]" />
-                      <span>Unduh PDF (.pdf)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowDownloadDropdown(false);
-                        handleDownloadWord();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-[#5a5c69] dark:text-gray-200 hover:bg-[#f8f9fc] dark:hover:bg-gray-700 hover:text-[#1cc88a] transition-colors text-left font-bold"
-                    >
-                      <Download className="w-4 h-4 text-[#1cc88a]" />
-                      <span>Unduh Word (.doc)</span>
-                    </button>
-                  </div>
-                </>
-              )}
+          {/* Report Content Table */}
+          {filteredReports.length === 0 ? (
+            <div className="text-center py-12 border-2 border-dashed border-slate-300 rounded-xl my-6">
+              <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3" />
+              <p className="text-base font-semibold text-slate-600">
+                Tidak ada laporan harian pada rentang tanggal ini.
+              </p>
+              <p className="text-sm text-slate-400 mt-1">
+                Silakan pilih preset periode lain atau sesuaikan tanggal mulai &amp; selesai di atas.
+              </p>
             </div>
+          ) : (
+            <table className="w-full border-collapse border border-black text-sm text-black font-serif">
+              <thead>
+                <tr className="bg-slate-100 font-bold text-center">
+                  <th className="border border-black px-3 py-2 w-[12%] text-center">TGL</th>
+                  <th className="border border-black px-3 py-2 w-[28%] text-left">NAMA MENU</th>
+                  <th className="border border-black px-3 py-2 w-[35%] text-left">NILAI GIZI</th>
+                  <th className="border border-black px-3 py-2 w-[25%] text-center">DOKUMENTASI</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredReports.map((report, idx) => {
+                  const menuItems = (report.menu || "")
+                    .split(/[\n,*•]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
 
-            {/* Dedicated Print Button */}
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex items-center gap-2 px-4 py-2 bg-[#4e73df] hover:bg-[#2e59d9] text-white rounded-[0.35rem] font-bold text-xs transition-all shadow-sm"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak</span>
-            </button>
-          </div>
-        </div>
+                  const gb =
+                    report.extracted_data?.["Porsi Besar"] ||
+                    report.extracted_data?.gizi_besar ||
+                    {};
+                  const gk =
+                    report.extracted_data?.["Porsi Kecil"] ||
+                    report.extracted_data?.gizi_kecil ||
+                    {};
 
-        {/* Quick Period Presets */}
-        <div className="flex items-center gap-2 mb-4">
-          <span className="text-xs font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">Pilih Cepat Periode:</span>
-          <button
-            type="button"
-            onClick={() => setQuickPeriod("thisWeek")}
-            className="px-2.5 py-1 bg-[#4e73df]/10 hover:bg-[#4e73df]/20 text-[#4e73df] border border-[#4e73df]/30 rounded-[0.35rem] text-xs font-bold transition-all"
-          >
-            Minggu Ini
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickPeriod("lastWeek")}
-            className="px-2.5 py-1 bg-[#f8f9fc] dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 text-[#5a5c69] dark:text-gray-300 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] text-xs font-bold transition-all"
-          >
-            Minggu Lalu
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickPeriod("thisMonth")}
-            className="px-2.5 py-1 bg-[#f8f9fc] dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 text-[#5a5c69] dark:text-gray-300 border border-[#e3e6f0] dark:border-gray-700 rounded-[0.35rem] text-xs font-bold transition-all"
-          >
-            Bulan Ini
-          </button>
-        </div>
+                  const gbEnergi = gb.Energi ?? report.energi;
+                  const gbProtein = gb.Protein ?? report.protein;
+                  const gbLemak = gb.Lemak ?? report.lemak;
+                  const gbKh = gb.Karbohidrat ?? report.karbohidrat;
+                  const gbSerat = gb.Serat ?? report.serat;
 
-        {/* Filters Form Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-[#e3e6f0] dark:border-gray-700">
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#4e73df]" />
-              Tanggal Mulai
-            </label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors cursor-pointer"
-            />
-          </div>
+                  const gkEnergi = gk.Energi;
+                  const gkProtein = gk.Protein;
+                  const gkLemak = gk.Lemak;
+                  const gkKh = gk.Karbohidrat;
+                  const gkSerat = gk.Serat;
 
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#4e73df]" />
-              Tanggal Selesai
-            </label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors cursor-pointer"
-            />
-          </div>
+                  return (
+                    <tr key={report.id || idx} className="align-top">
+                      {/* TGL */}
+                      <td className="border border-black px-3 py-3 font-sans text-center whitespace-nowrap text-xs font-semibold">
+                        {formatTanggalIndo(report.tanggal || report.created_at)}
+                      </td>
 
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-[#4e73df]" />
-              Pilih SPPG
-            </label>
-            <select
-              value={selectedSppg}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSelectedSppg(val);
-                if (val !== "All") {
-                  setSppgDetailName(val);
-                }
-              }}
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors cursor-pointer"
-            >
-              <option value="All">Semua SPPG</option>
-              {sppgList.map((sppg, i) => (
-                <option key={sppg.id || i} value={sppg.nama_sppg}>
-                  {sppg.nama_sppg}
-                </option>
-              ))}
-            </select>
-          </div>
+                      {/* NAMA MENU */}
+                      <td className="border border-black px-3 py-3 font-sans">
+                        <ul className="list-disc pl-4 space-y-1 text-xs">
+                          {menuItems.length > 0 ? (
+                            menuItems.map((item, i) => (
+                              <li key={i} className="text-slate-900 leading-snug">
+                                {toTitleCase(item)}
+                              </li>
+                            ))
+                          ) : (
+                            <li className="text-slate-500 italic">-</li>
+                          )}
+                        </ul>
+                      </td>
 
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#4e73df]" />
-              Kabupaten / Kota
-            </label>
-            <input
-              type="text"
-              value={kabupaten}
-              onChange={(e) => setKabupaten(e.target.value.toUpperCase())}
-              placeholder="e.g. LOMBOK TIMUR"
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors uppercase font-bold"
-            />
-          </div>
+                      {/* NILAI GIZI */}
+                      <td className="border border-black px-3 py-3 font-sans text-xs space-y-2">
+                        <div>
+                          <div className="font-bold text-black flex items-center gap-1 mb-0.5">
+                            <span>• Porsi kecil</span>
+                          </div>
+                          <div className="pl-3 text-slate-800 space-y-0.5">
+                            <p>Energi : {gkEnergi != null ? `${gkEnergi} kkal` : "-"}</p>
+                            <p>Protein : {gkProtein != null ? `${gkProtein} gram` : "-"}</p>
+                            <p>Lemak : {gkLemak != null ? `${gkLemak} gram` : "-"}</p>
+                            <p>Karbohidrat : {gkKh != null ? `${gkKh} gram` : "-"}</p>
+                            <p>Serat : {gkSerat != null ? `${gkSerat} gram` : "-"}</p>
+                          </div>
+                        </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#4e73df]" />
-              Kecamatan & Kode SPPG
-            </label>
-            <input
-              type="text"
-              value={sppgDetailName}
-              onChange={(e) => setSppgDetailName(e.target.value)}
-              placeholder="e.g. SIKUR 02"
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors font-bold"
-            />
-          </div>
-        </div>
+                        <div className="pt-1 border-t border-slate-200">
+                          <div className="font-bold text-black flex items-center gap-1 mb-0.5">
+                            <span>• Porsi besar</span>
+                          </div>
+                          <div className="pl-3 text-slate-800 space-y-0.5">
+                            <p>Energi : {gbEnergi != null ? `${gbEnergi} kkal` : "-"}</p>
+                            <p>Protein : {gbProtein != null ? `${gbProtein} gram` : "-"}</p>
+                            <p>Lemak : {gbLemak != null ? `${gbLemak} gram` : "-"}</p>
+                            <p>Karbohidrat : {gbKh != null ? `${gbKh} gram` : "-"}</p>
+                            <p>Serat : {gbSerat != null ? `${gbSerat} gram` : "-"}</p>
+                          </div>
+                        </div>
+                      </td>
 
-        {/* Second Row for Pejabat / Signatures Info */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 mt-3 border-t border-[#e3e6f0] dark:border-gray-700">
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-[#4e73df]" />
-              Nama Pengawas Gizi SPPG
-            </label>
-            <input
-              type="text"
-              value={namaPengawasGizi}
-              onChange={(e) => setNamaPengawasGizi(e.target.value)}
-              placeholder="e.g. Ns. Fatimah, S.Gz"
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-[#5a5c69] dark:text-gray-300 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-[#4e73df]" />
-              Nama Kepala SPPG
-            </label>
-            <input
-              type="text"
-              value={namaKepalaSppg}
-              onChange={(e) => setNamaKepalaSppg(e.target.value)}
-              placeholder="e.g. Drs. Ahmad Hidayat, M.Si"
-              className="w-full bg-[#f8f9fc] dark:bg-gray-900 border border-[#d1d3e2] dark:border-gray-700 rounded-[0.35rem] px-3 py-2 text-xs text-[#5a5c69] dark:text-gray-200 focus:outline-none focus:border-[#bac8f3] transition-colors"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Report Document Preview Container */}
-      <div id="printable-weekly-report" className="print-only-document bg-white text-slate-900 rounded-[0.35rem] p-8 md:p-12 shadow-sm border border-[#e3e6f0] overflow-x-auto print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none">
-        {/* Document Header matching Google Doc template */}
-        <div className="text-center mb-8 font-serif uppercase tracking-wide">
-          <div className="flex items-center justify-center gap-4 mb-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/logo-bgn.png"
-              alt="Logo BGN"
-              className="w-16 h-16 object-contain print:w-16 print:h-16"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = "none";
-              }}
-            />
-          </div>
-          <h1 className="text-lg md:text-xl font-bold text-black leading-snug">
-            LAPORAN MAKAN BERGIZI GRATIS
-          </h1>
-          <h2 className="text-base md:text-lg font-bold text-black mt-1">
-            SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) {kabupaten || "LOMBOK TIMUR"}
-          </h2>
-          <h3 className="text-sm md:text-base font-bold text-black mt-1">
-            {kecamatan ? `${kecamatan}, ` : ""}{sppgDetailName || "SIKUR 02"}
-          </h3>
-          <p className="text-xs text-slate-600 font-sans capitalize mt-1 normal-case tracking-normal">
-            Periode: {formatTanggalIndo(startDate)} s/d {formatTanggalIndo(endDate)}
-          </p>
-        </div>
-
-        {/* Report Content Table */}
-        {filteredReports.length === 0 ? (
-          <div className="text-center py-12 border-2 border-dashed border-slate-300 rounded-xl my-6">
-            <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-            <p className="text-base font-semibold text-slate-600">Tidak ada laporan harian pada rentang tanggal ini.</p>
-            <p className="text-sm text-slate-400 mt-1">Silakan sesuaikan filter tanggal atau tambahkan laporan harian baru.</p>
-          </div>
-        ) : (
-          <table className="w-full border-collapse border border-black text-sm text-black font-serif">
-            <thead>
-              <tr className="bg-slate-100 font-bold text-center">
-                <th className="border border-black px-3 py-2 w-[12%] text-center">TGL</th>
-                <th className="border border-black px-3 py-2 w-[28%] text-left">NAMA MENU</th>
-                <th className="border border-black px-3 py-2 w-[35%] text-left">NILAI GIZI</th>
-                <th className="border border-black px-3 py-2 w-[25%] text-center">DOKUMENTASI</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredReports.map((report, idx) => {
-                const menuItems = (report.menu || "")
-                  .split(/[\n,*•]+/)
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-
-                const gb = report.extracted_data?.["Porsi Besar"] || report.extracted_data?.gizi_besar || {};
-                const gk = report.extracted_data?.["Porsi Kecil"] || report.extracted_data?.gizi_kecil || {};
-
-                const gbEnergi = gb.Energi ?? report.energi;
-                const gbProtein = gb.Protein ?? report.protein;
-                const gbLemak = gb.Lemak ?? report.lemak;
-                const gbKh = gb.Karbohidrat ?? report.karbohidrat;
-                const gbSerat = gb.Serat ?? report.serat;
-
-                const gkEnergi = gk.Energi;
-                const gkProtein = gk.Protein;
-                const gkLemak = gk.Lemak;
-                const gkKh = gk.Karbohidrat;
-                const gkSerat = gk.Serat;
-
-                return (
-                  <tr key={report.id || idx} className="align-top">
-                    {/* TGL */}
-                    <td className="border border-black px-3 py-3 font-sans text-center whitespace-nowrap text-xs font-semibold">
-                      {formatTanggalIndo(report.tanggal || report.created_at)}
-                    </td>
-
-                    {/* NAMA MENU */}
-                    <td className="border border-black px-3 py-3 font-sans">
-                      <ul className="list-disc pl-4 space-y-1 text-xs">
-                        {menuItems.length > 0 ? (
-                          menuItems.map((item, i) => (
-                            <li key={i} className="text-slate-900 leading-snug">
-                              {toTitleCase(item)}
-                            </li>
-                          ))
+                      {/* DOKUMENTASI */}
+                      <td className="border border-black px-2 py-3 text-center align-middle font-sans">
+                        {report.photo_url ? (
+                          <div className="flex justify-center items-center">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={report.photo_url}
+                              alt={`Dokumentasi ${report.tanggal}`}
+                              className="max-h-40 max-w-full rounded border border-slate-200 object-cover shadow-sm print:max-h-36"
+                            />
+                          </div>
                         ) : (
-                          <li className="text-slate-500 italic">-</li>
+                          <div className="h-28 flex flex-col items-center justify-center text-slate-400 text-xs italic bg-slate-50 border border-dashed border-slate-200 rounded">
+                            <span>Tidak Ada Foto</span>
+                          </div>
                         )}
-                      </ul>
-                    </td>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
 
-                    {/* NILAI GIZI */}
-                    <td className="border border-black px-3 py-3 font-sans text-xs space-y-2">
-                      <div>
-                        <div className="font-bold text-black flex items-center gap-1 mb-0.5">
-                          <span>• Porsi kecil</span>
-                        </div>
-                        <div className="pl-3 text-slate-800 space-y-0.5">
-                          <p>Energi : {gkEnergi != null ? `${gkEnergi} kkal` : "-"}</p>
-                          <p>Protein : {gkProtein != null ? `${gkProtein} gram` : "-"}</p>
-                          <p>Lemak : {gkLemak != null ? `${gkLemak} gram` : "-"}</p>
-                          <p>Karbohidrat : {gkKh != null ? `${gkKh} gram` : "-"}</p>
-                          <p>Serat : {gkSerat != null ? `${gkSerat} gram` : "-"}</p>
-                        </div>
-                      </div>
-
-                      <div className="pt-1 border-t border-slate-200">
-                        <div className="font-bold text-black flex items-center gap-1 mb-0.5">
-                          <span>• Porsi besar</span>
-                        </div>
-                        <div className="pl-3 text-slate-800 space-y-0.5">
-                          <p>Energi : {gbEnergi != null ? `${gbEnergi} kkal` : "-"}</p>
-                          <p>Protein : {gbProtein != null ? `${gbProtein} gram` : "-"}</p>
-                          <p>Lemak : {gbLemak != null ? `${gbLemak} gram` : "-"}</p>
-                          <p>Karbohidrat : {gbKh != null ? `${gbKh} gram` : "-"}</p>
-                          <p>Serat : {gbSerat != null ? `${gbSerat} gram` : "-"}</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* DOKUMENTASI */}
-                    <td className="border border-black px-2 py-3 text-center align-middle font-sans">
-                      {report.photo_url ? (
-                        <div className="flex justify-center items-center">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={report.photo_url}
-                            alt={`Dokumentasi ${report.tanggal}`}
-                            className="max-h-40 max-w-full rounded border border-slate-200 object-cover shadow-sm print:max-h-36"
-                          />
-                        </div>
-                      ) : (
-                        <div className="h-28 flex flex-col items-center justify-center text-slate-400 text-xs italic bg-slate-50 border border-dashed border-slate-200 rounded">
-                          <span>Tidak Ada Foto</span>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-
-        {/* Footer / Signature Block */}
-        {filteredReports.length > 0 && (
-          <div className="mt-12 grid grid-cols-2 gap-8 text-center font-serif text-xs text-black print:mt-8 print:break-inside-avoid">
-            <div>
-              <p className="mb-16">Pengawas Gizi SPPG</p>
-              <p className="font-bold border-b border-black inline-block px-4 pb-0.5 min-w-[200px]">
-                ( {namaPengawasGizi ? toTitleCase(namaPengawasGizi) : "............................................"} )
-              </p>
+          {/* Footer / Signature Block */}
+          {filteredReports.length > 0 && (
+            <div className="mt-12 grid grid-cols-2 gap-8 text-center font-serif text-xs text-black print:mt-8 print:break-inside-avoid">
+              <div>
+                <p className="mb-16">Pengawas Gizi SPPG</p>
+                <p className="font-bold border-b border-black inline-block px-4 pb-0.5 min-w-[200px]">
+                  ( {namaPengawasGizi ? toTitleCase(namaPengawasGizi) : "............................................"} )
+                </p>
+              </div>
+              <div>
+                <p className="mb-16">Kepala SPPG</p>
+                <p className="font-bold border-b border-black inline-block px-4 pb-0.5 min-w-[200px]">
+                  ( {namaKepalaSppg ? toTitleCase(namaKepalaSppg) : "............................................"} )
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="mb-16">Kepala SPPG</p>
-              <p className="font-bold border-b border-black inline-block px-4 pb-0.5 min-w-[200px]">
-                ( {namaKepalaSppg ? toTitleCase(namaKepalaSppg) : "............................................"} )
-              </p>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

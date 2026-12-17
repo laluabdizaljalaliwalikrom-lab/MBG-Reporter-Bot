@@ -1,78 +1,94 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
-  Archive,
-  BookOpen,
+  Calendar,
   CheckCircle2,
   ClipboardCheck,
-  PackageCheck,
+  FileSpreadsheet,
+  FileText,
+  HeartPulse,
   Plus,
+  Printer,
   RefreshCw,
+  Search,
+  ShoppingCart,
   Trash2,
-  Utensils,
+  UserCheck,
+  Users,
+  Wallet,
 } from "lucide-react";
-import SbPageHeader from "@/components/ui/SbPageHeader";
-import SbCard from "@/components/ui/SbCard";
-import SbTable from "@/components/ui/SbTable";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
+import ComponentCard from "@/components/common/ComponentCard";
+import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
+import { usePeriod } from "@/context/PeriodContext";
+import masterOperasionalRaw from "@/data/master_barang_operasional.json";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 
-interface LogbookItem {
+interface MasterOpsItem {
+  id: number;
+  kode: string;
+  nama_barang: string;
+  satuan: string;
+  kategori: string;
+  harga_satuan: number;
+}
+
+interface SupplierItem {
   id: string;
-  tanggal: string;
-  nama_menu: string;
-  jam_mulai: string;
-  jam_selesai: string;
-  suhu_matang: string;
-  petugas: string;
+  nama_supplier: string;
+}
+
+interface OpsPoItemRow {
+  tanggal?: string;
+  nama_bahan: string;
+  qty: number;
+  satuan: string;
+  harga_satuan: number;
+  subtotal: number;
+}
+
+interface OpsPurchaseOrder {
+  id: string;
+  nomor_po: string;
+  sppg_id?: string | null;
+  period_id?: string | null;
+  id_sppg?: string;
+  kepada: string;
+  tanggal_po: string;
+  items: OpsPoItemRow[];
+  total: number;
   status: string;
-  catatan: string;
+  catatan?: string | null;
 }
 
-interface OrganoleptikItem {
+interface AttendanceRow {
   id: string;
+  nama_relawan: string;
   tanggal: string;
-  nama_menu: string;
-  warna: string;
-  aroma: string;
-  rasa: string;
-  tekstur: string;
-  kelayakan: string;
-  penguji: string;
-}
-
-interface SampelItem {
-  id: string;
-  tanggal: string;
-  kode_sampel: string;
-  nama_menu: string;
-  jam_simpan: string;
-  suhu_simpan: string;
-  petugas: string;
+  clock_in: string;
+  clock_out: string;
   status: string;
+  catatan?: string;
 }
 
-interface WasteItem {
+interface PayrollSlipRow {
   id: string;
-  tanggal: string;
-  jenis_limbah: string;
-  berat_kg: number;
-  penanganan: string;
-  petugas: string;
-}
-
-interface LpbpItem {
-  id: string;
-  tanggal: string;
-  nomor_lpbp: string;
-  supplier: string;
-  total_nilai: number;
+  nama_relawan: string;
+  jabatan: string;
+  hari_hadir: number;
+  tarif_harian: number;
+  total_insentif: number;
   status: string;
-  penerima: string;
-  catatan: string;
+  created_at?: string;
+}
+
+interface UserItem {
+  id: string;
+  nama_lengkap: string;
+  status?: string;
 }
 
 interface OperasionalTabProps {
@@ -80,546 +96,1478 @@ interface OperasionalTabProps {
   showToast: ToastCallback;
 }
 
+const MASTER_OPS_ITEMS: MasterOpsItem[] = Array.isArray(masterOperasionalRaw)
+  ? (masterOperasionalRaw as MasterOpsItem[])
+  : [];
+
+const ROMAN_MONTHS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+function buildDefaultNotaNumber(existingCount: number): string {
+  const now = new Date();
+  const seq = String(existingCount + 1).padStart(3, "0");
+  const roman = ROMAN_MONTHS[now.getMonth()] || "XII";
+  return `${seq}/NP-OPS/SPPG/${roman}/${now.getFullYear()}`;
+}
+
+function formatRupiah(val: number): string {
+  return `Rp ${Math.round(val || 0).toLocaleString("id-ID")}`;
+}
+
+function formatKabupaten(raw?: string | null): string {
+  const s = (raw || "").trim().toUpperCase();
+  if (!s) return "";
+  const commaMatch = s.match(/^(.+?),\s*(KABUPATEN|KAB\.?|KOTA)$/i);
+  if (commaMatch) {
+    const city = commaMatch[1].trim();
+    const type = commaMatch[2].toUpperCase().startsWith("KOTA") ? "KOTA" : "KABUPATEN";
+    return `${type} ${city}`;
+  }
+  if (/^(KABUPATEN|KAB\.|KOTA)\s+/i.test(s)) {
+    return s.replace(/^KAB\.?\s+/i, "KABUPATEN ");
+  }
+  return `KABUPATEN ${s}`;
+}
+
 export default function OperasionalTab({ sppgList, showToast }: OperasionalTabProps) {
-  const [subTab, setSubTab] = useState<"logbook" | "organoleptik" | "sampel" | "lpbp" | "sampah">("logbook");
-  const [loading, setLoading] = useState(false);
-  const [needsMigration, setNeedsMigration] = useState(false);
-
-  const [logbooks, setLogbooks] = useState<LogbookItem[]>([]);
-  const [organoleptik, setOrganoleptik] = useState<OrganoleptikItem[]>([]);
-  const [sampel, setSampel] = useState<SampelItem[]>([]);
-  const [waste, setWaste] = useState<WasteItem[]>([]);
-  const [lpbp, setLpbp] = useState<LpbpItem[]>([]);
-
+  const { periods, activePeriod, activePeriodId, refreshPeriods } = usePeriod();
+  const activeSppg = sppgList[0] || null;
   const today = new Date().toISOString().split("T")[0];
 
-  const [logForm, setLogForm] = useState({
-    tanggal: today,
-    nama_menu: "",
-    jam_mulai: "03:00",
-    jam_selesai: "06:30",
-    suhu_matang: "78°C",
-    petugas: "",
-    status: "Berjalan",
-    catatan: "",
-  });
+  // Top-level Dapur Online /operations tabs
+  const [mainTab, setMainTab] = useState<"belanja" | "gaji" | "laporan">("belanja");
 
-  const [orgForm, setOrgForm] = useState({
-    tanggal: today,
-    nama_menu: "",
-    warna: "Cerah & Menarik",
-    aroma: "Sedap / Normal",
-    rasa: "Enak / Sesuai Standar",
-    tekstur: "Empuk / Matang Merata",
-    kelayakan: "Layak",
-    penguji: "",
-  });
+  // Belanja Barang subtabs
+  const [belanjaSubTab, setBelanjaSubTab] = useState<"buat" | "daftar">("buat");
+  const [daftarFilter, setDaftarFilter] = useState<"draft" | "bku">("draft");
+  const [poSearch, setPoSearch] = useState("");
+  const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
 
-  const [sampelForm, setSampelForm] = useState({
-    tanggal: today,
-    kode_sampel: `SMP-${today.replace(/-/g, "")}-01`,
-    nama_menu: "",
-    jam_simpan: "07:00",
-    suhu_simpan: "4°C",
-    petugas: "",
-  });
+  // Gaji subtabs
+  const [gajiSubTab, setGajiSubTab] = useState<"kehadiran" | "penggajian">("kehadiran");
+  const [payrollSubTab, setPayrollSubTab] = useState<"upah" | "validasi" | "kesehatan">("upah");
 
-  const [wasteForm, setWasteForm] = useState({
-    tanggal: today,
-    jenis_limbah: "Organik",
-    berat_kg: 0,
-    penanganan: "Kompos / Pakan Ternak",
-    petugas: "",
-  });
+  // Data states
+  const [loading, setLoading] = useState(false);
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
+  const [opsPos, setOpsPos] = useState<OpsPurchaseOrder[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
+  const [payrollSlips, setPayrollSlips] = useState<PayrollSlipRow[]>([]);
+  const [users, setUsers] = useState<UserItem[]>([]);
 
-  const [lpbpForm, setLpbpForm] = useState({
-    tanggal: today,
-    nomor_lpbp: `LPBP-${today.replace(/-/g, "")}-01`,
-    supplier: "",
-    total_nilai: 0,
-    status: "Diterima",
-    penerima: "",
-    catatan: "",
-  });
+  // Form: Buat Nota Pesanan Operasional
+  const [poSupplier, setPoSupplier] = useState("");
+  const [poNomor, setPoNomor] = useState(() => buildDefaultNotaNumber(0));
+  const [poTanggal, setPoTanggal] = useState(today);
+  const [poKeterangan, setPoKeterangan] = useState("");
+  const [poRows, setPoRows] = useState<OpsPoItemRow[]>([
+    { tanggal: today, nama_bahan: "", qty: 1, satuan: "Pcs", harga_satuan: 0, subtotal: 0 },
+  ]);
+  const [savingPo, setSavingPo] = useState(false);
 
-  const fetchAll = useCallback(async () => {
+  // Filter: Rekap Kehadiran & Penggajian
+  const [attDate, setAttDate] = useState(today);
+  const [attSearch, setAttSearch] = useState("");
+  const [payrollSearch, setPayrollSearch] = useState("");
+  const [healthFundOverride, setHealthFundOverride] = useState<number | null>(null);
+  const [savingHealthFund, setSavingHealthFund] = useState(false);
+
+  // Filter: Laporan Biaya Operasional
+  const [reportPeriodIdOverride, setReportPeriodIdOverride] = useState<string | null>(null);
+  const [reportJenis, setReportJenis] = useState<"all" | "barang" | "gaji">("all");
+  const [reportStartOverride, setReportStartOverride] = useState<string | null>(null);
+  const [reportEndOverride, setReportEndOverride] = useState<string | null>(null);
+
+  const healthFundInput = healthFundOverride ?? (Number(activePeriod?.health_fund) || 0);
+  const reportPeriodId = reportPeriodIdOverride ?? (activePeriod?.id || "");
+  const reportStart = reportStartOverride ?? (activePeriod?.start_date?.split("T")[0] || today);
+  const reportEnd = reportEndOverride ?? (activePeriod?.end_date?.split("T")[0] || today);
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [lRes, oRes, sRes, wRes, pRes] = await Promise.all([
-        fetch("/api/operasional/logbooks").then((r) => r.json()),
-        fetch("/api/operasional/organoleptik").then((r) => r.json()),
-        fetch("/api/operasional/sampel").then((r) => r.json()),
-        fetch("/api/operasional/sampah").then((r) => r.json()),
-        fetch("/api/operasional/lpbp").then((r) => r.json()),
+      const [poRes, supRes, attRes, finRes, usrRes] = await Promise.all([
+        fetch("/api/purchase-orders").then((r) => r.json()),
+        fetch("/api/sistem/suppliers").then((r) => r.json()),
+        fetch(`/api/absensi/relawan?tanggal=${attDate}`).then((r) => r.json()),
+        fetch("/api/keuangan").then((r) => r.json()),
+        fetch("/api/sistem/users").then((r) => r.json()),
       ]);
 
-      setNeedsMigration(Boolean(lRes.needsMigration || oRes.needsMigration || sRes.needsMigration || wRes.needsMigration || pRes.needsMigration));
+      if (poRes?.status === "success" && Array.isArray(poRes.data)) {
+        const onlyOps = (poRes.data as OpsPurchaseOrder[]).filter(
+          (p) => p.id_sppg === "OPERASIONAL" || (p.nomor_po || "").includes("/NP-OPS/")
+        );
+        setOpsPos(onlyOps);
+        setPoNomor((prev) =>
+          prev.startsWith("001/NP-OPS/") ? buildDefaultNotaNumber(onlyOps.length) : prev
+        );
+      }
 
-      if (lRes.status === "success") setLogbooks(lRes.data || []);
-      if (oRes.status === "success") setOrganoleptik(oRes.data || []);
-      if (sRes.status === "success") setSampel(sRes.data || []);
-      if (wRes.status === "success") setWaste(wRes.data || []);
-      if (pRes.status === "success") setLpbp(pRes.data || []);
+      if (supRes?.status === "success" && Array.isArray(supRes.data)) {
+        setSuppliers(supRes.data);
+      }
+      if (attRes?.status === "success" && Array.isArray(attRes.data)) {
+        setAttendance(attRes.data);
+      }
+      if (finRes?.status === "success" && finRes.data) {
+        setPayrollSlips(Array.isArray(finRes.data.payroll) ? finRes.data.payroll : []);
+      }
+      if (usrRes?.status === "success" && Array.isArray(usrRes.data)) {
+        setUsers(usrRes.data);
+      }
     } catch {
-      showToast("Gagal memuat data operasional dapur.", "error");
+      showToast("Gagal memuat data modul operasional.", "error");
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [attDate, showToast]);
 
   useEffect(() => {
-    const t = setTimeout(() => void fetchAll(), 0);
+    const t = setTimeout(() => {
+      void loadAll();
+    }, 0);
     return () => clearTimeout(t);
-  }, [fetchAll]);
+  }, [loadAll]);
 
-  const sppgId = sppgList[0]?.id || null;
+  // ── BELANJA BARANG HANDLERS ──────────────────────────────────────────────
+  const handleAddPoRow = () => {
+    setPoRows((prev) => [
+      ...prev,
+      { tanggal: poTanggal, nama_bahan: "", qty: 1, satuan: "Pcs", harga_satuan: 0, subtotal: 0 },
+    ]);
+  };
 
-  const postItem = async (url: string, payload: Record<string, unknown>, label: string, reset?: () => void) => {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, sppg_id: sppgId }),
+  const handleRemovePoRow = (idx: number) => {
+    setPoRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  };
+
+  const handlePoRowChange = (idx: number, field: keyof OpsPoItemRow, value: string | number) => {
+    setPoRows((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const next = { ...row, [field]: value };
+        if (field === "nama_bahan") {
+          const matched = MASTER_OPS_ITEMS.find(
+            (m) => m.nama_barang.toLowerCase() === String(value).trim().toLowerCase()
+          );
+          if (matched) {
+            next.satuan = matched.satuan || row.satuan;
+            if (matched.harga_satuan > 0 && !row.harga_satuan) {
+              next.harga_satuan = matched.harga_satuan;
+            }
+          }
+        }
+        const qtyNum = Number(next.qty) || 0;
+        const priceNum = Number(next.harga_satuan) || 0;
+        next.subtotal = qtyNum * priceNum;
+        return next;
+      })
+    );
+  };
+
+  const poGrandTotal = useMemo(
+    () => poRows.reduce((sum, r) => sum + (Number(r.subtotal) || 0), 0),
+    [poRows]
+  );
+
+  const handleCreateOpsPo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validItems = poRows.filter((r) => r.nama_bahan.trim() && Number(r.qty) > 0);
+    if (validItems.length === 0) {
+      showToast("Tambahkan minimal 1 barang operasional dengan jumlah > 0.", "error");
+      return;
+    }
+
+    setSavingPo(true);
+    try {
+      const res = await fetch("/api/purchase-orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nomor_po: poNomor.trim() || buildDefaultNotaNumber(opsPos.length),
+          sppg_id: activeSppg?.id || null,
+          period_id: activePeriodId || null,
+          sppg_nama: activeSppg?.nama_sppg || "SPPG",
+          id_sppg: "OPERASIONAL",
+          nama_yayasan: activeSppg?.yayasan_name || "",
+          kepada: poSupplier.trim() || "Tanpa Supplier",
+          tanggal_po: poTanggal,
+          items: validItems,
+          total: poGrandTotal,
+          status: "DRAFT",
+          catatan: poKeterangan.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Draft Nota Pesanan Operasional berhasil dibuat!", "success");
+        setPoRows([{ tanggal: today, nama_bahan: "", qty: 1, satuan: "Pcs", harga_satuan: 0, subtotal: 0 }]);
+        setPoKeterangan("");
+        setPoNomor(buildDefaultNotaNumber(opsPos.length + 1));
+        setBelanjaSubTab("daftar");
+        setDaftarFilter("draft");
+        loadAll();
+      } else {
+        showToast(json.message || "Gagal membuat nota pesanan.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menyimpan nota pesanan.", "error");
+    } finally {
+      setSavingPo(false);
+    }
+  };
+
+  const handleSahkanPo = async (targets: OpsPurchaseOrder[]) => {
+    if (targets.length === 0) return;
+    setLoading(true);
+    try {
+      for (const po of targets) {
+        await fetch("/api/purchase-orders", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: po.id, status: "DISAHKAN" }),
+        });
+
+        await fetch("/api/keuangan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sppg_id: activeSppg?.id || null,
+            tanggal: po.tanggal_po || today,
+            nomor_bukti: po.nomor_po,
+            buku_pembantu: "bp_operasional",
+            tipe: "KELUAR",
+            uraian: `Belanja Barang Operasional (${po.kepada})${po.catatan ? ` - ${po.catatan}` : ""}`,
+            penerima_dana: po.kepada,
+            nominal: Number(po.total) || 0,
+          }),
+        });
+      }
+      showToast(`${targets.length} Nota Pesanan disahkan ke BKU!`, "success");
+      setSelectedDraftIds([]);
+      loadAll();
+    } catch {
+      showToast("Gagal mengesahkan nota ke BKU.", "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeletePo = async (id: string) => {
+    try {
+      const res = await fetch(`/api/purchase-orders?id=${id}`, { method: "DELETE" });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Nota pesanan berhasil dihapus.", "success");
+        setSelectedDraftIds((prev) => prev.filter((x) => x !== id));
+        loadAll();
+      }
+    } catch {
+      showToast("Gagal menghapus nota pesanan.", "error");
+    }
+  };
+
+  const filteredPos = useMemo(() => {
+    return opsPos.filter((po) => {
+      const isBku = po.status === "DISAHKAN" || po.status === "APPROVED";
+      if (daftarFilter === "draft" && isBku) return false;
+      if (daftarFilter === "bku" && !isBku) return false;
+      if (poSearch.trim()) {
+        const q = poSearch.toLowerCase();
+        return (
+          (po.nomor_po || "").toLowerCase().includes(q) ||
+          (po.kepada || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
     });
-    const json = await res.json();
-    if (res.ok && json.status === "success") {
-      showToast(`${label} berhasil disimpan.`, "success");
-      reset?.();
-      void fetchAll();
-    } else {
-      showToast(json.message || `Gagal menyimpan ${label}.`, "error");
+  }, [opsPos, daftarFilter, poSearch]);
+
+  // ── GAJI & KEHADIRAN HANDLERS ────────────────────────────────────────────
+  const handleAbsenMasal = async () => {
+    const existingNames = new Set(attendance.map((a) => a.nama_relawan.toLowerCase().trim()));
+    const missingUsers = users.filter(
+      (u) => u.nama_lengkap && !existingNames.has(u.nama_lengkap.toLowerCase().trim())
+    );
+    if (missingUsers.length === 0) {
+      showToast("Semua relawan sudah memiliki log kehadiran pada tanggal ini.", "success");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/absensi/relawan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: missingUsers.map((u) => ({
+            sppg_id: activeSppg?.id || null,
+            user_id: u.id,
+            nama_relawan: u.nama_lengkap,
+            tanggal: attDate,
+            clock_in: "04:00",
+            clock_out: "12:00",
+            status: "Hadir",
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast(`Absen masal berhasil untuk ${missingUsers.length} relawan!`, "success");
+        loadAll();
+      } else {
+        showToast(json.message || "Gagal absen masal.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat absen masal.", "error");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const deleteItem = async (url: string, id: string, label: string) => {
-    if (!confirm(`Hapus ${label} ini?`)) return;
-    const res = await fetch(`${url}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast(`${label} dihapus.`, "success");
-      void fetchAll();
+  const handleDeleteAttendance = async (id: string) => {
+    try {
+      await fetch(`/api/absensi/relawan?id=${id}`, { method: "DELETE" });
+      showToast("Log kehadiran dihapus.", "success");
+      loadAll();
+    } catch {
+      showToast("Gagal menghapus log kehadiran.", "error");
     }
   };
 
-  const handleFinishLogbook = async (item: LogbookItem) => {
-    const res = await fetch("/api/operasional/logbooks", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id, status: "Selesai", jam_selesai: new Date().toTimeString().slice(0, 5) }),
-    });
-    if (res.ok) {
-      showToast("Logbook ditandai Selesai.", "success");
-      void fetchAll();
+  const handleGeneratePayroll = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/keuangan/payroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sppg_id: activeSppg?.id || null }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast(json.message || "Perhitungan gaji berhasil!", "success");
+        loadAll();
+      } else {
+        showToast(json.message || "Gagal menghitung gaji.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menghitung gaji.", "error");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleDestroySample = async (item: SampelItem) => {
-    const res = await fetch("/api/operasional/sampel", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id, status: "Dimusnahkan" }),
-    });
-    if (res.ok) {
-      showToast("Status sampel diperbarui menjadi Dimusnahkan.", "info");
-      void fetchAll();
+  const handleValidateSlip = async (slip: PayrollSlipRow) => {
+    try {
+      const res = await fetch("/api/keuangan/payroll", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: slip.id, status: "Disahkan" }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast(`Slip gaji ${slip.nama_relawan} divalidasi!`, "success");
+        loadAll();
+      }
+    } catch {
+      showToast("Gagal memvalidasi slip gaji.", "error");
     }
   };
+
+  const handleSaveHealthFund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePeriodId) {
+      showToast("Pilih periode aktif terlebih dahulu.", "error");
+      return;
+    }
+    setSavingHealthFund(true);
+    try {
+      const res = await fetch("/api/sistem/periods", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: activePeriodId, health_fund: Number(healthFundInput) || 0 }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Dana Kesehatan periode berhasil disimpan!", "success");
+        await refreshPeriods();
+      } else {
+        showToast(json.message || "Gagal menyimpan dana kesehatan.", "error");
+      }
+    } catch {
+      showToast("Gagal menyimpan pengaturan dana kesehatan.", "error");
+    } finally {
+      setSavingHealthFund(false);
+    }
+  };
+
+  const handleExportPayrollCsv = () => {
+    if (payrollSlips.length === 0) return;
+    const header = ["Nama Relawan", "Posisi Kerja", "Hari Hadir", "Tarif / Hari", "Total Insentif", "Status"];
+    const rows = payrollSlips.map((s) => [
+      `"${s.nama_relawan}"`,
+      `"${s.jabatan}"`,
+      s.hari_hadir,
+      s.tarif_harian,
+      s.total_insentif,
+      `"${s.status}"`,
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Penggajian_Relawan_${today}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ── LAPORAN BIAYA OPERASIONAL PERIODE ────────────────────────────────────
+  const reportRows = useMemo(() => {
+    const items: {
+      tanggal: string;
+      uraian: string;
+      volume: number;
+      satuan: string;
+      harga_satuan: number;
+      total: number;
+      jenis: "barang" | "gaji";
+    }[] = [];
+
+    if (reportJenis === "all" || reportJenis === "barang") {
+      opsPos
+        .filter((po) => po.status === "DISAHKAN" || po.status === "APPROVED")
+        .filter((po) => {
+          const d = po.tanggal_po || "";
+          if (reportStart && d < reportStart) return false;
+          if (reportEnd && d > reportEnd) return false;
+          return true;
+        })
+        .forEach((po) => {
+          if (Array.isArray(po.items) && po.items.length > 0) {
+            po.items.forEach((it) => {
+              items.push({
+                tanggal: it.tanggal || po.tanggal_po,
+                uraian: `${it.nama_bahan} (${po.nomor_po})`,
+                volume: Number(it.qty) || 0,
+                satuan: it.satuan || "Unit",
+                harga_satuan: Number(it.harga_satuan) || 0,
+                total: Number(it.subtotal) || 0,
+                jenis: "barang",
+              });
+            });
+          } else {
+            items.push({
+              tanggal: po.tanggal_po,
+              uraian: `Belanja Operasional ${po.nomor_po} - ${po.kepada}`,
+              volume: 1,
+              satuan: "Nota",
+              harga_satuan: Number(po.total) || 0,
+              total: Number(po.total) || 0,
+              jenis: "barang",
+            });
+          }
+        });
+    }
+
+    if (reportJenis === "all" || reportJenis === "gaji") {
+      payrollSlips
+        .filter((s) => s.status !== "Draft")
+        .forEach((s) => {
+          items.push({
+            tanggal: (s.created_at || today).split("T")[0],
+            uraian: `Honorarium Relawan: ${s.nama_relawan} (${s.jabatan})`,
+            volume: Number(s.hari_hadir) || 0,
+            satuan: "Hari",
+            harga_satuan: Number(s.tarif_harian) || 0,
+            total: Number(s.total_insentif) || 0,
+            jenis: "gaji",
+          });
+        });
+    }
+
+    return items.sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  }, [opsPos, payrollSlips, reportJenis, reportStart, reportEnd, today]);
+
+  const reportSummary = useMemo(() => {
+    const barang = reportRows
+      .filter((r) => r.jenis === "barang")
+      .reduce((sum, r) => sum + r.total, 0);
+    const gaji = reportRows
+      .filter((r) => r.jenis === "gaji")
+      .reduce((sum, r) => sum + r.total, 0);
+    return { barang, gaji, total: barang + gaji };
+  }, [reportRows]);
+
+  const cleanSppgName = (activeSppg?.nama_sppg || "SPPG").replace(/^SPPG\s+/i, "").trim();
+  const locationLine = [
+    activeSppg?.address_district ? `KEC. ${activeSppg.address_district.toUpperCase()}` : "",
+    formatKabupaten(activeSppg?.address_city),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <div className="space-y-6">
-      <SbPageHeader
-        title="Operasional Dapur & Mutu"
-        subtitle="Logbook produksi, uji organoleptik, bank sampel 2×24 jam, LPBP penerimaan barang, dan pengelolaan limbah."
-        icon={<Utensils className="w-5 h-5" />}
-        actions={
-          <button
-            type="button"
-            onClick={fetchAll}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Muat Ulang</span>
-          </button>
-        }
-      />
+      <div className="print:hidden space-y-6">
+        <PageBreadCrumb pageTitle="Pengeluaran Operasional" />
 
-      {needsMigration && (
-        <div className="rounded-2xl border border-bgn-gold/50 bg-bgn-gold-50 dark:bg-bgn-gold/10 p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-bgn-gold-600 dark:text-bgn-gold shrink-0 mt-0.5" />
-          <div className="text-xs text-gray-700 dark:text-gray-200">
-            <p className="font-bold text-bgn-navy dark:text-bgn-gold">Tabel Fase 3 Belum Dibuat di Supabase</p>
-            <p>Jalankan blok SQL <code className="font-mono font-bold">FASE 3: Operasional Dapur</code> pada <code className="font-mono font-bold">schema.sql</code> di Supabase SQL Editor (pilih Run without RLS).</p>
+        {/* HEADER & 3 MAIN TABS (DAPUR ONLINE PARITY) */}
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-gray-800 dark:text-white">
+              Pengeluaran Operasional
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              Kelola belanja barang non-makanan dan validasi beban tenaga kerja/gaji relawan.
+            </p>
+          </div>
+
+          <div className="inline-flex flex-wrap gap-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
+            {[
+              { id: "belanja", label: "Belanja Barang", icon: <ShoppingCart className="w-4 h-4" /> },
+              { id: "gaji", label: "Gaji", icon: <Users className="w-4 h-4" /> },
+              { id: "laporan", label: "Laporan", icon: <FileText className="w-4 h-4" /> },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMainTab(t.id as typeof mainTab)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  mainTab === t.id
+                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
+                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+                }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            ))}
           </div>
         </div>
-      )}
 
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: "logbook", label: "Logbook Dapur", icon: <BookOpen className="w-4 h-4" /> },
-          { id: "organoleptik", label: "Uji Organoleptik", icon: <ClipboardCheck className="w-4 h-4" /> },
-          { id: "sampel", label: "Bank Sampel Makanan", icon: <Archive className="w-4 h-4" /> },
-          { id: "lpbp", label: "LPBP Barang Masuk", icon: <PackageCheck className="w-4 h-4" /> },
-          { id: "sampah", label: "Pengelolaan Limbah", icon: <Trash2 className="w-4 h-4" /> },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSubTab(t.id as typeof subTab)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-              subTab === t.id
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50"
-            }`}
-          >
-            {t.icon}
-            <span>{t.label}</span>
-          </button>
-        ))}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* TAB 1: BELANJA BARANG                                           */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainTab === "belanja" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBelanjaSubTab("buat")}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  belanjaSubTab === "buat"
+                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                }`}
+              >
+                Buat Nota Pesanan
+              </button>
+              <button
+                type="button"
+                onClick={() => setBelanjaSubTab("daftar")}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-2 ${
+                  belanjaSubTab === "daftar"
+                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                }`}
+              >
+                <span>Daftar Nota Pesanan</span>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200">
+                  {opsPos.length}
+                </span>
+              </button>
+            </div>
+
+            {belanjaSubTab === "buat" ? (
+              <ComponentCard
+                title="Buat Draft Nota Pesanan Operasional"
+                desc="Input pengadaan barang non-makanan (gas, sabun, APD, ATK, dll.) secara manual."
+              >
+                <form onSubmit={handleCreateOpsPo} className="space-y-5">
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Supplier
+                      </label>
+                      <input
+                        list="ops-suppliers-list"
+                        value={poSupplier}
+                        onChange={(e) => setPoSupplier(e.target.value)}
+                        placeholder="Pilih / Cari Supplier..."
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                      />
+                      <datalist id="ops-suppliers-list">
+                        {suppliers.map((s) => (
+                          <option key={s.id} value={s.nama_supplier} />
+                        ))}
+                      </datalist>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Nomor Bukti
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={poNomor}
+                        onChange={(e) => setPoNomor(e.target.value)}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-semibold text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Tanggal
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={poTanggal}
+                        onChange={(e) => setPoTanggal(e.target.value)}
+                        onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400 cursor-pointer"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Keterangan Tambahan
+                      </label>
+                      <input
+                        type="text"
+                        value={poKeterangan}
+                        onChange={(e) => setPoKeterangan(e.target.value)}
+                        placeholder="Untuk kebutuhan 1 minggu ke depan"
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Daftar Barang Table */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wider">
+                        Daftar Barang Operasional
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        startIcon={<Plus className="w-3.5 h-3.5" />}
+                        onClick={handleAddPoRow}
+                      >
+                        Tambah Baris
+                      </Button>
+                    </div>
+
+                    <datalist id="ops-master-barang-list">
+                      {MASTER_OPS_ITEMS.map((item) => (
+                        <option key={item.id} value={item.nama_barang}>
+                          {item.satuan} · {item.kategori}
+                        </option>
+                      ))}
+                    </datalist>
+
+                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                            <th className="px-3 py-2.5">Tanggal</th>
+                            <th className="px-3 py-2.5 min-w-[220px]">Nama Barang</th>
+                            <th className="px-3 py-2.5 w-24">Qty</th>
+                            <th className="px-3 py-2.5 w-24">Satuan</th>
+                            <th className="px-3 py-2.5 w-36">Harga Satuan (Rp)</th>
+                            <th className="px-3 py-2.5 text-right w-32">Subtotal</th>
+                            <th className="px-3 py-2.5 text-center w-14">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {poRows.map((row, idx) => (
+                            <tr key={idx}>
+                              <td className="p-2">
+                                <input
+                                  type="date"
+                                  value={row.tanggal || poTanggal}
+                                  onChange={(e) => handlePoRowChange(idx, "tanggal", e.target.value)}
+                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs"
+                                />
+                              </td>
+                              <td className="p-2">
+                                <input
+                                  list="ops-master-barang-list"
+                                  value={row.nama_bahan}
+                                  onChange={(e) => handlePoRowChange(idx, "nama_bahan", e.target.value)}
+                                  placeholder="Pilih / Cari Barang..."
+                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2.5 py-1.5 text-xs"
+                                />
+                              </td>
+                              <td className="p-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  value={row.qty}
+                                  onChange={(e) => handlePoRowChange(idx, "qty", Number(e.target.value))}
+                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs text-right"
+                                />
+                              </td>
+                              <td className="p-2">
+                                <input
+                                  type="text"
+                                  value={row.satuan}
+                                  onChange={(e) => handlePoRowChange(idx, "satuan", e.target.value)}
+                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs"
+                                />
+                              </td>
+                              <td className="p-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={row.harga_satuan}
+                                  onChange={(e) => handlePoRowChange(idx, "harga_satuan", Number(e.target.value))}
+                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs text-right font-mono"
+                                />
+                              </td>
+                              <td className="p-2 text-right font-mono font-semibold text-gray-800 dark:text-white">
+                                {formatRupiah(row.subtotal)}
+                              </td>
+                              <td className="p-2 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePoRow(idx)}
+                                  className="p-1.5 rounded-lg text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10"
+                                  title="Hapus baris"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-gray-800">
+                    <div className="text-sm font-bold text-gray-800 dark:text-white">
+                      Total Estimasi:{" "}
+                      <span className="font-mono text-brand-700 dark:text-bgn-gold">
+                        {formatRupiah(poGrandTotal)}
+                      </span>
+                    </div>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={savingPo}
+                      startIcon={savingPo ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                    >
+                      {savingPo ? "Menyimpan..." : "Buat Nota Pesanan"}
+                    </Button>
+                  </div>
+                </form>
+              </ComponentCard>
+            ) : (
+              <ComponentCard
+                title="Daftar Nota Pesanan Operasional"
+                desc="Kelola draft nota pesanan dan pengesahan ke Buku Kas Umum (BKU)."
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setDaftarFilter("draft")}
+                        className={`px-3 py-1.5 rounded-md transition-colors ${
+                          daftarFilter === "draft"
+                            ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                            : "text-gray-500"
+                        }`}
+                      >
+                        Draft Nota Pesanan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDaftarFilter("bku")}
+                        className={`px-3 py-1.5 rounded-md transition-colors ${
+                          daftarFilter === "bku"
+                            ? "bg-white dark:bg-gray-700 text-success-600 dark:text-bgn-green shadow-xs"
+                            : "text-gray-500"
+                        }`}
+                      >
+                        Nota Disahkan (BKU)
+                      </button>
+                    </div>
+                  </div>
+                }
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="relative w-full sm:w-72">
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={poSearch}
+                      onChange={(e) => setPoSearch(e.target.value)}
+                      placeholder="Cari nomor bukti atau supplier..."
+                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                    />
+                  </div>
+
+                  {daftarFilter === "draft" && selectedDraftIds.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      startIcon={<CheckCircle2 className="w-4 h-4" />}
+                      onClick={() =>
+                        handleSahkanPo(opsPos.filter((p) => selectedDraftIds.includes(p.id)))
+                      }
+                    >
+                      Sahkan {selectedDraftIds.length} Draft ke BKU
+                    </Button>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                        {daftarFilter === "draft" && (
+                          <th className="px-3 py-3 w-10 text-center">
+                            <input
+                              type="checkbox"
+                              checked={
+                                filteredPos.length > 0 &&
+                                filteredPos.every((p) => selectedDraftIds.includes(p.id))
+                              }
+                              onChange={(e) =>
+                                setSelectedDraftIds(
+                                  e.target.checked ? filteredPos.map((p) => p.id) : []
+                                )
+                              }
+                            />
+                          </th>
+                        )}
+                        <th className="px-4 py-3">Nomor Bukti</th>
+                        <th className="px-4 py-3">Supplier</th>
+                        <th className="px-4 py-3">Tanggal</th>
+                        <th className="px-4 py-3 text-right">Total Nominal</th>
+                        <th className="px-4 py-3 text-center">Status</th>
+                        <th className="px-4 py-3 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {filteredPos.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={daftarFilter === "draft" ? 7 : 6}
+                            className="py-10 text-center text-gray-500 dark:text-gray-400"
+                          >
+                            Belum ada nota pesanan pada kategori ini.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredPos.map((po) => (
+                          <tr key={po.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                            {daftarFilter === "draft" && (
+                              <td className="px-3 py-3 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedDraftIds.includes(po.id)}
+                                  onChange={(e) =>
+                                    setSelectedDraftIds((prev) =>
+                                      e.target.checked
+                                        ? [...prev, po.id]
+                                        : prev.filter((id) => id !== po.id)
+                                    )
+                                  }
+                                />
+                              </td>
+                            )}
+                            <td className="px-4 py-3 font-mono font-semibold text-gray-800 dark:text-white">
+                              {po.nomor_po}
+                            </td>
+                            <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                              {po.kepada}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-400">
+                              {po.tanggal_po}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">
+                              {formatRupiah(po.total)}
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <Badge
+                                color={
+                                  po.status === "DISAHKAN" || po.status === "APPROVED"
+                                    ? "success"
+                                    : "warning"
+                                }
+                              >
+                                {po.status === "DISAHKAN" || po.status === "APPROVED"
+                                  ? "Disahkan BKU"
+                                  : "Draft"}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {daftarFilter === "draft" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSahkanPo([po])}
+                                    className="px-2.5 py-1.5 rounded-lg bg-success-600 hover:bg-success-700 text-white text-[11px] font-semibold"
+                                  >
+                                    Sahkan BKU
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePo(po.id)}
+                                  className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                                  title="Hapus"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </ComponentCard>
+            )}
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* TAB 2: GAJI (REKAP KEHADIRAN & PENGGAJIAN RELAWAN)              */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainTab === "gaji" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setGajiSubTab("kehadiran")}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  gajiSubTab === "kehadiran"
+                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                }`}
+              >
+                Rekap Kehadiran
+              </button>
+              <button
+                type="button"
+                onClick={() => setGajiSubTab("penggajian")}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  gajiSubTab === "penggajian"
+                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                }`}
+              >
+                Penggajian Relawan
+              </button>
+            </div>
+
+            {gajiSubTab === "kehadiran" ? (
+              <ComponentCard
+                title="Daftar Log Kehadiran Relawan"
+                desc="Pantau jam masuk/pulang atau lakukan Absen Masal untuk tanggal operasional."
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="date"
+                      value={attDate}
+                      onChange={(e) => setAttDate(e.target.value)}
+                      onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
+                      className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 text-xs font-semibold"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setAttDate(today)}
+                    >
+                      Reset
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      startIcon={<UserCheck className="w-4 h-4" />}
+                      onClick={handleAbsenMasal}
+                    >
+                      Absen Masal
+                    </Button>
+                  </div>
+                }
+              >
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={attSearch}
+                    onChange={(e) => setAttSearch(e.target.value)}
+                    placeholder="Cari nama relawan..."
+                    className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                  />
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                        <th className="px-4 py-3">Nama Relawan</th>
+                        <th className="px-4 py-3">Tanggal</th>
+                        <th className="px-4 py-3">Jam Masuk</th>
+                        <th className="px-4 py-3">Jam Pulang</th>
+                        <th className="px-4 py-3 text-center">Status</th>
+                        <th className="px-4 py-3 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {attendance
+                        .filter((a) =>
+                          !attSearch.trim()
+                            ? true
+                            : a.nama_relawan.toLowerCase().includes(attSearch.toLowerCase())
+                        )
+                        .map((a) => (
+                          <tr key={a.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                            <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                              {a.nama_relawan}
+                            </td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                              {a.tanggal}
+                            </td>
+                            <td className="px-4 py-3 font-mono">{a.clock_in || "-"}</td>
+                            <td className="px-4 py-3 font-mono">{a.clock_out || "-"}</td>
+                            <td className="px-4 py-3 text-center">
+                              <Badge color={a.status === "Hadir" ? "success" : "warning"}>
+                                {a.status}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAttendance(a.id)}
+                                className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                                title="Hapus"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      {attendance.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-gray-500">
+                            Belum ada log kehadiran pada tanggal {attDate}. Klik{" "}
+                            <strong>Absen Masal</strong> untuk mengisi otomatis.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </ComponentCard>
+            ) : (
+              <ComponentCard
+                title="Penggajian Relawan"
+                desc="Daftar upah, validasi gaji ke jurnal, dan pengaturan dana kesehatan periode."
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={payrollSlips.length === 0}
+                      startIcon={<FileSpreadsheet className="w-4 h-4 text-success-600" />}
+                      onClick={handleExportPayrollCsv}
+                    >
+                      Unduh Excel ERP
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={loading}
+                      startIcon={<ClipboardCheck className="w-4 h-4" />}
+                      onClick={handleGeneratePayroll}
+                    >
+                      Validasi Gaji
+                    </Button>
+                  </div>
+                }
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
+                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                    {[
+                      { id: "upah", label: "Daftar Upah" },
+                      { id: "validasi", label: "Cek List Validasi" },
+                      { id: "kesehatan", label: "Dana Kesehatan" },
+                    ].map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setPayrollSubTab(st.id as typeof payrollSubTab)}
+                        className={`px-3 py-1.5 rounded-md transition-colors ${
+                          payrollSubTab === st.id
+                            ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                            : "text-gray-500"
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {payrollSubTab !== "kesehatan" && (
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={payrollSearch}
+                        onChange={(e) => setPayrollSearch(e.target.value)}
+                        placeholder="Cari nama relawan..."
+                        className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {payrollSubTab === "kesehatan" ? (
+                  <form onSubmit={handleSaveHealthFund} className="max-w-md space-y-4 py-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-brand-700 dark:text-bgn-gold">
+                      <HeartPulse className="w-4 h-4" />
+                      <span>
+                        Pengaturan Dana Kesehatan Periode:{" "}
+                        {activePeriod ? activePeriod.name : "Belum dipilih"}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Nominal Dana Kesehatan (Rp)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={healthFundInput}
+                        onChange={(e) => setHealthFundOverride(Number(e.target.value))}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-sm font-mono font-bold outline-none focus:border-brand-400"
+                      />
+                    </div>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={savingHealthFund}
+                    >
+                      {savingHealthFund ? "Menyimpan..." : "Simpan Pengaturan"}
+                    </Button>
+                  </form>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                          <th className="px-4 py-3">Nama Relawan</th>
+                          <th className="px-4 py-3">Posisi Kerja</th>
+                          <th className="px-4 py-3 text-center">Total Kehadiran</th>
+                          <th className="px-4 py-3 text-right">Tarif / Hari</th>
+                          <th className="px-4 py-3 text-right">Total Gaji</th>
+                          <th className="px-4 py-3 text-center">Status</th>
+                          {payrollSubTab === "upah" && <th className="px-4 py-3 text-right">Aksi</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        {payrollSlips
+                          .filter((s) =>
+                            payrollSubTab === "validasi" ? s.status !== "Draft" : true
+                          )
+                          .filter((s) =>
+                            !payrollSearch.trim()
+                              ? true
+                              : s.nama_relawan.toLowerCase().includes(payrollSearch.toLowerCase())
+                          )
+                          .map((s) => (
+                            <tr key={s.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                              <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                                {s.nama_relawan}
+                              </td>
+                              <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                                {s.jabatan}
+                              </td>
+                              <td className="px-4 py-3 text-center font-semibold">
+                                {s.hari_hadir} hari
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono">
+                                {formatRupiah(s.tarif_harian)}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">
+                                {formatRupiah(s.total_insentif)}
+                              </td>
+                              <td className="px-4 py-3 text-center">
+                                <Badge color={s.status === "Draft" ? "warning" : "success"}>
+                                  {s.status}
+                                </Badge>
+                              </td>
+                              {payrollSubTab === "upah" && (
+                                <td className="px-4 py-3 text-right">
+                                  {s.status === "Draft" ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleValidateSlip(s)}
+                                      className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                                    >
+                                      Sahkan
+                                    </button>
+                                  ) : (
+                                    <span className="text-[11px] text-success-600 font-semibold">
+                                      Tervalidasi
+                                    </span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        {payrollSlips.length === 0 && (
+                          <tr>
+                            <td colSpan={7} className="py-10 text-center text-gray-500">
+                              Belum ada data slip gaji. Klik <strong>Validasi Gaji</strong> untuk menghitung otomatis dari absensi.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </ComponentCard>
+            )}
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* TAB 3: LAPORAN BIAYA OPERASIONAL PERIODE                        */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainTab === "laporan" && (
+          <div className="space-y-5">
+            <ComponentCard
+              title="Laporan Biaya Operasional Periode"
+              desc="Rekapitulasi belanja barang operasional dan honorarium relawan siap cetak."
+              actions={
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
+                    onClick={loadAll}
+                  >
+                    Refresh
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    startIcon={<Printer className="w-4 h-4" />}
+                    onClick={() => window.print()}
+                  >
+                    Unduh PDF / Cetak
+                  </Button>
+                </div>
+              }
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                    Periode
+                  </label>
+                  <select
+                    value={reportPeriodId}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      setReportPeriodIdOverride(pid);
+                      const found = periods.find((p) => p.id === pid);
+                      if (found) {
+                        if (found.start_date) setReportStartOverride(found.start_date.split("T")[0]);
+                        if (found.end_date) setReportEndOverride(found.end_date.split("T")[0]);
+                      }
+                    }}
+                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                  >
+                    <option value="">Semua Periode</option>
+                    {periods.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                    Jenis Pengeluaran
+                  </label>
+                  <select
+                    value={reportJenis}
+                    onChange={(e) => setReportJenis(e.target.value as typeof reportJenis)}
+                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                  >
+                    <option value="all">Semua Jenis</option>
+                    <option value="barang">Belanja Barang &amp; Jasa</option>
+                    <option value="gaji">Honorarium / Gaji Relawan</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1 flex items-center gap-1">
+                    <Calendar className="w-3 h-3" /> Tgl Mulai
+                  </label>
+                  <input
+                    type="date"
+                    value={reportStart}
+                    onChange={(e) => setReportStartOverride(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1 flex items-center gap-1">
+                    <Calendar className="w-3 h-3" /> Tgl Selesai
+                  </label>
+                  <input
+                    type="date"
+                    value={reportEnd}
+                    onChange={(e) => setReportEndOverride(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* 3 SUMMARY CARDS */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
+                  <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block">
+                    Belanja Barang &amp; Jasa Operasional
+                  </span>
+                  <span className="text-lg font-bold text-gray-900 dark:text-white font-mono mt-1 block">
+                    {formatRupiah(reportSummary.barang)}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
+                  <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block">
+                    Honorarium / Gaji Relawan
+                  </span>
+                  <span className="text-lg font-bold text-gray-900 dark:text-white font-mono mt-1 block">
+                    {formatRupiah(reportSummary.gaji)}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/60 dark:bg-brand-500/10 p-4">
+                  <span className="text-[11px] font-semibold text-brand-700 dark:text-bgn-gold flex items-center gap-1">
+                    <Wallet className="w-3.5 h-3.5" />
+                    Total Biaya Operasional (1 Periode)
+                  </span>
+                  <span className="text-lg font-bold text-brand-800 dark:text-white font-mono mt-1 block">
+                    {formatRupiah(reportSummary.total)}
+                  </span>
+                </div>
+              </div>
+            </ComponentCard>
+          </div>
+        )}
       </div>
 
-      {/* 1. LOGBOOK DAPUR */}
-      {subTab === "logbook" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Catat Logbook Dapur" subtitle="Kontrol proses memasak harian">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void postItem("/api/operasional/logbooks", logForm, "Logbook", () =>
-                    setLogForm((p) => ({ ...p, nama_menu: "", catatan: "" }))
-                  );
-                }}
-                className="space-y-3"
-              >
-                <input type="date" required value={logForm.tanggal} onChange={(e) => setLogForm({ ...logForm, tanggal: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="text" required placeholder="Nama Menu Hari Ini" value={logForm.nama_menu} onChange={(e) => setLogForm({ ...logForm, nama_menu: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <div className="grid grid-cols-3 gap-2">
-                  <input type="text" placeholder="Mulai" value={logForm.jam_mulai} onChange={(e) => setLogForm({ ...logForm, jam_mulai: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                  <input type="text" placeholder="Selesai" value={logForm.jam_selesai} onChange={(e) => setLogForm({ ...logForm, jam_selesai: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                  <input type="text" placeholder="Suhu" value={logForm.suhu_matang} onChange={(e) => setLogForm({ ...logForm, suhu_matang: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                </div>
-                <input type="text" placeholder="Petugas / Kepala Dapur" value={logForm.petugas} onChange={(e) => setLogForm({ ...logForm, petugas: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <button type="submit" className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white">
-                  <Plus className="w-4 h-4" /> Simpan Logbook
-                </button>
-              </form>
-            </SbCard>
-          </div>
-          <div className="lg:col-span-8">
-            <SbCard title="Riwayat Logbook Dapur" subtitle={`${logbooks.length} catatan`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Tanggal & Menu</th>
-                      <th className="px-4 py-3">Jam & Suhu</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {logbooks.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada catatan logbook.</td></tr>
-                    ) : logbooks.map((l) => (
-                      <tr key={l.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-gray-900 dark:text-white block">{l.nama_menu}</span>
-                          <span className="text-[11px] text-gray-400">{l.tanggal} • {l.petugas || "Dapur SPPG"}</span>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[11px]">{l.jam_mulai}–{l.jam_selesai} ({l.suhu_matang})</td>
-                        <td className="px-4 py-3"><Badge color={l.status === "Selesai" ? "success" : "warning"}>{l.status}</Badge></td>
-                        <td className="px-4 py-3 text-right space-x-1">
-                          {l.status !== "Selesai" && (
-                            <button type="button" onClick={() => handleFinishLogbook(l)} className="p-1.5 rounded-lg text-success-600 hover:bg-success-50" title="Tandai Selesai">
-                              <CheckCircle2 className="w-4 h-4" />
-                            </button>
-                          )}
-                          <button type="button" onClick={() => deleteItem("/api/operasional/logbooks", l.id, "logbook")} className="p-1.5 rounded-lg text-error-500 hover:bg-error-50">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
+      {/* PRINTABLE OFFICIAL REPORT PREVIEW (SHOWN IN TAB LAPORAN) */}
+      {mainTab === "laporan" && (
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 md:p-10 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+            <div className="text-center mb-6 font-serif">
+              <h1 className="text-base md:text-lg font-bold text-black uppercase">
+                LAPORAN BIAYA OPERASIONAL PERIODE
+              </h1>
+              <h2 className="text-sm md:text-base font-bold text-black mt-0.5">
+                SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) {cleanSppgName}
+              </h2>
+              {activeSppg?.yayasan_name && (
+                <p className="text-xs md:text-sm font-bold text-black mt-0.5">
+                  {activeSppg.yayasan_name}
+                </p>
+              )}
+              {locationLine && (
+                <p className="text-xs font-bold text-black uppercase mt-0.5">{locationLine}</p>
+              )}
+              <p className="text-xs text-slate-600 font-sans mt-1">
+                Periode: {reportStart} s/d {reportEnd}
+              </p>
+            </div>
 
-      {/* 2. UJI ORGANOLEPTIK */}
-      {subTab === "organoleptik" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Input Uji Organoleptik" subtitle="Pemeriksaan mutu sebelum distribusi">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void postItem("/api/operasional/organoleptik", orgForm, "Uji Organoleptik", () =>
-                    setOrgForm((p) => ({ ...p, nama_menu: "" }))
-                  );
-                }}
-                className="space-y-3"
-              >
-                <input type="date" required value={orgForm.tanggal} onChange={(e) => setOrgForm({ ...orgForm, tanggal: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="text" required placeholder="Nama Menu Diuji" value={orgForm.nama_menu} onChange={(e) => setOrgForm({ ...orgForm, nama_menu: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <div className="grid grid-cols-2 gap-2">
-                  <input type="text" placeholder="Warna" value={orgForm.warna} onChange={(e) => setOrgForm({ ...orgForm, warna: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                  <input type="text" placeholder="Aroma" value={orgForm.aroma} onChange={(e) => setOrgForm({ ...orgForm, aroma: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                  <input type="text" placeholder="Rasa" value={orgForm.rasa} onChange={(e) => setOrgForm({ ...orgForm, rasa: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                  <input type="text" placeholder="Tekstur" value={orgForm.tekstur} onChange={(e) => setOrgForm({ ...orgForm, tekstur: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                </div>
-                <select value={orgForm.kelayakan} onChange={(e) => setOrgForm({ ...orgForm, kelayakan: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-bold">
-                  <option value="Layak">Layak Distribusi</option>
-                  <option value="Tidak Layak">Tidak Layak (Perlu Koreksi)</option>
-                </select>
-                <input type="text" placeholder="Nama Penguji (Ahli Gizi)" value={orgForm.penguji} onChange={(e) => setOrgForm({ ...orgForm, penguji: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <button type="submit" className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white">
-                  <Plus className="w-4 h-4" /> Simpan Hasil Uji
-                </button>
-              </form>
-            </SbCard>
-          </div>
-          <div className="lg:col-span-8">
-            <SbCard title="Hasil Uji Organoleptik" subtitle={`${organoleptik.length} pengujian`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Tanggal & Menu</th>
-                      <th className="px-4 py-3">Penilaian (W/A/R/T)</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
+            <table className="w-full border-collapse border border-black text-xs text-black">
+              <thead>
+                <tr className="bg-slate-100 font-bold text-center">
+                  <th className="border border-black px-2 py-2 w-10">No</th>
+                  <th className="border border-black px-2 py-2 w-24">Tanggal</th>
+                  <th className="border border-black px-3 py-2 text-left">Uraian</th>
+                  <th className="border border-black px-2 py-2 w-16">Volume</th>
+                  <th className="border border-black px-2 py-2 w-20">Satuan</th>
+                  <th className="border border-black px-2 py-2 w-28 text-right">Harga Satuan (Rp)</th>
+                  <th className="border border-black px-2 py-2 w-32 text-right">Total (Rp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reportRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="border border-black py-8 text-center text-slate-500">
+                      Belum ada transaksi operasional disahkan pada rentang tanggal ini.
+                    </td>
+                  </tr>
+                ) : (
+                  reportRows.map((r, i) => (
+                    <tr key={i}>
+                      <td className="border border-black px-2 py-2 text-center">{i + 1}</td>
+                      <td className="border border-black px-2 py-2 text-center whitespace-nowrap">
+                        {r.tanggal}
+                      </td>
+                      <td className="border border-black px-3 py-2">{r.uraian}</td>
+                      <td className="border border-black px-2 py-2 text-center">{r.volume}</td>
+                      <td className="border border-black px-2 py-2 text-center">{r.satuan}</td>
+                      <td className="border border-black px-2 py-2 text-right font-mono">
+                        {Math.round(r.harga_satuan).toLocaleString("id-ID")}
+                      </td>
+                      <td className="border border-black px-2 py-2 text-right font-mono font-semibold">
+                        {Math.round(r.total).toLocaleString("id-ID")}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {organoleptik.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada hasil uji organoleptik.</td></tr>
-                    ) : organoleptik.map((o) => (
-                      <tr key={o.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-gray-900 dark:text-white block">{o.nama_menu}</span>
-                          <span className="text-[11px] text-gray-400">{o.tanggal} • Penguji: {o.penguji || "-"}</span>
-                        </td>
-                        <td className="px-4 py-3 text-[11px] text-gray-600 dark:text-gray-300">{o.warna}, {o.aroma}, {o.rasa}, {o.tekstur}</td>
-                        <td className="px-4 py-3"><Badge color={o.kelayakan === "Layak" ? "success" : "error"}>{o.kelayakan}</Badge></td>
-                        <td className="px-4 py-3 text-right">
-                          <button type="button" onClick={() => deleteItem("/api/operasional/organoleptik", o.id, "uji organoleptik")} className="p-1.5 rounded-lg text-error-500 hover:bg-error-50">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
+                  ))
+                )}
+                <tr className="bg-slate-50 font-bold">
+                  <td colSpan={6} className="border border-black px-3 py-2 text-right">
+                    TOTAL BIAYA OPERASIONAL
+                  </td>
+                  <td className="border border-black px-2 py-2 text-right font-mono">
+                    {formatRupiah(reportSummary.total)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
 
-      {/* 3. BANK SAMPEL MAKANAN */}
-      {subTab === "sampel" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Simpan Sampel Makanan" subtitle="Standar keamanan pangan 2×24 jam">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void postItem("/api/operasional/sampel", sampelForm, "Sampel Makanan", () =>
-                    setSampelForm((p) => ({ ...p, nama_menu: "" }))
-                  );
-                }}
-                className="space-y-3"
-              >
-                <input type="date" required value={sampelForm.tanggal} onChange={(e) => setSampelForm({ ...sampelForm, tanggal: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="text" required placeholder="Kode Sampel" value={sampelForm.kode_sampel} onChange={(e) => setSampelForm({ ...sampelForm, kode_sampel: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-mono" />
-                <input type="text" required placeholder="Nama Menu" value={sampelForm.nama_menu} onChange={(e) => setSampelForm({ ...sampelForm, nama_menu: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <div className="grid grid-cols-2 gap-2">
-                  <input type="text" placeholder="Jam Simpan" value={sampelForm.jam_simpan} onChange={(e) => setSampelForm({ ...sampelForm, jam_simpan: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                  <input type="text" placeholder="Suhu" value={sampelForm.suhu_simpan} onChange={(e) => setSampelForm({ ...sampelForm, suhu_simpan: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2.5 py-2 text-xs" />
-                </div>
-                <input type="text" placeholder="Petugas" value={sampelForm.petugas} onChange={(e) => setSampelForm({ ...sampelForm, petugas: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <button type="submit" className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white">
-                  <Plus className="w-4 h-4" /> Simpan Sampel
-                </button>
-              </form>
-            </SbCard>
-          </div>
-          <div className="lg:col-span-8">
-            <SbCard title="Daftar Bank Sampel Makanan" subtitle={`${sampel.length} sampel`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Kode & Menu</th>
-                      <th className="px-4 py-3">Penyimpanan</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {sampel.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada sampel makanan.</td></tr>
-                    ) : sampel.map((s) => (
-                      <tr key={s.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-mono font-bold text-brand-700 dark:text-bgn-gold block">{s.kode_sampel}</span>
-                          <span className="font-semibold text-gray-800 dark:text-gray-200">{s.nama_menu}</span>
-                        </td>
-                        <td className="px-4 py-3 text-[11px] text-gray-500">{s.tanggal} {s.jam_simpan} ({s.suhu_simpan})</td>
-                        <td className="px-4 py-3"><Badge color={s.status === "Disimpan" ? "info" : "light"}>{s.status}</Badge></td>
-                        <td className="px-4 py-3 text-right space-x-1">
-                          {s.status === "Disimpan" && (
-                            <button type="button" onClick={() => handleDestroySample(s)} className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-[10px] font-bold">
-                              Musnahkan
-                            </button>
-                          )}
-                          <button type="button" onClick={() => deleteItem("/api/operasional/sampel", s.id, "sampel")} className="p-1.5 rounded-lg text-error-500 hover:bg-error-50">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
-
-      {/* 4. LPBP BARANG MASUK */}
-      {subTab === "lpbp" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Buat LPBP" subtitle="Laporan Penerimaan Barang Pangan">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void postItem("/api/operasional/lpbp", lpbpForm, "LPBP", () =>
-                    setLpbpForm((p) => ({ ...p, supplier: "", total_nilai: 0, catatan: "" }))
-                  );
-                }}
-                className="space-y-3"
-              >
-                <input type="date" required value={lpbpForm.tanggal} onChange={(e) => setLpbpForm({ ...lpbpForm, tanggal: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="text" required placeholder="Nomor LPBP" value={lpbpForm.nomor_lpbp} onChange={(e) => setLpbpForm({ ...lpbpForm, nomor_lpbp: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-mono" />
-                <input type="text" placeholder="Nama Supplier" value={lpbpForm.supplier} onChange={(e) => setLpbpForm({ ...lpbpForm, supplier: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="number" min="0" placeholder="Total Nilai (Rp)" value={lpbpForm.total_nilai} onChange={(e) => setLpbpForm({ ...lpbpForm, total_nilai: Number(e.target.value) || 0 })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <select value={lpbpForm.status} onChange={(e) => setLpbpForm({ ...lpbpForm, status: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-bold">
-                  <option value="Diterima">Diterima Lengkap</option>
-                  <option value="Ada Selisih">Ada Selisih / Kurang</option>
-                </select>
-                <input type="text" placeholder="Petugas Penerima" value={lpbpForm.penerima} onChange={(e) => setLpbpForm({ ...lpbpForm, penerima: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <button type="submit" className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white">
-                  <Plus className="w-4 h-4" /> Simpan LPBP
-                </button>
-              </form>
-            </SbCard>
-          </div>
-          <div className="lg:col-span-8">
-            <SbCard title="Daftar LPBP" subtitle={`${lpbp.length} penerimaan`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">No. LPBP & Supplier</th>
-                      <th className="px-4 py-3 text-right">Nilai</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {lpbp.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada catatan LPBP.</td></tr>
-                    ) : lpbp.map((p) => (
-                      <tr key={p.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-mono font-bold text-gray-900 dark:text-white block">{p.nomor_lpbp}</span>
-                          <span className="text-[11px] text-gray-400">{p.tanggal} • {p.supplier || "-"}</span>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold">Rp {Number(p.total_nilai || 0).toLocaleString("id-ID")}</td>
-                        <td className="px-4 py-3"><Badge color={p.status === "Diterima" ? "success" : "warning"}>{p.status}</Badge></td>
-                        <td className="px-4 py-3 text-right">
-                          <button type="button" onClick={() => deleteItem("/api/operasional/lpbp", p.id, "LPBP")} className="p-1.5 rounded-lg text-error-500 hover:bg-error-50">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
-
-      {/* 5. PENGELOLAAN LIMBAH / SAMPAH */}
-      {subTab === "sampah" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Catat Limbah Dapur" subtitle="Monitoring sampah organik & anorganik">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void postItem("/api/operasional/sampah", wasteForm, "Catatan Limbah", () =>
-                    setWasteForm((p) => ({ ...p, berat_kg: 0 }))
-                  );
-                }}
-                className="space-y-3"
-              >
-                <input type="date" required value={wasteForm.tanggal} onChange={(e) => setWasteForm({ ...wasteForm, tanggal: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <select value={wasteForm.jenis_limbah} onChange={(e) => setWasteForm({ ...wasteForm, jenis_limbah: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs">
-                  <option value="Organik">Limbah Organik (Sisa Sayur/Makanan)</option>
-                  <option value="Anorganik">Limbah Anorganik (Plastik/Kardus)</option>
-                  <option value="Minyak Jelantah">Minyak Jelantah</option>
-                </select>
-                <input type="number" step="0.1" min="0" placeholder="Berat (kg)" value={wasteForm.berat_kg} onChange={(e) => setWasteForm({ ...wasteForm, berat_kg: Number(e.target.value) || 0 })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="text" placeholder="Metode Penanganan" value={wasteForm.penanganan} onChange={(e) => setWasteForm({ ...wasteForm, penanganan: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <input type="text" placeholder="Petugas" value={wasteForm.petugas} onChange={(e) => setWasteForm({ ...wasteForm, petugas: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                <button type="submit" className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white">
-                  <Plus className="w-4 h-4" /> Simpan Catatan Limbah
-                </button>
-              </form>
-            </SbCard>
-          </div>
-          <div className="lg:col-span-8">
-            <SbCard title="Riwayat Pengelolaan Limbah" subtitle={`${waste.length} catatan`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Tanggal & Jenis</th>
-                      <th className="px-4 py-3 text-right">Berat (kg)</th>
-                      <th className="px-4 py-3">Penanganan</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {waste.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada catatan limbah dapur.</td></tr>
-                    ) : waste.map((w) => (
-                      <tr key={w.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-gray-900 dark:text-white block">{w.jenis_limbah}</span>
-                          <span className="text-[11px] text-gray-400">{w.tanggal} • {w.petugas || "-"}</span>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold">{w.berat_kg} kg</td>
-                        <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{w.penanganan || "-"}</td>
-                        <td className="px-4 py-3 text-right">
-                          <button type="button" onClick={() => deleteItem("/api/operasional/sampah", w.id, "catatan limbah")} className="p-1.5 rounded-lg text-error-500 hover:bg-error-50">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
+            <div className="mt-10 grid grid-cols-2 gap-8 text-center font-serif text-xs text-black print:break-inside-avoid">
+              <div>
+                <p className="mb-14">Kepala SPPG</p>
+                <p className="font-bold border-b border-black inline-block px-4 pb-0.5 min-w-[180px]">
+                  {activeSppg?.kepala_sppg || "................................"}
+                </p>
+              </div>
+              <div>
+                <p className="mb-14">Pengawas Keuangan / Akuntan</p>
+                <p className="font-bold border-b border-black inline-block px-4 pb-0.5 min-w-[180px]">
+                  {activeSppg?.akuntan || "................................"}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       )}

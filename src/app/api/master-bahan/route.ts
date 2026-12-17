@@ -71,39 +71,80 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") || "").trim().toLowerCase();
   const type = searchParams.get("type") || "bahan_baku"; // "bahan_baku" | "operasional" | "all"
-  const limit = Math.min(Number(searchParams.get("limit") || 25), 100);
+  const kelompok = (searchParams.get("kelompok") || "").trim().toLowerCase();
+  const subKelompok = (searchParams.get("sub_kelompok") || "").trim().toLowerCase();
+  const kategori = (searchParams.get("kategori") || "").trim().toLowerCase();
+  const page = Math.max(1, Number(searchParams.get("page") || 1));
+  const rawLimit = Number(searchParams.get("limit") || 25);
+  const limit = Math.min(Math.max(1, rawLimit), 500);
 
   if (type === "operasional") {
     const allOps = loadOperasional();
-    if (!q) {
-      return NextResponse.json({ status: "success", data: allOps.slice(0, limit) });
-    }
-    const filtered = allOps
-      .filter((item) =>
+    const kategoriList = Array.from(
+      new Set(allOps.map((i) => i.kategori).filter(Boolean))
+    ).sort();
+
+    const filtered = allOps.filter((item) => {
+      if (kategori && (item.kategori || "").toLowerCase() !== kategori) return false;
+      if (!q) return true;
+      return (
         item.nama_barang.toLowerCase().includes(q) ||
         item.kode.toLowerCase().includes(q) ||
         item.kategori.toLowerCase().includes(q)
-      )
-      .slice(0, limit);
-    return NextResponse.json({ status: "success", data: filtered });
+      );
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const offset = (page - 1) * limit;
+    return NextResponse.json({
+      status: "success",
+      data: filtered.slice(offset, offset + limit),
+      total,
+      page,
+      totalPages,
+      filters: { kategoriList },
+    });
   }
 
   // Default: bahan_baku
   const allBahan = loadBahanBaku();
-  if (!q) {
-    return NextResponse.json({ status: "success", data: allBahan.slice(0, limit) });
-  }
+  const kelompokList = Array.from(
+    new Set(allBahan.map((i) => i.kelompok).filter(Boolean))
+  ).sort();
+  const subKelompokList = Array.from(
+    new Set(
+      allBahan
+        .filter((i) => !kelompok || (i.kelompok || "").toLowerCase() === kelompok)
+        .map((i) => i.sub_kelompok)
+        .filter(Boolean)
+    )
+  ).sort();
 
-  const filtered = allBahan
-    .filter((item) =>
+  const filtered = allBahan.filter((item) => {
+    if (kelompok && (item.kelompok || "").toLowerCase() !== kelompok) return false;
+    if (subKelompok && (item.sub_kelompok || "").toLowerCase() !== subKelompok) return false;
+    if (!q) return true;
+    return (
       item.nama.toLowerCase().includes(q) ||
       item.kode.toLowerCase().includes(q) ||
       item.kelompok.toLowerCase().includes(q) ||
       (item.sub_kelompok && item.sub_kelompok.toLowerCase().includes(q))
-    )
-    .slice(0, limit);
+    );
+  });
 
-  return NextResponse.json({ status: "success", data: filtered });
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const offset = (page - 1) * limit;
+
+  return NextResponse.json({
+    status: "success",
+    data: filtered.slice(offset, offset + limit),
+    total,
+    page,
+    totalPages,
+    filters: { kelompokList, subKelompokList },
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -173,7 +214,8 @@ export async function POST(req: NextRequest) {
         serat: Math.round(serat * 10) / 10,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ status: "error", message: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Terjadi kesalahan.";
+    return NextResponse.json({ status: "error", message: msg }, { status: 500 });
   }
 }

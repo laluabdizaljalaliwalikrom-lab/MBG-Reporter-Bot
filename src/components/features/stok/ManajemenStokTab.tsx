@@ -1,28 +1,29 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Boxes,
+  Calendar,
+  CheckCircle2,
   ChefHat,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
-  Download,
+  Database,
   Package,
-  Plus,
   Printer,
   RefreshCw,
   Save,
+  Search,
 } from "lucide-react";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import Button from "@/components/ui/button/Button";
-import SbPageHeader from "@/components/ui/SbPageHeader";
-import SbStatCard from "@/components/ui/SbStatCard";
-import SbCard from "@/components/ui/SbCard";
-import SbTable from "@/components/ui/SbTable";
 import Badge from "@/components/ui/Badge";
+import { usePeriod } from "@/context/PeriodContext";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 
@@ -35,16 +36,20 @@ interface StockBalance {
   qty_saldo: number;
   harga_terakhir: number;
   min_stok: number;
+  updated_at?: string;
+  created_at?: string;
 }
 
 interface StockLedger {
   id: string;
+  stock_id?: string;
   tanggal: string;
   tipe_mutasi: string;
   qty_perubahan: number;
   saldo_sesudah: number;
   referensi: string;
   petugas: string;
+  created_at?: string;
   mbg_stock_balances?: {
     nama_barang?: string;
     satuan?: string;
@@ -58,18 +63,25 @@ interface MenuOption {
   tanggal: string | null;
 }
 
+interface PoRawItem {
+  uraian?: string;
+  nama_bahan?: string;
+  banyaknya?: number;
+  qty?: number;
+  satuan?: string;
+  harga_satuan?: number;
+}
+
 interface PurchaseOrderOption {
   id: string;
   nomor_po: string;
   tanggal_po: string;
+  waktu_drop?: string;
+  id_sppg?: string;
   kepada: string;
   status: string;
-  items?: Array<{
-    uraian: string;
-    banyaknya: number;
-    satuan: string;
-    harga_satuan: number;
-  }>;
+  total?: number;
+  items?: PoRawItem[];
 }
 
 interface ReceiveRow {
@@ -87,111 +99,459 @@ interface ManajemenStokTabProps {
   showToast: ToastCallback;
 }
 
+const DAY_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+function getMondayOfWeek(offsetWeeks: number): Date {
+  const now = new Date();
+  const day = now.getDay();
+  const distToMon = day === 0 ? -6 : 1 - day;
+  const mon = new Date(now);
+  mon.setDate(now.getDate() + distToMon + offsetWeeks * 7);
+  return mon;
+}
+
+function formatIso(d: Date): string {
+  return d.toISOString().split("T")[0];
+}
+
+function formatDayPill(d: Date): string {
+  return `${DAY_NAMES[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+}
+
+function formatDateTimeShort(iso?: string): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function formatKabupaten(raw?: string | null): string {
+  const s = (raw || "").trim().toUpperCase();
+  if (!s) return "";
+  const commaMatch = s.match(/^(.+?),\s*(KABUPATEN|KAB\.?|KOTA)$/i);
+  if (commaMatch) {
+    const city = commaMatch[1].trim();
+    const type = commaMatch[2].toUpperCase().startsWith("KOTA") ? "KOTA" : "KABUPATEN";
+    return `${type} ${city}`;
+  }
+  if (/^(KABUPATEN|KAB\.|KOTA)\s+/i.test(s)) {
+    return s.replace(/^KAB\.?\s+/i, "KABUPATEN ");
+  }
+  return `KABUPATEN ${s}`;
+}
+
 export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokTabProps) {
+  const { activePeriod } = usePeriod();
+  const activeSppg = sppgList[0] || null;
+  const today = new Date().toISOString().split("T")[0];
+
+  // Top-level Dapur Online /stock tabs
   const [itemType, setItemType] = useState<"bahan_baku" | "operasional">("bahan_baku");
-  const [viewMode, setViewMode] = useState<"saldo" | "ledger" | "penerimaan">("saldo");
+  const [mainSubTab, setMainSubTab] = useState<"saldo" | "masuk" | "keluar">("saldo");
+
+  // Sub-subtabs
+  const [saldoSubTab, setSaldoSubTab] = useState<"tersedia" | "opname" | "kartu">("tersedia");
+  const [opnameMode, setOpnameMode] = useState<"manual" | "massal">("manual");
+  const [kartuMode, setKartuMode] = useState<"histori" | "pratinjau">("histori");
+  const [masukSubTab, setMasukSubTab] = useState<"konfirmasi" | "laporan">("konfirmasi");
+  const [laporanScope, setLaporanScope] = useState<"hari" | "periode">("hari");
+  const [keluarSubTab, setKeluarSubTab] = useState<"manual" | "otomatis">("manual");
+
+  // Weekly date strip
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDate, setSelectedDate] = useState(today);
+
+  // Data
   const [loading, setLoading] = useState(false);
   const [needsMigration, setNeedsMigration] = useState(false);
-
   const [balances, setBalances] = useState<StockBalance[]>([]);
   const [ledger, setLedger] = useState<StockLedger[]>([]);
   const [menus, setMenus] = useState<MenuOption[]>([]);
   const [poList, setPoList] = useState<PurchaseOrderOption[]>([]);
+
+  // Filters & search
+  const [saldoSearch, setSaldoSearch] = useState("");
+  const [opnameSearch, setOpnameSearch] = useState("");
+  const [ledgerItemFilter, setLedgerItemFilter] = useState("");
+  const [ledgerSearch, setLedgerSearch] = useState("");
+  const [kartuItemName, setKartuItemName] = useState("");
+  const [opsPoSearch, setOpsPoSearch] = useState("");
+
+  // Opname Manual
+  const [opnameItemName, setOpnameItemName] = useState("");
+  const [opnameFisikQty, setOpnameFisikQty] = useState<number>(0);
+  const [opnameNote, setOpnameNote] = useState("Penyesuaian stok fisik gudang");
+  const [savingOpname, setSavingOpname] = useState(false);
+
+  // Opname Massal
+  const [massOpnameMap, setMassOpnameMap] = useState<Record<string, number>>({});
+
+  // Stok Keluar Manual & Otomatis
+  const [outItemName, setOutItemName] = useState("");
+  const [outQty, setOutQty] = useState<number>(0);
+  const [outNote, setOutNote] = useState("Kebutuhan masak hari ini");
+  const [savingOut, setSavingOut] = useState(false);
+  const [selectedMenuId, setSelectedMenuId] = useState("");
+  const [deducting, setDeducting] = useState(false);
+
+  // Konfirmasi Penerimaan PO
   const [selectedPoId, setSelectedPoId] = useState("");
-  const [receiveDate, setReceiveDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [receivePetugas, setReceivePetugas] = useState("Petugas Gudang SPPG");
   const [receiveRows, setReceiveRows] = useState<ReceiveRow[]>([]);
   const [receivingPo, setReceivingPo] = useState(false);
-  const [selectedMenuId, setSelectedMenuId] = useState("");
-  const [deducting, setDeducting] = useState(false);
   const [seedingOps, setSeedingOps] = useState(false);
 
-  const [form, setForm] = useState({
-    nama_barang: "",
-    satuan: "kg",
-    tipe_mutasi: "IN_RECEIVE",
-    qty: 0,
-    harga_satuan: 0,
-    tanggal: new Date().toISOString().split("T")[0],
-    referensi: "",
-    petugas: "",
-  });
+  const weekDays = useMemo(() => {
+    const mon = getMondayOfWeek(weekOffset);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      return d;
+    });
+  }, [weekOffset]);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [sRes, mRes, poRes] = await Promise.all([
-        fetch("/api/stok").then((r) => r.json()),
+      const [stokRes, menuRes, poRes] = await Promise.all([
+        fetch(`/api/stok?item_type=${itemType}`).then((r) => r.json()),
         fetch("/api/menus").then((r) => r.json()),
         fetch("/api/purchase-orders").then((r) => r.json()),
       ]);
-      setNeedsMigration(Boolean(sRes.needsMigration));
-      if (sRes.status === "success" && sRes.data) {
-        setBalances(sRes.data.balances || []);
-        setLedger(sRes.data.ledger || []);
+      if (stokRes.needsMigration) {
+        setNeedsMigration(true);
+      } else if (stokRes.status === "success") {
+        setNeedsMigration(false);
+        setBalances(stokRes.data.balances || []);
+        setLedger(stokRes.data.ledger || []);
       }
-      if (mRes.status === "success" && Array.isArray(mRes.data)) {
-        setMenus(mRes.data.filter((m: { is_template?: boolean }) => !m.is_template));
+      if (menuRes.status === "success") {
+        setMenus(menuRes.data || []);
       }
-      if (poRes.status === "success" && Array.isArray(poRes.data)) {
-        setPoList(poRes.data);
+      if (poRes.status === "success") {
+        setPoList(poRes.data || []);
       }
     } catch {
-      showToast("Gagal memuat data stok.", "error");
+      showToast("Gagal memuat data manajemen stok.", "error");
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [itemType, showToast]);
 
   useEffect(() => {
-    const t = setTimeout(() => void fetchAll(), 0);
+    const t = setTimeout(() => {
+      void fetchAll();
+    }, 0);
     return () => clearTimeout(t);
   }, [fetchAll]);
 
-  const filteredBalances = balances.filter((b) => b.item_type === itemType);
-  const filteredLedger = ledger.filter(
-    (l) => !l.mbg_stock_balances?.item_type || l.mbg_stock_balances.item_type === itemType
-  );
-  const lowStockCount = filteredBalances.filter((b) => Number(b.qty_saldo) <= Number(b.min_stok || 5)).length;
+  // Filter ledger for active itemType
+  const filteredLedgerByType = useMemo(() => {
+    return ledger.filter(
+      (l) => !l.mbg_stock_balances?.item_type || l.mbg_stock_balances.item_type === itemType
+    );
+  }, [ledger, itemType]);
 
-  const handleSubmitMutation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/stok", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        item_type: itemType,
-        sppg_id: sppgList[0]?.id || null,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok && json.status === "success") {
-      showToast("Mutasi stok berhasil dicatat!", "success");
-      setForm((p) => ({ ...p, nama_barang: "", qty: 0, referensi: "" }));
-      void fetchAll();
-    } else {
-      showToast(json.message || "Gagal mencatat mutasi stok.", "error");
+  // Per-item In/Out totals (for Operasional "Total Masuk / Keluar" column)
+  const itemInOutMap = useMemo(() => {
+    const map = new Map<string, { masuk: number; keluar: number }>();
+    for (const l of filteredLedgerByType) {
+      const name = (l.mbg_stock_balances?.nama_barang || "").toLowerCase();
+      if (!name) continue;
+      const cur = map.get(name) || { masuk: 0, keluar: 0 };
+      const q = Number(l.qty_perubahan) || 0;
+      if (q > 0) cur.masuk += q;
+      if (q < 0) cur.keluar += Math.abs(q);
+      map.set(name, cur);
     }
+    return map;
+  }, [filteredLedgerByType]);
+
+  // Filter POs by itemType (Bahan Baku vs Operasional)
+  const relevantPos = useMemo(() => {
+    return poList.filter((po) => {
+      const isOpsPo = po.id_sppg === "OPERASIONAL" || (po.nomor_po || "").includes("/NP-OPS/");
+      return itemType === "operasional" ? isOpsPo : !isOpsPo;
+    });
+  }, [poList, itemType]);
+
+  const posOnSelectedDate = useMemo(() => {
+    return relevantPos.filter((po) => {
+      const poDate = (po.tanggal_po || "").split("T")[0];
+      const dropDate = (po.waktu_drop || "").split("T")[0];
+      return poDate === selectedDate || dropDate === selectedDate;
+    });
+  }, [relevantPos, selectedDate]);
+
+  const handleSelectPo = (poId: string) => {
+    setSelectedPoId(poId);
+    const po = poList.find((p) => p.id === poId);
+    if (!po || !Array.isArray(po.items)) {
+      setReceiveRows([]);
+      return;
+    }
+    setReceiveRows(
+      po.items.map((it) => {
+        const qty = Number(it.banyaknya ?? it.qty ?? 0);
+        return {
+          uraian: it.uraian || it.nama_bahan || "",
+          qty_po: qty,
+          qty_diterima: qty,
+          satuan: it.satuan || (itemType === "operasional" ? "Pcs" : "KG"),
+          harga_satuan: Number(it.harga_satuan) || 0,
+          kondisi: "Bagus",
+          catatan: "",
+        };
+      })
+    );
   };
 
+  // ── SEED MASTER OPERASIONAL ──────────────────────────────────────────────
   const handleSeedOperasional = async () => {
     setSeedingOps(true);
     try {
       const res = await fetch("/api/stok/seed-operasional", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sppg_id: sppgList[0]?.id || null }),
+        body: JSON.stringify({ sppg_id: activeSppg?.id || null }),
       });
       const json = await res.json();
-      if (res.ok && json.status === "success") {
-        showToast(json.message, "success");
-        void fetchAll();
+      if (json.status === "success") {
+        showToast(json.message || "Master barang operasional berhasil diimpor!", "success");
+        fetchAll();
       } else {
-        showToast(json.message || "Gagal mengimpor stok operasional.", "error");
+        showToast(json.message || "Gagal mengimpor master operasional.", "error");
       }
+    } catch {
+      showToast("Terjadi kesalahan saat mengimpor master operasional.", "error");
     } finally {
       setSeedingOps(false);
+    }
+  };
+
+  // ── OPNAME MANUAL & MASSAL ───────────────────────────────────────────────
+  const selectedOpnameItem = useMemo(
+    () => balances.find((b) => b.nama_barang.toLowerCase() === opnameItemName.trim().toLowerCase()),
+    [balances, opnameItemName]
+  );
+
+  const handleSaveManualOpname = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!opnameItemName.trim()) {
+      showToast("Pilih barang terlebih dahulu.", "error");
+      return;
+    }
+    setSavingOpname(true);
+    try {
+      const res = await fetch("/api/stok", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sppg_id: activeSppg?.id || null,
+          item_type: itemType,
+          nama_barang: opnameItemName.trim(),
+          satuan: selectedOpnameItem?.satuan || "unit",
+          tipe_mutasi: "ADJUST_OPNAME",
+          qty: Number(opnameFisikQty) || 0,
+          tanggal: today,
+          referensi: opnameNote.trim() || "Penyesuaian Stok Opname",
+          petugas: receivePetugas,
+        }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Penyesuaian opname berhasil disimpan!", "success");
+        fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan opname.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menyimpan opname.", "error");
+    } finally {
+      setSavingOpname(false);
+    }
+  };
+
+  const handleSaveMassOpname = async () => {
+    const changed = balances.filter(
+      (b) => massOpnameMap[b.id] !== undefined && Number(massOpnameMap[b.id]) !== Number(b.qty_saldo)
+    );
+    if (changed.length === 0) {
+      showToast("Tidak ada perubahan stok fisik untuk disimpan.", "error");
+      return;
+    }
+    setSavingOpname(true);
+    try {
+      for (const b of changed) {
+        await fetch("/api/stok", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sppg_id: activeSppg?.id || null,
+            item_type: itemType,
+            nama_barang: b.nama_barang,
+            satuan: b.satuan,
+            tipe_mutasi: "ADJUST_OPNAME",
+            qty: Number(massOpnameMap[b.id]),
+            tanggal: today,
+            referensi: "Opname Massal",
+            petugas: receivePetugas,
+          }),
+        });
+      }
+      showToast(`${changed.length} item opname massal berhasil disimpan!`, "success");
+      setMassOpnameMap({});
+      fetchAll();
+    } catch {
+      showToast("Gagal menyimpan opname massal.", "error");
+    } finally {
+      setSavingOpname(false);
+    }
+  };
+
+  // ── STOK MASUK: KONFIRMASI PENERIMAAN PO ────────────────────────────────
+  const handleConfirmReceivePo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validItems = receiveRows.filter((r) => r.uraian.trim() && Number(r.qty_diterima) > 0);
+    if (validItems.length === 0) {
+      showToast("Minimal 1 item harus memiliki jumlah diterima > 0.", "error");
+      return;
+    }
+
+    setReceivingPo(true);
+    try {
+      const poObj = poList.find((p) => p.id === selectedPoId);
+      if (itemType === "bahan_baku") {
+        const res = await fetch("/api/stok/receive-po", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            po_id: selectedPoId || undefined,
+            nomor_po: poObj?.nomor_po || "PO-MANUAL",
+            sppg_id: activeSppg?.id || null,
+            tanggal_terima: selectedDate,
+            petugas: receivePetugas,
+            items: validItems,
+          }),
+        });
+        const json = await res.json();
+        if (json.status === "success") {
+          showToast(json.message || "Penerimaan bahan baku berhasil dicatat!", "success");
+          setSelectedPoId("");
+          setReceiveRows([]);
+          fetchAll();
+        } else {
+          showToast(json.message || "Gagal mencatat penerimaan.", "error");
+        }
+      } else {
+        for (const it of validItems) {
+          await fetch("/api/stok", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sppg_id: activeSppg?.id || null,
+              item_type: "operasional",
+              nama_barang: it.uraian,
+              satuan: it.satuan,
+              tipe_mutasi: "IN_RECEIVE",
+              qty: Number(it.qty_diterima),
+              harga_satuan: Number(it.harga_satuan) || 0,
+              tanggal: selectedDate,
+              referensi: poObj?.nomor_po || "PO-OPS",
+              petugas: receivePetugas,
+            }),
+          });
+        }
+        showToast("Penerimaan barang operasional masuk ke gudang!", "success");
+        setSelectedPoId("");
+        setReceiveRows([]);
+        fetchAll();
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat mencatat penerimaan PO.", "error");
+    } finally {
+      setReceivingPo(false);
+    }
+  };
+
+  // ── STOK KELUAR: MANUAL & OTOMATIS ───────────────────────────────────────
+  const selectedOutItem = useMemo(
+    () => balances.find((b) => b.nama_barang.toLowerCase() === outItemName.trim().toLowerCase()),
+    [balances, outItemName]
+  );
+
+  const handleSaveManualOut = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!outItemName.trim() || outQty <= 0) {
+      showToast("Pilih barang dan isi jumlah keluar > 0.", "error");
+      return;
+    }
+    setSavingOut(true);
+    try {
+      const res = await fetch("/api/stok", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sppg_id: activeSppg?.id || null,
+          item_type: itemType,
+          nama_barang: outItemName.trim(),
+          satuan: selectedOutItem?.satuan || "unit",
+          tipe_mutasi: "OUT_MANUAL",
+          qty: Number(outQty),
+          tanggal: today,
+          referensi: outNote.trim() || "Kebutuhan masak hari ini",
+          petugas: receivePetugas,
+        }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Stok keluar berhasil dicatat!", "success");
+        setOutQty(0);
+        fetchAll();
+      } else {
+        showToast(json.message || "Gagal mencatat stok keluar.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menyimpan stok keluar.", "error");
+    } finally {
+      setSavingOut(false);
+    }
+  };
+
+  const handleDeductFromPo = async (po: PurchaseOrderOption) => {
+    if (!Array.isArray(po.items) || po.items.length === 0) {
+      showToast("PO ini tidak memiliki daftar item.", "error");
+      return;
+    }
+    setDeducting(true);
+    try {
+      for (const it of po.items) {
+        const nama = it.uraian || it.nama_bahan || "";
+        const qty = Number(it.banyaknya ?? it.qty ?? 0);
+        if (!nama || qty <= 0) continue;
+        await fetch("/api/stok", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sppg_id: activeSppg?.id || null,
+            item_type: itemType,
+            nama_barang: nama,
+            satuan: it.satuan || "unit",
+            tipe_mutasi: "OUT_MANUAL",
+            qty,
+            tanggal: selectedDate,
+            referensi: `Stok Keluar PO ${po.nomor_po}`,
+            petugas: receivePetugas,
+          }),
+        });
+      }
+      showToast(`Stok keluar otomatis dari ${po.nomor_po} berhasil dicatat!`, "success");
+      fetchAll();
+    } catch {
+      showToast("Gagal memproses stok keluar otomatis.", "error");
+    } finally {
+      setDeducting(false);
     }
   };
 
@@ -202,489 +562,1334 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
       const res = await fetch("/api/stok/deduct-from-menu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ menu_id: selectedMenuId, sppg_id: sppgList[0]?.id || null }),
+        body: JSON.stringify({
+          menu_id: selectedMenuId,
+          sppg_id: activeSppg?.id || null,
+          tanggal: selectedDate,
+          petugas: receivePetugas,
+        }),
       });
       const json = await res.json();
-      if (res.ok && json.status === "success") {
-        showToast(json.message, "success");
-        void fetchAll();
+      if (json.status === "success") {
+        showToast(json.message || "Stok berhasil dipotong dari menu!", "success");
+        fetchAll();
       } else {
-        showToast(json.message || "Gagal memotong stok dari menu.", "error");
+        showToast(json.message || "Gagal memotong stok.", "error");
       }
+    } catch {
+      showToast("Terjadi kesalahan saat memotong stok dari menu.", "error");
     } finally {
       setDeducting(false);
     }
   };
 
+  // Official Print Header Helpers
+  const cleanSppgName = (activeSppg?.nama_sppg || "SPPG").replace(/^SPPG\s+/i, "").trim();
+  const locationLine = [
+    activeSppg?.address_district ? `KEC. ${activeSppg.address_district.toUpperCase()}` : "",
+    formatKabupaten(activeSppg?.address_city),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const filteredBalances = useMemo(() => {
+    if (!saldoSearch.trim()) return balances;
+    const q = saldoSearch.toLowerCase();
+    return balances.filter(
+      (b) =>
+        b.nama_barang.toLowerCase().includes(q) ||
+        (b.item_code || "").toLowerCase().includes(q)
+    );
+  }, [balances, saldoSearch]);
+
+  const lowStockCount = balances.filter((b) => Number(b.qty_saldo) <= Number(b.min_stok || 5)).length;
+
   return (
     <div className="space-y-6">
-      <SbPageHeader
-        title="Manajemen Stok & Kartu Stok"
-        subtitle="Kontrol saldo stok bahan baku & barang operasional, mutasi masuk/keluar, dan pemotongan otomatis dari menu."
-        icon={<Boxes className="w-5 h-5" />}
-        actions={
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={handleSeedOperasional}
-              disabled={seedingOps}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-bgn-gold hover:bg-bgn-gold-600 px-3.5 py-2 text-xs font-bold text-bgn-navy transition-colors disabled:opacity-50"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{seedingOps ? "Mengimpor..." : "Import Saldo Stok Operasional"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Cetak Kartu Stok</span>
-            </button>
-            <button
-              type="button"
-              onClick={fetchAll}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            </button>
-          </div>
-        }
-      />
+      <div className="print:hidden space-y-6">
+        <PageBreadCrumb pageTitle="Manajemen Stok Gudang" />
 
-      {needsMigration && (
-        <div className="rounded-2xl border border-bgn-gold/50 bg-bgn-gold-50 dark:bg-bgn-gold/10 p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-bgn-gold-600 dark:text-bgn-gold shrink-0 mt-0.5" />
-          <div className="text-xs text-gray-700 dark:text-gray-200">
-            <p className="font-bold text-bgn-navy dark:text-bgn-gold">Tabel Fase 4 Belum Dibuat di Supabase</p>
-            <p>Jalankan blok SQL <code className="font-mono font-bold">FASE 4: Manajemen Stok</code> pada <code className="font-mono font-bold">schema.sql</code> di Supabase SQL Editor (pilih Run without RLS).</p>
-          </div>
-        </div>
-      )}
-
-      {/* Type & View Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-1">
-          <button
-            type="button"
-            onClick={() => setItemType("bahan_baku")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              itemType === "bahan_baku" ? "bg-brand-500 text-white" : "text-gray-500"
-            }`}
-          >
-            Stok Bahan Baku (Makanan)
-          </button>
-          <button
-            type="button"
-            onClick={() => setItemType("operasional")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              itemType === "operasional" ? "bg-brand-500 text-white" : "text-gray-500"
-            }`}
-          >
-            Stok Barang Operasional
-          </button>
-        </div>
-
-        <div className="inline-flex rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode("saldo")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              viewMode === "saldo" ? "bg-bgn-navy text-bgn-gold" : "text-gray-500"
-            }`}
-          >
-            Saldo Stok Terkini
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("ledger")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              viewMode === "ledger" ? "bg-bgn-navy text-bgn-gold" : "text-gray-500"
-            }`}
-          >
-            Kartu Stok (Buku Mutasi)
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("penerimaan")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
-              viewMode === "penerimaan" ? "bg-bgn-navy text-bgn-gold" : "text-gray-500"
-            }`}
-          >
-            <ClipboardCheck size={13} /> Terima Bahan dari PO
-          </button>
-        </div>
-      </div>
-
-      {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <SbStatCard label="Total Item Terdaftar" value={filteredBalances.length} tone="primary" icon={<Package className="w-6 h-6" />} />
-        <SbStatCard label="Stok Menipis (Alert)" value={lowStockCount} tone={lowStockCount > 0 ? "danger" : "success"} icon={<AlertTriangle className="w-6 h-6" />} />
-        <SbStatCard label="Mutasi Masuk" value={filteredLedger.filter((l) => l.qty_perubahan > 0).length} tone="success" icon={<ArrowDownLeft className="w-6 h-6" />} />
-        <SbStatCard label="Mutasi Keluar" value={filteredLedger.filter((l) => l.qty_perubahan < 0).length} tone="warning" icon={<ArrowUpRight className="w-6 h-6" />} />
-      </div>
-
-      {/* Potong Stok Otomatis dari Menu */}
-      {itemType === "bahan_baku" && menus.length > 0 && (
-        <div className="rounded-2xl border border-brand-200 dark:border-gray-700 bg-brand-25 dark:bg-white/[0.03] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs">
-            <ChefHat className="w-5 h-5 text-brand-700 dark:text-bgn-gold shrink-0" />
-            <div>
-              <span className="font-bold text-gray-800 dark:text-white block">Potong Stok Otomatis dari Menu Harian</span>
-              <span className="text-gray-500 dark:text-gray-400">Kurangi saldo stok bahan baku secara otomatis sesuai komposisi menu terencana.</span>
+        {needsMigration && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30 p-4 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-900 dark:text-amber-200">
+              <p className="font-bold">Tabel Manajemen Stok Belum Dimigrasi di Supabase</p>
+              <p className="mt-0.5">
+                Jalankan blok SQL <code>mbg_stock_balances</code> &amp; <code>mbg_stock_ledger</code> di <code>schema.sql</code> pada Supabase SQL Editor.
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedMenuId}
-              onChange={(e) => setSelectedMenuId(e.target.value)}
-              className="rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs max-w-xs"
-            >
-              <option value="">-- Pilih Menu --</option>
-              {menus.map((m) => (
-                <option key={m.id} value={m.id}>{m.tanggal ? `[${m.tanggal}] ` : ""}{m.nama_menu}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleDeductFromMenu}
-              disabled={!selectedMenuId || deducting}
-              className="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-700 text-white text-xs font-bold disabled:opacity-50"
-            >
-              {deducting ? "Memproses..." : "Potong Stok"}
-            </button>
+        )}
+
+        {/* HEADER + 2 MAIN TABS (BAHAN BAKU | OPERASIONAL) */}
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-gray-800 dark:text-white">
+              Manajemen Stok Gudang
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              Pantau ketersediaan saldo gudang fisik, konfirmasi penerimaan dari supplier, dan kelola sirkulasi bahan logistik.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
+              <button
+                type="button"
+                onClick={() => setItemType("bahan_baku")}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  itemType === "bahan_baku"
+                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
+                    : "text-gray-600 dark:text-gray-300"
+                }`}
+              >
+                <Package className="w-4 h-4" />
+                <span>Bahan Baku</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setItemType("operasional")}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  itemType === "operasional"
+                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
+                    : "text-gray-600 dark:text-gray-300"
+                }`}
+              >
+                <Boxes className="w-4 h-4" />
+                <span>Operasional</span>
+              </button>
+            </div>
+
+            {itemType === "operasional" && balances.length === 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={seedingOps}
+                startIcon={<Database className="w-3.5 h-3.5" />}
+                onClick={handleSeedOperasional}
+              >
+                {seedingOps ? "Mengimpor..." : "Import Master Operasional"}
+              </Button>
+            )}
           </div>
         </div>
-      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Form Mutasi */}
-        <div className="lg:col-span-4">
-          <SbCard title="Catat Mutasi Stok" subtitle="Barang masuk, keluar manual, atau opname">
-            <form onSubmit={handleSubmitMutation} className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Jenis Mutasi</label>
-                <select
-                  value={form.tipe_mutasi}
-                  onChange={(e) => setForm({ ...form, tipe_mutasi: e.target.value })}
-                  className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-bold"
-                >
-                  <option value="IN_RECEIVE">Barang Masuk (+)</option>
-                  <option value="OUT_MANUAL">Barang Keluar (-)</option>
-                  <option value="ADJUST_OPNAME">Penyesuaian / Opname (=)</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Nama Barang</label>
-                <input
-                  type="text"
-                  required
-                  value={form.nama_barang}
-                  onChange={(e) => setForm({ ...form, nama_barang: e.target.value })}
-                  placeholder="Contoh: Beras Premium / Sabun Cuci"
-                  className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Qty</label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    required
-                    value={form.qty}
-                    onChange={(e) => setForm({ ...form, qty: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Satuan</label>
-                  <input
-                    type="text"
-                    value={form.satuan}
-                    onChange={(e) => setForm({ ...form, satuan: e.target.value })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Tanggal</label>
-                  <input
-                    type="date"
-                    value={form.tanggal}
-                    onChange={(e) => setForm({ ...form, tanggal: e.target.value })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Referensi</label>
-                  <input
-                    type="text"
-                    value={form.referensi}
-                    onChange={(e) => setForm({ ...form, referensi: e.target.value })}
-                    placeholder="No. PO / Keterangan"
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white transition-colors"
-              >
-                <Plus className="w-4 h-4" /> Simpan Mutasi Stok
-              </button>
-            </form>
-          </SbCard>
+        {/* 3 SUMMARY KPI MINI-CARDS */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+              <Boxes className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
+                Total Item ({itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})
+              </span>
+              <span className="text-lg font-bold text-gray-800 dark:text-white">
+                {balances.length.toLocaleString("id-ID")}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                lowStockCount > 0
+                  ? "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400"
+                  : "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-bgn-green"
+              }`}
+            >
+              {lowStockCount > 0 ? (
+                <AlertTriangle className="w-5 h-5" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5" />
+              )}
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
+                Stok Kosong / Kritis
+              </span>
+              <span className="text-lg font-bold text-gray-800 dark:text-white">
+                {lowStockCount} Item
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-bgn-sky">
+              <ClipboardCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
+                Riwayat Mutasi Tercatat
+              </span>
+              <span className="text-lg font-bold text-gray-800 dark:text-white">
+                {filteredLedgerByType.length.toLocaleString("id-ID")}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Table Saldo / Ledger */}
-        <div className="lg:col-span-8">
-          {viewMode === "saldo" ? (
-            <SbCard title="Saldo Stok Terkini" subtitle={`${filteredBalances.length} item`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Nama Barang</th>
-                      <th className="px-4 py-3 text-right">Saldo Stok</th>
-                      <th className="px-4 py-3">Satuan</th>
-                      <th className="px-4 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {filteredBalances.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada saldo stok tercatat.</td></tr>
-                    ) : filteredBalances.map((b) => {
-                      const isLow = Number(b.qty_saldo) <= Number(b.min_stok || 5);
-                      return (
-                        <tr key={b.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                          <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{b.nama_barang}</td>
-                          <td className="px-4 py-3 text-right font-mono font-bold text-sm">{Number(b.qty_saldo).toLocaleString("id-ID")}</td>
-                          <td className="px-4 py-3 text-gray-500">{b.satuan}</td>
-                          <td className="px-4 py-3">
-                            <Badge color={isLow ? "error" : "success"}>{isLow ? "Menipis" : "Aman"}</Badge>
+        {/* 3 SUBTABS: SALDO AKTIF | STOK MASUK | STOK KELUAR */}
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "saldo", label: "Saldo Aktif", icon: <Boxes className="w-4 h-4" /> },
+            { id: "masuk", label: "Stok Masuk", icon: <ArrowDownLeft className="w-4 h-4" /> },
+            { id: "keluar", label: "Stok Keluar", icon: <ArrowUpRight className="w-4 h-4" /> },
+          ].map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setMainSubTab(st.id as typeof mainSubTab)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                mainSubTab === st.id
+                  ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                  : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+              }`}
+            >
+              {st.icon}
+              <span>{st.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* SUBTAB 1: SALDO AKTIF                                           */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainSubTab === "saldo" && (
+          <ComponentCard
+            title={`Saldo Aktif (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
+            desc="Pantau stok tersedia, catat penyesuaian fisik (opname), atau cetak kartu stok."
+            actions={
+              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                {[
+                  { id: "tersedia", label: "Stok Tersedia" },
+                  { id: "opname", label: "Penyesuaian Fisik (Opname)" },
+                  { id: "kartu", label: "Kartu & Mutasi Stok" },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSaldoSubTab(s.id as typeof saldoSubTab)}
+                    className={`px-3 py-1.5 rounded-md transition-colors ${
+                      saldoSubTab === s.id
+                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        : "text-gray-500"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            {saldoSubTab === "tersedia" && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="relative w-full sm:w-72">
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={saldoSearch}
+                      onChange={(e) => setSaldoSearch(e.target.value)}
+                      placeholder={
+                        itemType === "bahan_baku"
+                          ? "Cari nama atau kode bahan baku..."
+                          : "Cari nama barang..."
+                      }
+                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
+                    onClick={fetchAll}
+                  >
+                    Refresh
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                        <th className="px-4 py-3">Kode</th>
+                        <th className="px-4 py-3">
+                          {itemType === "bahan_baku" ? "Nama Bahan Baku" : "Nama Barang"}
+                        </th>
+                        {itemType === "operasional" && (
+                          <th className="px-4 py-3 text-center">Total Masuk / Keluar</th>
+                        )}
+                        <th className="px-4 py-3 text-right">Saldo Stok Gudang</th>
+                        {itemType === "bahan_baku" && <th className="px-4 py-3">Satuan</th>}
+                        {itemType === "bahan_baku" && <th className="px-4 py-3 text-center">Status</th>}
+                        <th className="px-4 py-3 text-right">Pembaruan Terakhir</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {filteredBalances.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-gray-500">
+                            Belum ada data stok pada kategori ini.
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          ) : (
-            <SbCard title="Kartu Stok (Buku Mutasi)" subtitle={`${filteredLedger.length} riwayat mutasi`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Tanggal & Barang</th>
-                      <th className="px-4 py-3">Tipe</th>
-                      <th className="px-4 py-3 text-right">Mutasi</th>
-                      <th className="px-4 py-3 text-right">Saldo Akhir</th>
-                      <th className="px-4 py-3">Referensi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {filteredLedger.length === 0 ? (
-                      <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">Belum ada riwayat mutasi stok.</td></tr>
-                    ) : filteredLedger.map((l) => (
-                      <tr key={l.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-gray-900 dark:text-white block">{l.mbg_stock_balances?.nama_barang || "-"}</span>
-                          <span className="text-[11px] font-mono text-gray-400">{l.tanggal}</span>
-                        </td>
-                        <td className="px-4 py-3"><Badge color={l.qty_perubahan >= 0 ? "success" : "warning"}>{l.tipe_mutasi}</Badge></td>
-                        <td className={`px-4 py-3 text-right font-mono font-bold ${l.qty_perubahan >= 0 ? "text-success-600" : "text-error-500"}`}>
-                          {l.qty_perubahan >= 0 ? `+${l.qty_perubahan}` : l.qty_perubahan}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold">{l.saldo_sesudah} {l.mbg_stock_balances?.satuan || ""}</td>
-                        <td className="px-4 py-3 text-gray-500">{l.referensi || "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          )}
-        </div>
-      </div>
-
-      {/* PANEL PENERIMAAN BAHAN BAKU ONLINE DARI PO */}
-      {viewMode === "penerimaan" && (
-        <ComponentCard
-          title="Input Penerimaan Bahan Baku Online (Dari Nota PO)"
-          desc="Pilih Nota PO, verifikasi qty fisik yang diterima, lalu simpan langsung ke saldo stok & kartu mutasi"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-            <div className="md:col-span-2">
-              <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Pilih Nota PO</label>
-              <select
-                value={selectedPoId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setSelectedPoId(id);
-                  const chosen = poList.find((p) => p.id === id);
-                  if (chosen && Array.isArray(chosen.items)) {
-                    setReceiveRows(
-                      chosen.items.map((it) => ({
-                        uraian: it.uraian || "",
-                        qty_po: Number(it.banyaknya) || 0,
-                        qty_diterima: Number(it.banyaknya) || 0,
-                        satuan: it.satuan || "KG",
-                        harga_satuan: Number(it.harga_satuan) || 0,
-                        kondisi: "Baik",
-                        catatan: "",
-                      }))
-                    );
-                  } else {
-                    setReceiveRows([]);
-                  }
-                }}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 font-semibold"
-              >
-                <option value="">-- Pilih Nota PO untuk Diterima --</option>
-                {poList.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    [{p.status}] {p.nomor_po} — {p.kepada} ({p.tanggal_po})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Tanggal Terima</label>
-              <input
-                type="date"
-                value={receiveDate}
-                onChange={(e) => setReceiveDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Petugas Penerima</label>
-              <input
-                type="text"
-                value={receivePetugas}
-                onChange={(e) => setReceivePetugas(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700"
-              />
-            </div>
-          </div>
-
-          {receiveRows.length > 0 && (
-            <div className="space-y-4">
-              <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/[0.05]">
-                <div className="max-w-full overflow-x-auto">
-                  <Table className="text-xs text-left">
-                    <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-                      <TableRow>
-                        <TableCell isHeader className="px-4 py-3 font-medium text-gray-500">Uraian Bahan</TableCell>
-                        <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 text-right">Qty PO</TableCell>
-                        <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 w-28">Qty Diterima</TableCell>
-                        <TableCell isHeader className="px-3 py-3 font-medium text-gray-500">Satuan</TableCell>
-                        <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 w-32">Kondisi</TableCell>
-                        <TableCell isHeader className="px-4 py-3 font-medium text-gray-500">Catatan</TableCell>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-                      {receiveRows.map((row, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell className="px-4 py-2.5 font-semibold text-gray-900 dark:text-white/90">{row.uraian}</TableCell>
-                          <TableCell className="px-3 py-2.5 text-right font-mono">{row.qty_po}</TableCell>
-                          <TableCell className="px-3 py-2.5">
-                            <input
-                              type="number"
-                              step="any"
-                              min={0}
-                              value={row.qty_diterima}
-                              onChange={(e) =>
-                                setReceiveRows((prev) =>
-                                  prev.map((r, i) => (i === idx ? { ...r, qty_diterima: Number(e.target.value) || 0 } : r))
-                                )
-                              }
-                              className="w-full px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700 text-right font-bold"
-                            />
-                          </TableCell>
-                          <TableCell className="px-3 py-2.5 uppercase">{row.satuan}</TableCell>
-                          <TableCell className="px-3 py-2.5">
-                            <select
-                              value={row.kondisi}
-                              onChange={(e) =>
-                                setReceiveRows((prev) =>
-                                  prev.map((r, i) => (i === idx ? { ...r, kondisi: e.target.value } : r))
-                                )
-                              }
-                              className="w-full px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700"
-                            >
-                              <option value="Baik">Baik</option>
-                              <option value="Sebagian">Kurang / Sebagian</option>
-                              <option value="Rusak">Rusak / Ditolak</option>
-                            </select>
-                          </TableCell>
-                          <TableCell className="px-4 py-2.5">
-                            <input
-                              type="text"
-                              value={row.catatan}
-                              onChange={(e) =>
-                                setReceiveRows((prev) =>
-                                  prev.map((r, i) => (i === idx ? { ...r, catatan: e.target.value } : r))
-                                )
-                              }
-                              placeholder="Catatan..."
-                              className="w-full px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700"
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      ) : (
+                        filteredBalances.map((b, idx) => {
+                          const isCritical = Number(b.qty_saldo) <= Number(b.min_stok || 5);
+                          const io = itemInOutMap.get(b.nama_barang.toLowerCase()) || {
+                            masuk: 0,
+                            keluar: 0,
+                          };
+                          return (
+                            <tr key={b.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                              <td className="px-4 py-3 font-mono text-gray-500">
+                                {b.item_code || `STK-${String(idx + 1).padStart(3, "0")}`}
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                                {b.nama_barang}
+                              </td>
+                              {itemType === "operasional" && (
+                                <td className="px-4 py-3 text-center font-mono">
+                                  <span className="text-success-600">+{io.masuk}</span>
+                                  {" / "}
+                                  <span className="text-error-600">-{io.keluar}</span>
+                                </td>
+                              )}
+                              <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">
+                                {Number(b.qty_saldo).toLocaleString("id-ID")}
+                                {itemType === "operasional" ? ` ${b.satuan}` : ""}
+                              </td>
+                              {itemType === "bahan_baku" && (
+                                <td className="px-4 py-3 uppercase text-gray-600 dark:text-gray-300">
+                                  {b.satuan}
+                                </td>
+                              )}
+                              {itemType === "bahan_baku" && (
+                                <td className="px-4 py-3 text-center">
+                                  <Badge color={isCritical ? "error" : "success"}>
+                                    {isCritical ? "KOSONG / KRITIS" : "TERSEDIA"}
+                                  </Badge>
+                                </td>
+                              )}
+                              <td className="px-4 py-3 text-right text-gray-500 whitespace-nowrap">
+                                {formatDateTimeShort(b.updated_at || b.created_at)}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            )}
 
-              <div className="flex justify-end">
+            {saldoSubTab === "opname" && (
+              <div className="space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-gray-800 dark:text-white">
+                      Catat Penyesuaian Fisik (Stock Opname)
+                    </h4>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Sesuaikan saldo buku sistem dengan hasil perhitungan fisik barang aktual di gudang.
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setOpnameMode("manual")}
+                      className={`px-3 py-1.5 rounded-md ${
+                        opnameMode === "manual"
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      Manual
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpnameMode("massal")}
+                      className={`px-3 py-1.5 rounded-md ${
+                        opnameMode === "massal"
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      Otomatis (Massal)
+                    </button>
+                  </div>
+                </div>
+
+                <datalist id="opname-items-list">
+                  {balances.map((b) => (
+                    <option key={b.id} value={b.nama_barang}>
+                      {b.satuan} · Saldo: {b.qty_saldo}
+                    </option>
+                  ))}
+                </datalist>
+
+                {opnameMode === "manual" ? (
+                  <form onSubmit={handleSaveManualOpname} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        {itemType === "bahan_baku" ? "Bahan Baku" : "Barang Operasional"}
+                      </label>
+                      <input
+                        list="opname-items-list"
+                        value={opnameItemName}
+                        onChange={(e) => setOpnameItemName(e.target.value)}
+                        placeholder="Pilih / Cari Item..."
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Saldo Buku Sistem
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={`Saldo saat ini: ${Number(selectedOpnameItem?.qty_saldo || 0).toLocaleString("id-ID")} ${selectedOpnameItem?.satuan || ""}`}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800/60 px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Kuantitas Saldo Fisik Riil Gudang
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        required
+                        value={opnameFisikQty}
+                        onChange={(e) => setOpnameFisikQty(Number(e.target.value))}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-bold outline-none focus:border-brand-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Keterangan / Catatan Penyesuaian
+                      </label>
+                      <input
+                        type="text"
+                        value={opnameNote}
+                        onChange={(e) => setOpnameNote(e.target.value)}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        disabled={savingOpname}
+                        startIcon={<Save className="w-4 h-4" />}
+                      >
+                        {savingOpname ? "Menyimpan..." : "Simpan Penyesuaian Opname"}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="relative w-full sm:w-72">
+                        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={opnameSearch}
+                          onChange={(e) => setOpnameSearch(e.target.value)}
+                          placeholder="Cari kode atau nama barang..."
+                          className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          startIcon={<Printer className="w-4 h-4" />}
+                          onClick={() => window.print()}
+                        >
+                          Cetak Laporan
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={savingOpname}
+                          startIcon={<Save className="w-4 h-4" />}
+                          onClick={handleSaveMassOpname}
+                        >
+                          Simpan Opname Massal
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                            <th className="px-3 py-2.5 w-10">No</th>
+                            <th className="px-3 py-2.5">Kode</th>
+                            <th className="px-3 py-2.5">Nama</th>
+                            <th className="px-3 py-2.5">Satuan</th>
+                            <th className="px-3 py-2.5 text-right">Stok Kartu</th>
+                            <th className="px-3 py-2.5 text-right w-32">Stok Fisik</th>
+                            <th className="px-3 py-2.5 text-right">Selisih</th>
+                            <th className="px-3 py-2.5">Keterangan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {balances
+                            .filter((b) =>
+                              !opnameSearch.trim()
+                                ? true
+                                : b.nama_barang.toLowerCase().includes(opnameSearch.toLowerCase()) ||
+                                  (b.item_code || "").toLowerCase().includes(opnameSearch.toLowerCase())
+                            )
+                            .map((b, idx) => {
+                              const fisik = massOpnameMap[b.id] ?? Number(b.qty_saldo);
+                              const diff = Number(fisik) - Number(b.qty_saldo);
+                              return (
+                                <tr key={b.id}>
+                                  <td className="px-3 py-2">{idx + 1}</td>
+                                  <td className="px-3 py-2 font-mono text-gray-500">
+                                    {b.item_code || `STK-${idx + 1}`}
+                                  </td>
+                                  <td className="px-3 py-2 font-semibold">{b.nama_barang}</td>
+                                  <td className="px-3 py-2 uppercase">{b.satuan}</td>
+                                  <td className="px-3 py-2 text-right font-mono">{b.qty_saldo}</td>
+                                  <td className="px-3 py-2 text-right">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step="any"
+                                      value={fisik}
+                                      onChange={(e) =>
+                                        setMassOpnameMap((prev) => ({
+                                          ...prev,
+                                          [b.id]: Number(e.target.value),
+                                        }))
+                                      }
+                                      className="w-24 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-right font-mono"
+                                    />
+                                  </td>
+                                  <td
+                                    className={`px-3 py-2 text-right font-mono font-bold ${
+                                      diff === 0
+                                        ? "text-gray-500"
+                                        : diff > 0
+                                        ? "text-success-600"
+                                        : "text-error-600"
+                                    }`}
+                                  >
+                                    {diff > 0 ? `+${diff}` : diff}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <Badge color={diff === 0 ? "success" : "warning"}>
+                                      {diff === 0 ? "Sesuai" : "Selisih"}
+                                    </Badge>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {saldoSubTab === "kartu" && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setKartuMode("histori")}
+                      className={`px-3 py-1.5 rounded-md ${
+                        kartuMode === "histori"
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      Histori Mutasi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setKartuMode("pratinjau")}
+                      className={`px-3 py-1.5 rounded-md ${
+                        kartuMode === "pratinjau"
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      Pratinjau Kartu Stok
+                    </button>
+                  </div>
+
+                  {kartuMode === "histori" ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={ledgerItemFilter}
+                        onChange={(e) => setLedgerItemFilter(e.target.value)}
+                        className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      >
+                        <option value="">Semua Item</option>
+                        {balances.map((b) => (
+                          <option key={b.id} value={b.nama_barang}>
+                            {b.nama_barang}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={ledgerSearch}
+                        onChange={(e) => setLedgerSearch(e.target.value)}
+                        placeholder="Cari riwayat mutasi..."
+                        className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={kartuItemName}
+                        onChange={(e) => setKartuItemName(e.target.value)}
+                        className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      >
+                        <option value="">Pilih Item untuk Kartu Stok...</option>
+                        {balances.map((b) => (
+                          <option key={b.id} value={b.nama_barang}>
+                            {b.nama_barang}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={!kartuItemName}
+                        startIcon={<Printer className="w-4 h-4" />}
+                        onClick={() => window.print()}
+                      >
+                        Cetak Kartu Stok
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {kartuMode === "histori" && (
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                          <th className="px-4 py-3">Waktu</th>
+                          <th className="px-4 py-3">Nama Item</th>
+                          <th className="px-4 py-3">Tipe</th>
+                          <th className="px-4 py-3 text-right">Mutasi Jumlah</th>
+                          <th className="px-4 py-3 text-right">Saldo Sesudah</th>
+                          <th className="px-4 py-3">Referensi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        {filteredLedgerByType
+                          .filter((l) =>
+                            !ledgerItemFilter
+                              ? true
+                              : (l.mbg_stock_balances?.nama_barang || "") === ledgerItemFilter
+                          )
+                          .filter((l) =>
+                            !ledgerSearch.trim()
+                              ? true
+                              : (l.mbg_stock_balances?.nama_barang || "")
+                                  .toLowerCase()
+                                  .includes(ledgerSearch.toLowerCase()) ||
+                                (l.referensi || "").toLowerCase().includes(ledgerSearch.toLowerCase())
+                          )
+                          .map((l) => (
+                            <tr key={l.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                              <td className="px-4 py-3 whitespace-nowrap">{l.tanggal}</td>
+                              <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                                {l.mbg_stock_balances?.nama_barang || "-"}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge color={l.qty_perubahan >= 0 ? "success" : "warning"}>
+                                  {l.tipe_mutasi}
+                                </Badge>
+                              </td>
+                              <td
+                                className={`px-4 py-3 text-right font-mono font-bold ${
+                                  l.qty_perubahan >= 0 ? "text-success-600" : "text-error-600"
+                                }`}
+                              >
+                                {l.qty_perubahan >= 0 ? `+${l.qty_perubahan}` : l.qty_perubahan}{" "}
+                                {l.mbg_stock_balances?.satuan || ""}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono font-bold">
+                                {l.saldo_sesudah} {l.mbg_stock_balances?.satuan || ""}
+                              </td>
+                              <td className="px-4 py-3 text-gray-500">{l.referensi || "-"}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </ComponentCard>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* SUBTAB 2: STOK MASUK                                            */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainSubTab === "masuk" && (
+          <ComponentCard
+            title={`Stok Masuk (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
+            desc="Konfirmasi penerimaan barang dari PO supplier atau cetak Checklist Penerimaan."
+            actions={
+              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setMasukSubTab("konfirmasi")}
+                  className={`px-3 py-1.5 rounded-md ${
+                    masukSubTab === "konfirmasi"
+                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      : "text-gray-500"
+                  }`}
+                >
+                  Konfirmasi Penerimaan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMasukSubTab("laporan")}
+                  className={`px-3 py-1.5 rounded-md ${
+                    masukSubTab === "laporan"
+                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      : "text-gray-500"
+                  }`}
+                >
+                  Laporan Penerimaan
+                </button>
+              </div>
+            }
+          >
+            {/* WEEKLY DATE STRIP FOR BAHAN BAKU */}
+            {itemType === "bahan_baku" && (
+              <div className="space-y-2 pb-4 border-b border-gray-100 dark:border-gray-800">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-brand-700 dark:text-bgn-gold" />
+                    Daftar Tanggal (Mingguan)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setWeekOffset((w) => w - 1)}
+                      className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWeekOffset((w) => w + 1)}
+                      className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                  {weekDays.map((d) => {
+                    const iso = formatIso(d);
+                    const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                    const active = selectedDate === iso;
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => setSelectedDate(iso)}
+                        className={`p-2 rounded-xl border text-left transition-all ${
+                          active
+                            ? "bg-brand-50 border-brand-400 text-brand-800 dark:bg-brand-500/20 dark:border-brand-500 dark:text-white"
+                            : "bg-gray-50/70 border-gray-200 text-gray-700 hover:bg-gray-100 dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300"
+                        }`}
+                      >
+                        <span className="block text-[11px] font-bold truncate">
+                          {formatDayPill(d)}
+                        </span>
+                        {isWeekend && (
+                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-[9px] font-bold uppercase">
+                            LIBUR
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {masukSubTab === "konfirmasi" ? (
+              <div className="space-y-4">
+                {itemType === "operasional" && (
+                  <div className="space-y-3">
+                    <div className="relative w-full sm:w-72">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={opsPoSearch}
+                        onChange={(e) => setOpsPoSearch(e.target.value)}
+                        placeholder="Cari nomor bukti..."
+                        className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                      />
+                    </div>
+                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                            <th className="px-4 py-3">Tanggal PO</th>
+                            <th className="px-4 py-3">Nomor Bukti</th>
+                            <th className="px-4 py-3">Supplier</th>
+                            <th className="px-4 py-3 text-right">Total (Rp)</th>
+                            <th className="px-4 py-3 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {relevantPos
+                            .filter((p) =>
+                              !opsPoSearch.trim()
+                                ? true
+                                : p.nomor_po.toLowerCase().includes(opsPoSearch.toLowerCase())
+                            )
+                            .map((po) => (
+                              <tr key={po.id}>
+                                <td className="px-4 py-3">{po.tanggal_po}</td>
+                                <td className="px-4 py-3 font-mono font-semibold">{po.nomor_po}</td>
+                                <td className="px-4 py-3">{po.kepada}</td>
+                                <td className="px-4 py-3 text-right font-mono font-bold">
+                                  Rp {Number(po.total || 0).toLocaleString("id-ID")}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelectPo(po.id)}
+                                    className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                                  >
+                                    Pilih &amp; Terima
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {itemType === "bahan_baku" && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Pilih Nota Pesanan (PO) Tanggal {selectedDate}
+                      </label>
+                      <select
+                        value={selectedPoId}
+                        onChange={(e) => handleSelectPo(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      >
+                        <option value="">
+                          -- Pilih PO ({posOnSelectedDate.length} pada tanggal ini / {relevantPos.length} total) --
+                        </option>
+                        {(posOnSelectedDate.length > 0 ? posOnSelectedDate : relevantPos).map((po) => (
+                          <option key={po.id} value={po.id}>
+                            {po.nomor_po} — {po.kepada} ({po.tanggal_po})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                        Petugas Penerima Gudang
+                      </label>
+                      <input
+                        type="text"
+                        value={receivePetugas}
+                        onChange={(e) => setReceivePetugas(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {receiveRows.length > 0 && (
+                  <form onSubmit={handleConfirmReceivePo} className="space-y-3">
+                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                            <th className="px-3 py-2.5">Nama Barang</th>
+                            <th className="px-3 py-2.5 text-right">Qty PO</th>
+                            <th className="px-3 py-2.5 text-right w-28">Qty Datang</th>
+                            <th className="px-3 py-2.5">Satuan</th>
+                            <th className="px-3 py-2.5">Kondisi</th>
+                            <th className="px-3 py-2.5">Keterangan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {receiveRows.map((row, idx) => (
+                            <tr key={idx}>
+                              <td className="px-3 py-2 font-semibold">{row.uraian}</td>
+                              <td className="px-3 py-2 text-right font-mono">{row.qty_po}</td>
+                              <td className="px-3 py-2 text-right">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  value={row.qty_diterima}
+                                  onChange={(e) =>
+                                    setReceiveRows((prev) =>
+                                      prev.map((r, i) =>
+                                        i === idx ? { ...r, qty_diterima: Number(e.target.value) } : r
+                                      )
+                                    )
+                                  }
+                                  className="w-24 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-right font-mono"
+                                />
+                              </td>
+                              <td className="px-3 py-2 uppercase">{row.satuan}</td>
+                              <td className="px-3 py-2">
+                                <select
+                                  value={row.kondisi}
+                                  onChange={(e) =>
+                                    setReceiveRows((prev) =>
+                                      prev.map((r, i) =>
+                                        i === idx ? { ...r, kondisi: e.target.value } : r
+                                      )
+                                    )
+                                  }
+                                  className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-xs"
+                                >
+                                  <option value="Bagus">Bagus</option>
+                                  <option value="Rusak / Kurang">Rusak / Kurang</option>
+                                </select>
+                              </td>
+                              <td className="px-3 py-2">
+                                <input
+                                  type="text"
+                                  value={row.catatan}
+                                  onChange={(e) =>
+                                    setReceiveRows((prev) =>
+                                      prev.map((r, i) =>
+                                        i === idx ? { ...r, catatan: e.target.value } : r
+                                      )
+                                    )
+                                  }
+                                  placeholder="Catatan..."
+                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-xs"
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={receivingPo}
+                      startIcon={<CheckCircle2 className="w-4 h-4" />}
+                    >
+                      {receivingPo ? "Memproses..." : "Konfirmasi Masuk Gudang"}
+                    </Button>
+                  </form>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {itemType === "bahan_baku" && (
+                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setLaporanScope("hari")}
+                      className={`px-3 py-1.5 rounded-md ${
+                        laporanScope === "hari"
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      Per Hari
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLaporanScope("periode")}
+                      className={`px-3 py-1.5 rounded-md ${
+                        laporanScope === "periode"
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      1 Periode
+                    </button>
+                  </div>
+                )}
                 <Button
+                  type="button"
                   variant="primary"
                   size="sm"
-                  disabled={receivingPo}
-                  startIcon={<Save size={14} />}
-                  onClick={async () => {
-                    setReceivingPo(true);
-                    try {
-                      const res = await fetch("/api/stok/receive-po", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          po_id: selectedPoId,
-                          sppg_id: sppgList[0]?.id || null,
-                          tanggal_terima: receiveDate,
-                          petugas: receivePetugas,
-                          items: receiveRows,
-                        }),
-                      });
-                      const json = await res.json();
-                      if (!res.ok || json.status !== "success") {
-                        throw new Error(json.message || "Gagal menyimpan penerimaan.");
-                      }
-                      showToast(json.message || "Penerimaan bahan baku berhasil disimpan!", "success");
-                      setSelectedPoId("");
-                      setReceiveRows([]);
-                      void fetchAll();
-                      setViewMode("saldo");
-                    } catch (err: unknown) {
-                      showToast(err instanceof Error ? err.message : "Gagal menyimpan penerimaan.", "error");
-                    } finally {
-                      setReceivingPo(false);
-                    }
-                  }}
+                  startIcon={<Printer className="w-4 h-4" />}
+                  onClick={() => window.print()}
                 >
-                  {receivingPo ? "Menyimpan..." : "Konfirmasi & Tambah ke Stok"}
+                  Unduh / Cetak Laporan
                 </Button>
               </div>
+            )}
+          </ComponentCard>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* SUBTAB 3: STOK KELUAR                                           */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainSubTab === "keluar" && (
+          <ComponentCard
+            title={`Stok Keluar (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
+            desc="Catat pengeluaran bahan manual atau otomatis dari PO / Menu Harian."
+            actions={
+              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setKeluarSubTab("manual")}
+                  className={`px-3 py-1.5 rounded-md ${
+                    keluarSubTab === "manual"
+                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      : "text-gray-500"
+                  }`}
+                >
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKeluarSubTab("otomatis")}
+                  className={`px-3 py-1.5 rounded-md ${
+                    keluarSubTab === "otomatis"
+                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      : "text-gray-500"
+                  }`}
+                >
+                  Otomatis dari PO
+                </button>
+              </div>
+            }
+          >
+            {keluarSubTab === "manual" ? (
+              <form onSubmit={handleSaveManualOut} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
+                <datalist id="out-items-list">
+                  {balances.map((b) => (
+                    <option key={b.id} value={b.nama_barang}>
+                      {b.satuan} · Tersedia: {b.qty_saldo}
+                    </option>
+                  ))}
+                </datalist>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                    {itemType === "bahan_baku" ? "Bahan Baku" : "Barang Operasional"}
+                  </label>
+                  <input
+                    list="out-items-list"
+                    value={outItemName}
+                    onChange={(e) => setOutItemName(e.target.value)}
+                    placeholder="Pilih / Cari Item..."
+                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                    Saldo Sistem Saat Ini
+                  </label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={`Stok tersedia: ${Number(selectedOutItem?.qty_saldo || 0).toLocaleString("id-ID")} ${selectedOutItem?.satuan || ""}`}
+                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800/60 px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                    Jumlah Pengambilan (Keluar)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={outQty}
+                    onChange={(e) => setOutQty(Number(e.target.value))}
+                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-bold outline-none focus:border-brand-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                    Keterangan / Alasan Pengeluaran
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={outNote}
+                    onChange={(e) => setOutNote(e.target.value)}
+                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={savingOut}
+                    startIcon={<Save className="w-4 h-4" />}
+                  >
+                    {savingOut ? "Menyimpan..." : "Simpan Stok Keluar"}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                  {weekDays.map((d) => {
+                    const iso = formatIso(d);
+                    const active = selectedDate === iso;
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => setSelectedDate(iso)}
+                        className={`p-2 rounded-xl border text-left transition-all ${
+                          active
+                            ? "bg-brand-50 border-brand-400 text-brand-800 dark:bg-brand-500/20 dark:border-brand-500 dark:text-white"
+                            : "bg-gray-50/70 border-gray-200 text-gray-700 dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300"
+                        }`}
+                      >
+                        <span className="block text-[11px] font-bold truncate">
+                          {formatDayPill(d)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {itemType === "bahan_baku" && menus.length > 0 && (
+                  <div className="rounded-xl border border-brand-100 dark:border-brand-500/20 bg-brand-25/50 dark:bg-brand-500/10 p-3.5 flex flex-wrap items-center gap-3">
+                    <ChefHat className="w-4 h-4 text-brand-700 dark:text-bgn-gold shrink-0" />
+                    <select
+                      value={selectedMenuId}
+                      onChange={(e) => setSelectedMenuId(e.target.value)}
+                      className="flex-1 min-w-[200px] h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-xs"
+                    >
+                      <option value="">Potong Otomatis dari Menu Planner...</option>
+                      {menus.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.tanggal || "Template"} — {m.nama_menu}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={!selectedMenuId || deducting}
+                      onClick={handleDeductFromMenu}
+                    >
+                      Potong Stok Menu
+                    </Button>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                        <th className="px-4 py-3">Nomor PO</th>
+                        <th className="px-4 py-3">Tanggal</th>
+                        <th className="px-4 py-3">Supplier</th>
+                        <th className="px-4 py-3 text-center">Jumlah Item</th>
+                        <th className="px-4 py-3 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {(posOnSelectedDate.length > 0 ? posOnSelectedDate : relevantPos).map((po) => (
+                        <tr key={po.id}>
+                          <td className="px-4 py-3 font-mono font-semibold">{po.nomor_po}</td>
+                          <td className="px-4 py-3">{po.tanggal_po}</td>
+                          <td className="px-4 py-3">{po.kepada}</td>
+                          <td className="px-4 py-3 text-center">{po.items?.length || 0}</td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              disabled={deducting}
+                              onClick={() => handleDeductFromPo(po)}
+                              className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                            >
+                              Proses Stok Keluar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </ComponentCard>
+        )}
+      </div>
+
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {/* PRINTABLE PREVIEWS: CHECKLIST PENERIMAAN & KARTU STOK           */}
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {mainSubTab === "masuk" && masukSubTab === "laporan" && (
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[960px] bg-white text-slate-900 rounded-xl p-8 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+            <div className="text-center mb-6 font-serif">
+              <h1 className="text-base md:text-lg font-bold text-black uppercase">
+                {itemType === "bahan_baku"
+                  ? "DAFTAR PESANAN HARIAN (CHECKLIST PENERIMAAN)"
+                  : "DAFTAR PESANAN HARIAN (CHECKLIST PENERIMAAN OPERASIONAL)"}
+              </h1>
+              <h2 className="text-sm font-bold text-black mt-0.5">
+                SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) {cleanSppgName}
+              </h2>
+              {activeSppg?.yayasan_name && (
+                <p className="text-xs font-bold text-black mt-0.5">{activeSppg.yayasan_name}</p>
+              )}
+              {locationLine && <p className="text-xs font-bold text-black uppercase">{locationLine}</p>}
+              <p className="text-xs text-slate-600 font-sans mt-1">
+                {itemType === "operasional" || laporanScope === "periode"
+                  ? `PERIODE: ${activePeriod ? activePeriod.name.toUpperCase() : today}`
+                  : `TANGGAL: ${selectedDate}`}
+              </p>
             </div>
-          )}
-        </ComponentCard>
+
+            <table className="w-full border-collapse border border-black text-xs text-black">
+              <thead>
+                <tr className="bg-slate-100 font-bold text-center">
+                  <th className="border border-black px-2 py-2">No</th>
+                  <th className="border border-black px-2 py-2">Tanggal</th>
+                  <th className="border border-black px-2 py-2 text-left">Jenis Barang / Nama Barang</th>
+                  <th className="border border-black px-2 py-2">Qty Pesan</th>
+                  <th className="border border-black px-2 py-2">Satuan</th>
+                  <th className="border border-black px-2 py-2">Qty Datang</th>
+                  <th className="border border-black px-2 py-2">Kondisi (Bagus/Rusak)</th>
+                  <th className="border border-black px-2 py-2">Keterangan</th>
+                  <th className="border border-black px-2 py-2">TTD Penerima</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(() => {
+                  const rows = (
+                    itemType === "bahan_baku" && laporanScope === "hari"
+                      ? posOnSelectedDate
+                      : relevantPos
+                  ).flatMap((po) =>
+                    (po.items || []).map((it) => ({
+                      tanggal: po.tanggal_po,
+                      nama: it.uraian || it.nama_bahan || "-",
+                      qty: it.banyaknya ?? it.qty ?? 0,
+                      satuan: it.satuan || "-",
+                      ket: po.nomor_po,
+                    }))
+                  );
+                  if (rows.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={9} className="border border-black py-8 text-center text-slate-500">
+                          Belum ada data pesanan pada rentang ini.
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return rows.map((r, i) => (
+                    <tr key={i}>
+                      <td className="border border-black px-2 py-2 text-center">{i + 1}</td>
+                      <td className="border border-black px-2 py-2 text-center whitespace-nowrap">
+                        {r.tanggal}
+                      </td>
+                      <td className="border border-black px-2 py-2">{r.nama}</td>
+                      <td className="border border-black px-2 py-2 text-center">{r.qty}</td>
+                      <td className="border border-black px-2 py-2 text-center">{r.satuan}</td>
+                      <td className="border border-black px-2 py-2 text-center"></td>
+                      <td className="border border-black px-2 py-2 text-center">Bagus / Rusak</td>
+                      <td className="border border-black px-2 py-2">{r.ket}</td>
+                      <td className="border border-black px-2 py-2"></td>
+                    </tr>
+                  ));
+                })()}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {mainSubTab === "saldo" && saldoSubTab === "kartu" && kartuMode === "pratinjau" && kartuItemName && (
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[900px] bg-white text-slate-900 rounded-xl p-8 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+            <div className="text-center mb-5 font-serif">
+              <h1 className="text-base font-bold text-black uppercase">KARTU STOK GUDANG</h1>
+              <h2 className="text-sm font-bold text-black mt-0.5">
+                SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) {cleanSppgName}
+              </h2>
+              <p className="text-xs font-sans font-bold text-slate-700 mt-1">
+                Barang: {kartuItemName}
+              </p>
+            </div>
+            <table className="w-full border-collapse border border-black text-xs text-black">
+              <thead>
+                <tr className="bg-slate-100 font-bold text-center">
+                  <th className="border border-black px-2 py-2">Tanggal</th>
+                  <th className="border border-black px-2 py-2">Tipe Mutasi</th>
+                  <th className="border border-black px-2 py-2 text-left">Referensi</th>
+                  <th className="border border-black px-2 py-2 text-right">Masuk</th>
+                  <th className="border border-black px-2 py-2 text-right">Keluar</th>
+                  <th className="border border-black px-2 py-2 text-right">Saldo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredLedgerByType
+                  .filter((l) => (l.mbg_stock_balances?.nama_barang || "") === kartuItemName)
+                  .map((l) => (
+                    <tr key={l.id}>
+                      <td className="border border-black px-2 py-1.5 text-center">{l.tanggal}</td>
+                      <td className="border border-black px-2 py-1.5 text-center">{l.tipe_mutasi}</td>
+                      <td className="border border-black px-2 py-1.5">{l.referensi || "-"}</td>
+                      <td className="border border-black px-2 py-1.5 text-right font-mono">
+                        {l.qty_perubahan > 0 ? l.qty_perubahan : "-"}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-right font-mono">
+                        {l.qty_perubahan < 0 ? Math.abs(l.qty_perubahan) : "-"}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-right font-mono font-bold">
+                        {l.saldo_sesudah}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );

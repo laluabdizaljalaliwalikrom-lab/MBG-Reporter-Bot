@@ -1,28 +1,28 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   Briefcase,
   Building2,
   Calendar,
+  Download,
+  ExternalLink,
   History,
   MapPin,
+  Package,
   Plus,
   RefreshCw,
   Save,
+  Search,
   Shield,
   Trash2,
   Truck,
   UserPlus,
   Users,
 } from "lucide-react";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import Button from "@/components/ui/button/Button";
-import SbPageHeader from "@/components/ui/SbPageHeader";
-import SbCard from "@/components/ui/SbCard";
-import SbTable from "@/components/ui/SbTable";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
 import type { SppgData } from "@/types/sppg";
@@ -64,6 +64,15 @@ interface UserItem {
   nik: string;
   role_name: string;
   status: string;
+  created_at?: string;
+}
+
+interface SupplierItem {
+  id: string;
+  nama: string;
+  telepon: string;
+  alamat: string;
+  catatan: string;
 }
 
 interface AuditLogItem {
@@ -73,6 +82,22 @@ interface AuditLogItem {
   action: string;
   module: string;
   detail: string;
+}
+
+interface MasterCatalogItem {
+  id: number;
+  kode: string;
+  nama?: string;
+  nama_barang?: string;
+  satuan: string;
+  bdd?: number;
+  kelompok?: string;
+  sub_kelompok?: string;
+  kategori?: string;
+  kategori_aksis?: string | null;
+  sumber?: string;
+  harga_satuan?: number;
+  is_track_stock?: boolean;
 }
 
 const ALL_MODULES = [
@@ -86,14 +111,6 @@ const ALL_MODULES = [
   "sistem",
 ];
 
-interface SupplierItem {
-  id: string;
-  nama: string;
-  telepon: string;
-  alamat: string;
-  catatan: string;
-}
-
 interface ManajemenSistemTabProps {
   sppgList: SppgData[];
   showToast: ToastCallback;
@@ -101,141 +118,169 @@ interface ManajemenSistemTabProps {
   initialSubTab?: "sppg" | "periods" | "suppliers" | "users" | "positions" | "roles" | "audit";
 }
 
+function formatDateShort(iso?: string): string {
+  if (!iso) return "-";
+  return iso.split("T")[0];
+}
+
 export default function ManajemenSistemTab({
   sppgList,
   showToast,
   onRefreshSppg,
-  initialSubTab = "sppg",
+  initialSubTab = "users",
 }: ManajemenSistemTabProps) {
   const { refreshPeriods } = usePeriod();
-  const [subTab, setSubTab] = useState<"sppg" | "periods" | "suppliers" | "users" | "positions" | "roles" | "audit">(initialSubTab);
-  const [savingSppg, setSavingSppg] = useState(false);
-  const [selectedSppgIdx, setSelectedSppgIdx] = useState(0);
-  const activeSppg = sppgList[selectedSppgIdx] || sppgList[0] || null;
-  const [sppgDraft, setSppgDraft] = useState<SppgData | null>(null);
-  const currentSppg: SppgData = sppgDraft && sppgDraft.id === activeSppg?.id
-    ? sppgDraft
-    : (activeSppg || {
-        nama_sppg: "",
-        porsi_kecil: 0,
-        porsi_besar: 0,
-        balita: 0,
-        bumil: 0,
-        busui: 0,
-        kepala_sppg: "",
-        pengawas_gizi: "",
-      });
 
-  const updateSppgField = (patch: Partial<SppgData>) => {
-    setSppgDraft({ ...currentSppg, ...patch });
-  };
+  const [mainTab, setMainTab] = useState<"pengguna" | "master" | "periode" | "audit">(() => {
+    if (initialSubTab === "periods") return "periode";
+    if (initialSubTab === "audit") return "audit";
+    if (["sppg", "positions", "roles", "suppliers"].includes(initialSubTab)) return "master";
+    return "pengguna";
+  });
 
-  const handleSaveSppgProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentSppg.nama_sppg.trim()) {
-      showToast("Nama SPPG wajib diisi.", "error");
-      return;
-    }
-    setSavingSppg(true);
-    try {
-      const method = currentSppg.id ? "PUT" : "POST";
-      const res = await fetch("/api/sppg", {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...currentSppg,
-          pengawas_gizi: currentSppg.ahli_gizi || currentSppg.pengawas_gizi || "",
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || json.status !== "success") {
-        throw new Error(json.message || "Gagal menyimpan profil SPPG.");
-      }
-      setSppgDraft(null);
-      showToast("Profil & Master SPPG berhasil disimpan!", "success");
-      onRefreshSppg?.();
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : "Gagal menyimpan profil SPPG.", "error");
-    } finally {
-      setSavingSppg(false);
-    }
-  };
-  const [needsMigration, setNeedsMigration] = useState(false);
+  const [penggunaSubTab, setPenggunaSubTab] = useState<"staf" | "relawan">("relawan");
+  const [masterSubTab, setMasterSubTab] = useState<"sppg" | "stok" | "peran" | "posisi" | "supplier">(() => {
+    if (initialSubTab === "positions") return "posisi";
+    if (initialSubTab === "roles") return "peran";
+    if (initialSubTab === "suppliers") return "supplier";
+    return "sppg";
+  });
+  const [sppgSubTab, setSppgSubTab] = useState<"identitas" | "struktur" | "lokasi">("identitas");
+  const [masterStokType, setMasterStokType] = useState<"bahan_baku" | "operasional">("bahan_baku");
+
+  // Data states
   const [loading, setLoading] = useState(false);
-
+  const [syncingDapur, setSyncingDapur] = useState(false);
   const [periods, setPeriods] = useState<PeriodItem[]>([]);
   const [positions, setPositions] = useState<PositionItem[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
-  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
-  const [supplierForm, setSupplierForm] = useState({ nama: "", telepon: "", alamat: "", catatan: "" });
+  const [stockItems, setStockItems] = useState<MasterCatalogItem[]>([]);
 
-  // Form States
-  const [periodForm, setPeriodForm] = useState({
-    sppg_id: "",
-    name: "",
-    start_date: "",
-    end_date: "",
-    status: "active",
-    health_fund: 0,
+  // Search & filter states
+  const [userSearch, setUserSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [roleSearch, setRoleSearch] = useState("");
+  const [posSearch, setPosSearch] = useState("");
+  const [periodSearch, setPeriodSearch] = useState("");
+  const [auditSearch, setAuditSearch] = useState("");
+  const [masterStokSearch, setMasterStokSearch] = useState("");
+  const [masterKelompok, setMasterKelompok] = useState("");
+  const [masterSubKelompok, setMasterSubKelompok] = useState("");
+  const [masterKategori, setMasterKategori] = useState("");
+  const [masterPage, setMasterPage] = useState(1);
+  const [masterLimit, setMasterLimit] = useState(25);
+  const [masterTotal, setMasterTotal] = useState(0);
+  const [masterTotalPages, setMasterTotalPages] = useState(1);
+  const [masterFilters, setMasterFilters] = useState<{
+    kelompokList?: string[];
+    subKelompokList?: string[];
+    kategoriList?: string[];
+  }>({});
+
+  // SPPG Draft
+  const activeSppg = sppgList[0] || null;
+  const [sppgDraft, setSppgDraft] = useState<SppgData | null>(null);
+  const currentSppg: SppgData =
+    sppgDraft && sppgDraft.id === activeSppg?.id
+      ? sppgDraft
+      : activeSppg || {
+          nama_sppg: "",
+          porsi_kecil: 0,
+          porsi_besar: 0,
+          balita: 0,
+          bumil: 0,
+          busui: 0,
+          kepala_sppg: "",
+          pengawas_gizi: "",
+        };
+  const [savingSppg, setSavingSppg] = useState(false);
+
+  // Forms
+  const [showUserForm, setShowUserForm] = useState(false);
+  const [userForm, setUserForm] = useState({
+    nama_lengkap: "",
+    email: "",
+    password: "",
+    telepon: "",
+    position_id: "",
+    role_name: "Relawan",
+    status: "Aktif",
   });
 
-  const [positionForm, setPositionForm] = useState({
+  const [showPosForm, setShowPosForm] = useState(false);
+  const [posForm, setPosForm] = useState({
     nama_jabatan: "",
-    tarif_harian: 0,
-    kategori: "Relawan Dapur",
+    tarif_harian: 120000,
+    kategori: "Relawan",
   });
 
+  const [showRoleForm, setShowRoleForm] = useState(false);
   const [roleForm, setRoleForm] = useState({
     nama_role: "",
     deskripsi: "",
     permissions: ["dashboard", "menu"] as string[],
   });
 
-  const [userForm, setUserForm] = useState({
-    sppg_id: "",
-    position_id: "",
-    nama_lengkap: "",
-    email: "",
-    password: "",
+  const [showSupplierForm, setShowSupplierForm] = useState(false);
+  const [supForm, setSupForm] = useState({
+    nama: "",
     telepon: "",
-    nik: "",
-    role_name: "Relawan",
-    status: "Aktif",
+    alamat: "",
+    catatan: "",
+  });
+
+  const [showPeriodForm, setShowPeriodForm] = useState(false);
+  const [periodForm, setPeriodForm] = useState({
+    name: "",
+    start_date: "",
+    end_date: "",
+    status: "active",
   });
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, posRes, rRes, uRes, aRes, sRes] = await Promise.all([
+      const [perRes, posRes, rolRes, usrRes, supRes, audRes, stkRes] = await Promise.all([
         fetch("/api/sistem/periods").then((r) => r.json()),
         fetch("/api/sistem/positions").then((r) => r.json()),
         fetch("/api/sistem/roles").then((r) => r.json()),
         fetch("/api/sistem/users").then((r) => r.json()),
-        fetch("/api/sistem/audit-logs").then((r) => r.json()),
         fetch("/api/sistem/suppliers").then((r) => r.json()),
+        fetch("/api/sistem/audit-logs").then((r) => r.json()),
+        fetch(
+          `/api/master-bahan?type=${masterStokType}&q=${encodeURIComponent(masterStokSearch.trim())}&kelompok=${encodeURIComponent(masterKelompok)}&sub_kelompok=${encodeURIComponent(masterSubKelompok)}&kategori=${encodeURIComponent(masterKategori)}&page=${masterPage}&limit=${masterLimit}`
+        ).then((r) => r.json()),
       ]);
-
-      if (pRes.needsMigration || posRes.needsMigration || rRes.needsMigration || uRes.needsMigration) {
-        setNeedsMigration(true);
-      } else {
-        setNeedsMigration(false);
+      if (perRes?.status === "success") setPeriods(perRes.data || []);
+      if (posRes?.status === "success") setPositions(posRes.data || []);
+      if (rolRes?.status === "success") setRoles(rolRes.data || []);
+      if (usrRes?.status === "success") setUsers(usrRes.data || []);
+      if (supRes?.status === "success") setSuppliers(supRes.data || []);
+      if (audRes?.status === "success") setAuditLogs(audRes.data || []);
+      if (stkRes?.status === "success") {
+        setStockItems(stkRes.data || []);
+        setMasterTotal(Number(stkRes.total || (stkRes.data || []).length));
+        setMasterTotalPages(Number(stkRes.totalPages || 1));
+        if (stkRes.filters) setMasterFilters(stkRes.filters);
       }
-
-      if (pRes.status === "success") setPeriods(pRes.data || []);
-      if (posRes.status === "success") setPositions(posRes.data || []);
-      if (rRes.status === "success") setRoles(rRes.data || []);
-      if (uRes.status === "success") setUsers(uRes.data || []);
-      if (aRes.status === "success") setAuditLogs(aRes.data || []);
-      if (sRes.status === "success") setSuppliers(sRes.data || []);
     } catch {
       showToast("Gagal memuat data Manajemen Sistem.", "error");
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [
+    masterStokType,
+    masterStokSearch,
+    masterKelompok,
+    masterSubKelompok,
+    masterKategori,
+    masterPage,
+    masterLimit,
+    showToast,
+  ]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -244,1085 +289,1503 @@ export default function ManajemenSistemTab({
     return () => clearTimeout(t);
   }, [fetchAll]);
 
-  const handleCreatePeriod = async (e: React.FormEvent) => {
+  // ── SYNC DAPUR ONLINE DATA ───────────────────────────────────────────────
+  const handleSyncDapurOnline = async () => {
+    setSyncingDapur(true);
+    try {
+      const res = await fetch("/api/sistem/sync-dapur-online", { method: "POST" });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast(json.message || "Data Dapur Online berhasil diimpor!", "success");
+        await Promise.all([fetchAll(), refreshPeriods()]);
+        onRefreshSppg?.();
+      } else {
+        showToast(json.message || "Gagal menyinkronkan data Dapur Online.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat mengimpor data Dapur Online.", "error");
+    } finally {
+      setSyncingDapur(false);
+    }
+  };
+
+  // ── USER / RELAWAN HANDLERS ──────────────────────────────────────────────
+  const posMap = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
+
+  const stafUsers = useMemo(
+    () => users.filter((u) => !u.position_id && u.role_name !== "Relawan"),
+    [users]
+  );
+  const relawanUsers = useMemo(
+    () => users.filter((u) => Boolean(u.position_id) || u.role_name === "Relawan"),
+    [users]
+  );
+
+  const displayedUsers = useMemo(() => {
+    const base = penggunaSubTab === "staf" ? stafUsers : relawanUsers;
+    return base.filter((u) => {
+      if (roleFilter && u.role_name !== roleFilter) return false;
+      if (userSearch.trim()) {
+        const q = userSearch.toLowerCase();
+        return (
+          u.nama_lengkap.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [penggunaSubTab, stafUsers, relawanUsers, roleFilter, userSearch]);
+
+  const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/sistem/periods", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...periodForm, sppg_id: periodForm.sppg_id || sppgList[0]?.id || null }),
-    });
-    const json = await res.json();
-    if (res.ok && json.status === "success") {
-      showToast("Periode operasional ditambahkan.", "success");
-      setPeriodForm({ sppg_id: "", name: "", start_date: "", end_date: "", status: "active", health_fund: 0 });
-      fetchAll();
-      void refreshPeriods();
-    } else {
-      showToast(json.message || "Gagal membuat periode.", "error");
-    }
-  };
-
-  const handleTogglePeriodStatus = async (p: PeriodItem) => {
-    const nextStatus = p.status === "active" ? "closed" : "active";
-    const res = await fetch("/api/sistem/periods", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...p, status: nextStatus }),
-    });
-    if (res.ok) {
-      showToast(`Status periode diubah menjadi ${nextStatus}.`, "success");
-      fetchAll();
-    }
-  };
-
-  const handleDelete = async (endpoint: string, id: string, label: string) => {
-    if (!confirm(`Hapus ${label} ini?`)) return;
-    const res = await fetch(`${endpoint}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast(`${label} berhasil dihapus.`, "success");
-      fetchAll();
-    } else {
-      showToast(`Gagal menghapus ${label}.`, "error");
-    }
-  };
-
-  const handleCreatePosition = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/sistem/positions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(positionForm),
-    });
-    const json = await res.json();
-    if (res.ok && json.status === "success") {
-      showToast("Jabatan berhasil ditambahkan.", "success");
-      setPositionForm({ nama_jabatan: "", tarif_harian: 0, kategori: "Relawan Dapur" });
-      fetchAll();
-    } else {
-      showToast(json.message || "Gagal menambah jabatan.", "error");
-    }
-  };
-
-  const handleCreateRole = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/sistem/roles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(roleForm),
-    });
-    const json = await res.json();
-    if (res.ok && json.status === "success") {
-      showToast("Role akses berhasil ditambahkan.", "success");
-      setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard", "menu"] });
-      fetchAll();
-    } else {
-      showToast(json.message || "Gagal menambah role.", "error");
-    }
-  };
-
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/sistem/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...userForm,
-        sppg_id: userForm.sppg_id || sppgList[0]?.id || null,
-        position_id: userForm.position_id || null,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok && json.status === "success") {
-      showToast("User / Relawan berhasil didaftarkan.", "success");
-      setUserForm({
-        sppg_id: "",
-        position_id: "",
-        nama_lengkap: "",
-        email: "",
-        password: "",
-        telepon: "",
-        nik: "",
-        role_name: "Relawan",
-        status: "Aktif",
+    try {
+      const res = await fetch("/api/sistem/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...userForm,
+          sppg_id: activeSppg?.id || null,
+          position_id: userForm.position_id || null,
+        }),
       });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Akun berhasil ditambahkan!", "success");
+        setShowUserForm(false);
+        setUserForm({
+          nama_lengkap: "",
+          email: "",
+          password: "",
+          telepon: "",
+          position_id: "",
+          role_name: penggunaSubTab === "staf" ? "Super Admin" : "Relawan",
+          status: "Aktif",
+        });
+        fetchAll();
+      } else {
+        showToast(json.message || "Gagal menambah akun.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menyimpan akun.", "error");
+    }
+  };
+
+  const handleDeleteUser = async (id: string) => {
+    try {
+      await fetch(`/api/sistem/users?id=${id}`, { method: "DELETE" });
+      showToast("Akun dihapus.", "success");
       fetchAll();
-    } else {
-      showToast(json.message || "Gagal mendaftarkan user.", "error");
+    } catch {
+      showToast("Gagal menghapus akun.", "error");
+    }
+  };
+
+  const handleExportRelawanCsv = () => {
+    if (relawanUsers.length === 0) return;
+    const header = ["Nama Lengkap", "Email", "Posisi", "Tarif Harian", "Role", "Status"];
+    const rows = relawanUsers.map((u) => {
+      const pos = u.position_id ? posMap.get(u.position_id) : null;
+      return [
+        `"${u.nama_lengkap}"`,
+        `"${u.email}"`,
+        `"${pos?.nama_jabatan || "-"}"`,
+        pos?.tarif_harian || 0,
+        `"${u.role_name}"`,
+        `"${u.status}"`,
+      ].join(",");
+    });
+    const blob = new Blob(["\ufeff" + [header.join(","), ...rows].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Daftar_Relawan_SPPG.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ── SPPG PROFILE HANDLER ─────────────────────────────────────────────────
+  const updateSppgField = (patch: Partial<SppgData>) => {
+    setSppgDraft({ ...currentSppg, ...patch });
+  };
+
+  const handleSaveSppg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSppg(true);
+    try {
+      const res = await fetch("/api/sppg", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(currentSppg),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Profil SPPG berhasil disimpan!", "success");
+        setSppgDraft(null);
+        onRefreshSppg?.();
+      } else {
+        showToast(json.message || "Gagal menyimpan profil SPPG.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menyimpan profil SPPG.", "error");
+    } finally {
+      setSavingSppg(false);
+    }
+  };
+
+  const handleDetectLocation = () => {
+    if (!navigator.geolocation) {
+      showToast("Browser tidak mendukung geolokasi.", "error");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        updateSppgField({
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+        });
+        showToast("Koordinat lokasi berhasil dideteksi!", "success");
+      },
+      () => showToast("Gagal mendeteksi lokasi. Pastikan izin lokasi aktif.", "error")
+    );
+  };
+
+  // ── POSITION, ROLE, SUPPLIER, PERIOD HANDLERS ────────────────────────────
+  const handleSavePosition = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch("/api/sistem/positions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...posForm, sppg_id: activeSppg?.id || null }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Posisi berhasil ditambahkan!", "success");
+        setShowPosForm(false);
+        setPosForm({ nama_jabatan: "", tarif_harian: 120000, kategori: "Relawan" });
+        fetchAll();
+      }
+    } catch {
+      showToast("Gagal menyimpan posisi.", "error");
+    }
+  };
+
+  const handleDeletePosition = async (id: string) => {
+    await fetch(`/api/sistem/positions?id=${id}`, { method: "DELETE" });
+    showToast("Posisi dihapus.", "success");
+    fetchAll();
+  };
+
+  const handleSaveRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch("/api/sistem/roles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(roleForm),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Peran berhasil ditambahkan!", "success");
+        setShowRoleForm(false);
+        setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard", "menu"] });
+        fetchAll();
+      }
+    } catch {
+      showToast("Gagal menyimpan peran.", "error");
+    }
+  };
+
+  const handleSaveSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch("/api/sistem/suppliers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(supForm),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Supplier berhasil ditambahkan!", "success");
+        setShowSupplierForm(false);
+        setSupForm({ nama: "", telepon: "", alamat: "", catatan: "" });
+        fetchAll();
+      }
+    } catch {
+      showToast("Gagal menyimpan supplier.", "error");
+    }
+  };
+
+  const handleDeleteSupplier = async (id: string) => {
+    await fetch(`/api/sistem/suppliers?id=${id}`, { method: "DELETE" });
+    showToast("Supplier dihapus.", "success");
+    fetchAll();
+  };
+
+  const handleSavePeriod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch("/api/sistem/periods", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...periodForm, sppg_id: activeSppg?.id || null }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast("Periode baru berhasil ditambahkan!", "success");
+        setShowPeriodForm(false);
+        setPeriodForm({ name: "", start_date: "", end_date: "", status: "active" });
+        await Promise.all([fetchAll(), refreshPeriods()]);
+      }
+    } catch {
+      showToast("Gagal menyimpan periode.", "error");
     }
   };
 
   return (
     <div className="space-y-6">
-      <SbPageHeader
-        title="Manajemen Sistem"
-        subtitle="Pengelolaan periode operasional, akun user & relawan, jabatan, hak akses role, dan audit log aktivitas."
-        icon={<Shield className="w-5 h-5" />}
-        actions={
-          <button
-            type="button"
-            onClick={fetchAll}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Muat Ulang</span>
-          </button>
-        }
-      />
+      <PageBreadCrumb pageTitle="Manajemen Sistem & RBAC" />
 
-      {needsMigration && (
-        <div className="rounded-2xl border border-bgn-gold/50 bg-bgn-gold-50 dark:bg-bgn-gold/10 p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-bgn-gold-600 dark:text-bgn-gold shrink-0 mt-0.5" />
-          <div className="text-xs text-gray-700 dark:text-gray-200 space-y-1">
-            <p className="font-bold text-bgn-navy dark:text-bgn-gold">
-              Tabel Fase 1 Belum Dibuat di Supabase
-            </p>
-            <p>
-              Silakan jalankan blok SQL <code className="font-mono font-bold">FASE 1: Manajemen Sistem</code> pada file <code className="font-mono font-bold">schema.sql</code> di Supabase SQL Editor Anda, lalu klik <strong>Muat Ulang</strong>.
-            </p>
-          </div>
+      {/* HEADER & MAIN TABS */}
+      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-gray-800 dark:text-white">
+            Manajemen Sistem, Pengguna &amp; Periode
+          </h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+            Kelola staf &amp; relawan, profil SPPG, posisi, peran akses, supplier, periode, dan audit log.
+          </p>
         </div>
-      )}
 
-      {/* Sub-navigation tabs */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: "sppg", label: "Profil & Master SPPG", icon: <Building2 className="w-4 h-4" /> },
-          { id: "periods", label: "Periode Operasional", icon: <Calendar className="w-4 h-4" /> },
-          { id: "suppliers", label: "Supplier Bahan", icon: <Truck className="w-4 h-4" /> },
-          { id: "users", label: "User & Relawan", icon: <Users className="w-4 h-4" /> },
-          { id: "positions", label: "Jabatan & Tarif", icon: <Briefcase className="w-4 h-4" /> },
-          { id: "roles", label: "Role & Hak Akses", icon: <Shield className="w-4 h-4" /> },
-          { id: "audit", label: "Audit Log", icon: <History className="w-4 h-4" /> },
-        ].map((t) => (
-          <button
-            key={t.id}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1 gap-1">
+            {[
+              { id: "pengguna", label: "Pengguna & Relawan", icon: <Users className="w-4 h-4" /> },
+              { id: "master", label: "Master", icon: <Building2 className="w-4 h-4" /> },
+              { id: "periode", label: "Daftar Periode", icon: <Calendar className="w-4 h-4" /> },
+              { id: "audit", label: "Audit Trail", icon: <History className="w-4 h-4" /> },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMainTab(t.id as typeof mainTab)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  mainTab === t.id
+                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
+                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+                }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <Button
             type="button"
-            onClick={() => setSubTab(t.id as typeof subTab)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-              subTab === t.id
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
-            }`}
+            variant="primary"
+            size="sm"
+            disabled={syncingDapur}
+            startIcon={<RefreshCw className={`w-3.5 h-3.5 ${syncingDapur ? "animate-spin" : ""}`} />}
+            onClick={handleSyncDapurOnline}
           >
-            {t.icon}
-            <span>{t.label}</span>
-          </button>
-        ))}
+            {syncingDapur ? "Mengimpor..." : "Import Data Dapur Online"}
+          </Button>
+        </div>
       </div>
 
-      {/* 0. PROFIL & MASTER SPPG (DAPUR ONLINE PARITY) */}
-      {subTab === "sppg" && (
-        <form onSubmit={handleSaveSppgProfile} className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {sppgList.length > 1 ? (
-              <select
-                value={selectedSppgIdx}
-                onChange={(e) => {
-                  setSelectedSppgIdx(Number(e.target.value));
-                  setSppgDraft(null);
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {/* TAB 1: PENGGUNA & RELAWAN                                       */}
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {mainTab === "pengguna" && (
+        <ComponentCard
+          title="Pengguna & Relawan"
+          desc={`Total ${stafUsers.length} staf pengelola dan ${relawanUsers.length} relawan SPPG.`}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {penggunaSubTab === "relawan" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  startIcon={<Download className="w-3.5 h-3.5" />}
+                  onClick={handleExportRelawanCsv}
+                >
+                  Unduh Excel Relawan
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                startIcon={<UserPlus className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setUserForm((prev) => ({
+                    ...prev,
+                    role_name: penggunaSubTab === "staf" ? "Super Admin" : "Relawan",
+                  }));
+                  setShowUserForm((v) => !v);
                 }}
-                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold"
               >
-                {sppgList.map((s, idx) => (
-                  <option key={s.id || idx} value={idx}>{s.nama_sppg}</option>
+                {penggunaSubTab === "staf" ? "Tambah Pengguna" : "Tambah Relawan"}
+              </Button>
+            </div>
+          }
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
+            <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setPenggunaSubTab("staf")}
+                className={`px-3 py-1.5 rounded-md ${
+                  penggunaSubTab === "staf"
+                    ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                    : "text-gray-500"
+                }`}
+              >
+                Daftar Pengguna ({stafUsers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPenggunaSubTab("relawan")}
+                className={`px-3 py-1.5 rounded-md ${
+                  penggunaSubTab === "relawan"
+                    ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                    : "text-gray-500"
+                }`}
+              >
+                Daftar Relawan ({relawanUsers.length})
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Cari nama atau email..."
+                  className="h-9 pl-8 pr-3 w-52 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                />
+              </div>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+              >
+                <option value="">All peran</option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.nama_role}>
+                    {r.nama_role}
+                  </option>
                 ))}
               </select>
-            ) : (
-              <div className="text-xs font-bold text-gray-600 dark:text-gray-300">
-                Kode SPPG: <span className="text-brand-600 font-black">{currentSppg.sppg_code || "-"}</span> · Domain: <span className="font-mono">{currentSppg.domain || "-"}</span>
-              </div>
-            )}
-            <button
-              type="submit"
-              disabled={savingSppg}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              <span>{savingSppg ? "Menyimpan..." : "Simpan Profil SPPG"}</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Identitas SPPG & Yayasan */}
-            <SbCard title="Identitas SPPG & Yayasan" subtitle="Sesuai /api/v1/tenant/profile Dapur Online">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="sm:col-span-2">
-                  <label className="font-bold text-gray-500 block mb-1">Nama SPPG</label>
-                  <input
-                    type="text"
-                    value={currentSppg.nama_sppg || ""}
-                    onChange={(e) => updateSppgField({ nama_sppg: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Kode SPPG</label>
-                  <input
-                    type="text"
-                    value={currentSppg.sppg_code || ""}
-                    onChange={(e) => updateSppgField({ sppg_code: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Domain Tenant</label>
-                  <input
-                    type="text"
-                    value={currentSppg.domain || ""}
-                    onChange={(e) => updateSppgField({ domain: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Nama Yayasan</label>
-                  <input
-                    type="text"
-                    value={currentSppg.yayasan_name || ""}
-                    onChange={(e) => updateSppgField({ yayasan_name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Ketua Yayasan</label>
-                  <input
-                    type="text"
-                    value={currentSppg.yayasan_leader || ""}
-                    onChange={(e) => updateSppgField({ yayasan_leader: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">No. Rekening Bank</label>
-                  <input
-                    type="text"
-                    value={currentSppg.bank_account_no || ""}
-                    onChange={(e) => updateSppgField({ bank_account_no: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Folder Google Drive LPDH</label>
-                  <input
-                    type="url"
-                    value={currentSppg.gdrive_lpdh_folder_url || ""}
-                    onChange={(e) => updateSppgField({ gdrive_lpdh_folder_url: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                  />
-                </div>
-              </div>
-            </SbCard>
-
-            {/* Struktur Pengelola & Sasaran Porsi */}
-            <SbCard title="Struktur Pengelola & Porsi" subtitle="Penanggung jawab SPPG dan kapasitas porsi">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Kepala SPPG</label>
-                  <input
-                    type="text"
-                    value={currentSppg.kepala_sppg || ""}
-                    onChange={(e) => updateSppgField({ kepala_sppg: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Pengawas Gizi / Ahli Gizi</label>
-                  <input
-                    type="text"
-                    value={currentSppg.ahli_gizi || currentSppg.pengawas_gizi || ""}
-                    onChange={(e) => updateSppgField({ ahli_gizi: e.target.value, pengawas_gizi: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Pengawas Keuangan / Akuntan</label>
-                  <input
-                    type="text"
-                    value={currentSppg.akuntan || ""}
-                    onChange={(e) => updateSppgField({ akuntan: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-semibold"
-                  />
-                </div>
-                <div className="sm:col-span-3 grid grid-cols-5 gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                  <div>
-                    <label className="font-bold text-gray-500 block mb-1 text-[10px]">Porsi Kecil</label>
-                    <input
-                      type="number"
-                      value={currentSppg.porsi_kecil || 0}
-                      onChange={(e) => updateSppgField({ porsi_kecil: Number(e.target.value) || 0 })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 font-bold text-right"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-gray-500 block mb-1 text-[10px]">Porsi Besar</label>
-                    <input
-                      type="number"
-                      value={currentSppg.porsi_besar || 0}
-                      onChange={(e) => updateSppgField({ porsi_besar: Number(e.target.value) || 0 })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 font-bold text-right"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-gray-500 block mb-1 text-[10px]">Balita</label>
-                    <input
-                      type="number"
-                      value={currentSppg.balita || 0}
-                      onChange={(e) => updateSppgField({ balita: Number(e.target.value) || 0 })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 font-bold text-right"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-gray-500 block mb-1 text-[10px]">Bumil</label>
-                    <input
-                      type="number"
-                      value={currentSppg.bumil || 0}
-                      onChange={(e) => updateSppgField({ bumil: Number(e.target.value) || 0 })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 font-bold text-right"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-gray-500 block mb-1 text-[10px]">Busui</label>
-                    <input
-                      type="number"
-                      value={currentSppg.busui || 0}
-                      onChange={(e) => updateSppgField({ busui: Number(e.target.value) || 0 })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 font-bold text-right"
-                    />
-                  </div>
-                </div>
-              </div>
-            </SbCard>
-          </div>
-
-          {/* Alamat & Geofence Lokasi */}
-          <SbCard title="Alamat & Geofence Lokasi SPPG" subtitle="Koordinat absensi & alamat lengkap dapur SPPG">
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-              <div className="sm:col-span-2">
-                <label className="font-bold text-gray-500 block mb-1">Alamat Jalan</label>
-                <input
-                  type="text"
-                  value={currentSppg.address_street || ""}
-                  onChange={(e) => updateSppgField({ address_street: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-500 block mb-1">Desa / Kelurahan</label>
-                <input
-                  type="text"
-                  value={currentSppg.address_village || ""}
-                  onChange={(e) => updateSppgField({ address_village: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-500 block mb-1">Kecamatan</label>
-                <input
-                  type="text"
-                  value={currentSppg.address_district || ""}
-                  onChange={(e) => updateSppgField({ address_district: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-500 block mb-1">Kabupaten / Kota</label>
-                <input
-                  type="text"
-                  value={currentSppg.address_city || ""}
-                  onChange={(e) => updateSppgField({ address_city: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-500 block mb-1">Provinsi</label>
-                <input
-                  type="text"
-                  value={currentSppg.address_province || ""}
-                  onChange={(e) => updateSppgField({ address_province: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-500 block mb-1">Kode Pos</label>
-                <input
-                  type="text"
-                  value={currentSppg.address_postal_code || ""}
-                  onChange={(e) => updateSppgField({ address_postal_code: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Lat</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={currentSppg.latitude ?? ""}
-                    onChange={(e) => updateSppgField({ latitude: Number(e.target.value) })}
-                    className="w-full px-2 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Lng</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={currentSppg.longitude ?? ""}
-                    onChange={(e) => updateSppgField({ longitude: Number(e.target.value) })}
-                    className="w-full px-2 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-gray-500 block mb-1">Radius (m)</label>
-                  <input
-                    type="number"
-                    value={currentSppg.geofence_radius ?? 40}
-                    onChange={(e) => updateSppgField({ geofence_radius: Number(e.target.value) || 40 })}
-                    className="w-full px-2 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-bold"
-                  />
-                </div>
-              </div>
             </div>
-          </SbCard>
-        </form>
-      )}
+          </div>
 
-      {/* 1B. SUPPLIER BAHAN BAKU */}
-      {subTab === "suppliers" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <ComponentCard
-              title={editingSupplierId ? "Edit Supplier" : "Tambah Supplier Baru"}
-              desc="Master supplier untuk dropdown Penyusunan Menu & PO"
+          {showUserForm && (
+            <form
+              onSubmit={handleSaveUser}
+              className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
             >
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const method = editingSupplierId ? "PUT" : "POST";
-                  const res = await fetch("/api/sistem/suppliers", {
-                    method,
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(editingSupplierId ? { id: editingSupplierId, ...supplierForm } : supplierForm),
-                  });
-                  const json = await res.json();
-                  if (res.ok && json.status === "success") {
-                    showToast(editingSupplierId ? "Supplier diperbarui." : "Supplier ditambahkan.", "success");
-                    setEditingSupplierId(null);
-                    setSupplierForm({ nama: "", telepon: "", alamat: "", catatan: "" });
-                    void fetchAll();
-                  } else {
-                    showToast(json.message || "Gagal menyimpan supplier.", "error");
-                  }
-                }}
-                className="space-y-3 text-xs"
+              <input
+                required
+                placeholder="Nama Lengkap *"
+                value={userForm.nama_lengkap}
+                onChange={(e) => setUserForm({ ...userForm, nama_lengkap: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              />
+              <input
+                required
+                type="email"
+                placeholder="Alamat Email *"
+                value={userForm.email}
+                onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              />
+              <input
+                required
+                type="password"
+                placeholder="Kata Sandi *"
+                value={userForm.password}
+                onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              />
+              <select
+                value={userForm.position_id}
+                onChange={(e) => setUserForm({ ...userForm, position_id: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
               >
-                <div>
-                  <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Nama Supplier</label>
-                  <input
-                    required
-                    type="text"
-                    value={supplierForm.nama}
-                    onChange={(e) => setSupplierForm({ ...supplierForm, nama: e.target.value })}
-                    placeholder="Contoh: Ud Bintang Rinjani"
-                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">No. Telepon / WA</label>
-                  <input
-                    type="text"
-                    value={supplierForm.telepon}
-                    onChange={(e) => setSupplierForm({ ...supplierForm, telepon: e.target.value })}
-                    placeholder="08..."
-                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Alamat</label>
-                  <input
-                    type="text"
-                    value={supplierForm.alamat}
-                    onChange={(e) => setSupplierForm({ ...supplierForm, alamat: e.target.value })}
-                    placeholder="Alamat supplier..."
-                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Catatan</label>
-                  <input
-                    type="text"
-                    value={supplierForm.catatan}
-                    onChange={(e) => setSupplierForm({ ...supplierForm, catatan: e.target.value })}
-                    placeholder="Kategori bahan / keterangan..."
-                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800"
-                  />
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <Button type="submit" size="sm" variant="primary" startIcon={<Save size={14} />}>
-                    {editingSupplierId ? "Simpan Perubahan" : "Tambah Supplier"}
-                  </Button>
-                  {editingSupplierId && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setEditingSupplierId(null);
-                        setSupplierForm({ nama: "", telepon: "", alamat: "", catatan: "" });
-                      }}
-                    >
-                      Batal
-                    </Button>
-                  )}
-                </div>
-              </form>
-            </ComponentCard>
-          </div>
-
-          <div className="lg:col-span-8">
-            <ComponentCard title="Daftar Supplier Terdaftar" desc={`${suppliers.length} supplier siap dipilih di Menu Planner`}>
-              <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/[0.05]">
-                <div className="max-w-full overflow-x-auto">
-                  <Table className="text-xs text-left">
-                    <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-                      <TableRow>
-                        <TableCell isHeader className="px-4 py-3 font-medium text-gray-500">Nama Supplier</TableCell>
-                        <TableCell isHeader className="px-3 py-3 font-medium text-gray-500">Telepon</TableCell>
-                        <TableCell isHeader className="px-3 py-3 font-medium text-gray-500">Alamat</TableCell>
-                        <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-right">Aksi</TableCell>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-                      {suppliers.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={4} className="px-4 py-6 text-center text-gray-400">
-                            Belum ada supplier terdaftar.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        suppliers.map((sup) => (
-                          <TableRow key={sup.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                            <TableCell className="px-4 py-3 font-semibold text-gray-800 dark:text-white/90">
-                              {sup.nama}
-                              {sup.catatan && <span className="block text-[10px] font-normal text-gray-400">{sup.catatan}</span>}
-                            </TableCell>
-                            <TableCell className="px-3 py-3 font-mono text-gray-600 dark:text-gray-300">{sup.telepon || "-"}</TableCell>
-                            <TableCell className="px-3 py-3 text-gray-600 dark:text-gray-300">{sup.alamat || "-"}</TableCell>
-                            <TableCell className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingSupplierId(sup.id);
-                                  setSupplierForm({ nama: sup.nama, telepon: sup.telepon, alamat: sup.alamat, catatan: sup.catatan });
-                                }}
-                                className="text-brand-600 font-semibold hover:underline"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (!confirm(`Hapus supplier "${sup.nama}"?`)) return;
-                                  const res = await fetch(`/api/sistem/suppliers?id=${encodeURIComponent(sup.id)}`, { method: "DELETE" });
-                                  if (res.ok) {
-                                    showToast("Supplier dihapus.", "success");
-                                    void fetchAll();
-                                  }
-                                }}
-                                className="text-red-500 hover:underline"
-                              >
-                                Hapus
-                              </button>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                <option value="">-- Posisi / Jabatan (Opsional) --</option>
+                {positions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nama_jabatan} (Rp {Number(p.tarif_harian).toLocaleString("id-ID")})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={userForm.role_name}
+                onChange={(e) => setUserForm({ ...userForm, role_name: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              >
+                {roles.map((r) => (
+                  <option key={r.id} value={r.nama_role}>
+                    {r.nama_role}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-2">
+                <Button type="submit" variant="primary" size="sm">
+                  Simpan
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowUserForm(false)}>
+                  Batal
+                </Button>
               </div>
-            </ComponentCard>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                  <th className="px-4 py-3">Nama Lengkap</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">
+                    {penggunaSubTab === "staf" ? "Peran (Role)" : "Posisi & Upah"}
+                  </th>
+                  <th className="px-4 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {displayedUsers.map((u) => {
+                  const pos = u.position_id ? posMap.get(u.position_id) : null;
+                  return (
+                    <tr key={u.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                        {u.nama_lengkap}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-300">
+                        {u.email}
+                      </td>
+                      <td className="px-4 py-3">
+                        {penggunaSubTab === "staf" ? (
+                          <Badge color="primary">{u.role_name}</Badge>
+                        ) : pos ? (
+                          <div>
+                            <span className="font-semibold text-gray-800 dark:text-white">
+                              {pos.nama_jabatan}
+                            </span>
+                            <span className="block text-[11px] text-gray-500 font-mono">
+                              Rp {Number(pos.tarif_harian).toLocaleString("id-ID")} / hari
+                            </span>
+                          </div>
+                        ) : (
+                          <Badge color="info">{u.role_name}</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <Badge color={u.status === "Aktif" ? "success" : "warning"}>
+                          {u.status || "Aktif"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u.id)}
+                          className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                          title="Hapus"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {displayedUsers.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-gray-500">
+                      Belum ada data. Klik <strong>Import Data Dapur Online</strong> di atas untuk mengimpor 49 akun.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
-        </div>
+        </ComponentCard>
       )}
 
-      {/* 1. PERIODE OPERASIONAL */}
-      {subTab === "periods" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Tambah Periode Baru" subtitle="Siklus operasional Dapur SPPG">
-              <form onSubmit={handleCreatePeriod} className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Nama Periode</label>
-                  <input
-                    type="text"
-                    required
-                    value={periodForm.name}
-                    onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
-                    placeholder="Contoh: 14 Dec 2026 - 31 Dec 2026"
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Tanggal Mulai</label>
-                    <input
-                      type="date"
-                      required
-                      value={periodForm.start_date}
-                      onChange={(e) => setPeriodForm({ ...periodForm, start_date: e.target.value })}
-                      className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Tanggal Selesai</label>
-                    <input
-                      type="date"
-                      required
-                      value={periodForm.end_date}
-                      onChange={(e) => setPeriodForm({ ...periodForm, end_date: e.target.value })}
-                      className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Dana Kesehatan / Tambahan (Rp)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={periodForm.health_fund}
-                    onChange={(e) => setPeriodForm({ ...periodForm, health_fund: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white transition-colors"
-                >
-                  <Plus className="w-4 h-4" /> Simpan Periode
-                </button>
-              </form>
-            </SbCard>
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {/* TAB 2: MASTER (PROFIL SPPG | STOK | PERAN | POSISI | SUPPLIER)  */}
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {mainTab === "master" && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: "sppg", label: "Profil SPPG", icon: <Building2 className="w-3.5 h-3.5" /> },
+              { id: "stok", label: "Master Stok", icon: <Package className="w-3.5 h-3.5" /> },
+              { id: "peran", label: "Peran", icon: <Shield className="w-3.5 h-3.5" /> },
+              { id: "posisi", label: "Posisi", icon: <Briefcase className="w-3.5 h-3.5" /> },
+              { id: "supplier", label: "Supplier", icon: <Truck className="w-3.5 h-3.5" /> },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMasterSubTab(m.id as typeof masterSubTab)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  masterSubTab === m.id
+                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                }`}
+              >
+                {m.icon}
+                <span>{m.label}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="lg:col-span-8">
-            <SbCard
-              title="Daftar Periode Operasional"
-              subtitle={`${periods.length} periode tercatat`}
+          {masterSubTab === "sppg" && (
+            <ComponentCard
+              title="Profil SPPG"
+              desc="Identitas yayasan, struktur pejabat SPPG, dan alamat geofencing absensi."
               actions={
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const r = await fetch("/api/sistem/periods/sync-dapur-online", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ sppg_id: sppgList[0]?.id || null }),
-                    });
-                    const j = await r.json();
-                    if (r.ok && j.status === "success") {
-                      showToast(j.message, "success");
-                      void fetchAll();
-                      void refreshPeriods();
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-bgn-gold hover:bg-bgn-gold-600 text-bgn-navy text-xs font-bold"
-                >
-                  Sync Periode Dapur Online
-                </button>
+                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                  {[
+                    { id: "identitas", label: "Identitas" },
+                    { id: "struktur", label: "Struktur" },
+                    { id: "lokasi", label: "Alamat & Lokasi" },
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSppgSubTab(s.id as typeof sppgSubTab)}
+                      className={`px-3 py-1.5 rounded-md ${
+                        sppgSubTab === s.id
+                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
               }
             >
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Nama Periode</th>
-                      <th className="px-4 py-3">Rentang Tanggal</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {periods.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada periode operasional.</td>
-                      </tr>
-                    ) : (
-                      periods.map((p) => (
-                        <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                          <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{p.name}</td>
-                          <td className="px-4 py-3 font-mono text-gray-500">{p.start_date} s/d {p.end_date}</td>
-                          <td className="px-4 py-3">
-                            <button type="button" onClick={() => handleTogglePeriodStatus(p)}>
-                              <Badge color={p.status === "active" ? "success" : "light"}>
-                                {p.status === "active" ? "Aktif" : "Tutup"}
-                              </Badge>
-                            </button>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDelete("/api/sistem/periods", p.id, "periode")}
-                              className="p-1.5 rounded-lg text-error-500 hover:bg-error-50 dark:hover:bg-error-500/10"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
+              <form onSubmit={handleSaveSppg} className="space-y-4">
+                {sppgSubTab === "identitas" && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        ID / Kode SPPG
+                      </label>
+                      <input
+                        value={currentSppg.sppg_code || ""}
+                        onChange={(e) => updateSppgField({ sppg_code: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Nama SPPG
+                      </label>
+                      <input
+                        required
+                        value={currentSppg.nama_sppg}
+                        onChange={(e) => updateSppgField({ nama_sppg: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Nama Yayasan
+                      </label>
+                      <input
+                        value={currentSppg.yayasan_name || ""}
+                        onChange={(e) => updateSppgField({ yayasan_name: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Ketua Yayasan / Perwakilan
+                      </label>
+                      <input
+                        value={currentSppg.yayasan_leader || ""}
+                        onChange={(e) => updateSppgField({ yayasan_leader: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        No. Rekening / Virtual Account
+                      </label>
+                      <input
+                        value={currentSppg.bank_account_no || ""}
+                        onChange={(e) => updateSppgField({ bank_account_no: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
 
-      {/* 2. USER & RELAWAN */}
-      {subTab === "users" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Tambah User / Relawan" subtitle="Akun login & data relawan SPPG">
-              <form onSubmit={handleCreateUser} className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Nama Lengkap</label>
+                {sppgSubTab === "struktur" && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Kepala SPPG
+                      </label>
+                      <input
+                        value={currentSppg.kepala_sppg}
+                        onChange={(e) => updateSppgField({ kepala_sppg: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Pengawas Keuangan / Akuntan
+                      </label>
+                      <input
+                        value={currentSppg.akuntan || ""}
+                        onChange={(e) => updateSppgField({ akuntan: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Pengawas Gizi / Ahli Gizi
+                      </label>
+                      <input
+                        value={currentSppg.ahli_gizi || currentSppg.pengawas_gizi}
+                        onChange={(e) =>
+                          updateSppgField({
+                            ahli_gizi: e.target.value,
+                            pengawas_gizi: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {sppgSubTab === "lokasi" && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
+                        Alamat Lengkap
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={currentSppg.address_street || ""}
+                        onChange={(e) => updateSppgField({ address_street: e.target.value })}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <input
+                        placeholder="Provinsi"
+                        value={currentSppg.address_province || ""}
+                        onChange={(e) => updateSppgField({ address_province: e.target.value })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                      <input
+                        placeholder="Kabupaten / Kota"
+                        value={currentSppg.address_city || ""}
+                        onChange={(e) => updateSppgField({ address_city: e.target.value })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                      <input
+                        placeholder="Kecamatan"
+                        value={currentSppg.address_district || ""}
+                        onChange={(e) => updateSppgField({ address_district: e.target.value })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                      <input
+                        placeholder="Desa / Kelurahan"
+                        value={currentSppg.address_village || ""}
+                        onChange={(e) => updateSppgField({ address_village: e.target.value })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                      <input
+                        placeholder="Kode Pos"
+                        value={currentSppg.address_postal_code || ""}
+                        onChange={(e) => updateSppgField({ address_postal_code: e.target.value })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="Latitude"
+                        value={currentSppg.latitude ?? ""}
+                        onChange={(e) => updateSppgField({ latitude: Number(e.target.value) })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="Longitude"
+                        value={currentSppg.longitude ?? ""}
+                        onChange={(e) => updateSppgField({ longitude: Number(e.target.value) })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                      />
+                      <input
+                        type="number"
+                        placeholder="Radius Absensi (Meter)"
+                        value={currentSppg.geofence_radius ?? 40}
+                        onChange={(e) => updateSppgField({ geofence_radius: Number(e.target.value) })}
+                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        startIcon={<MapPin className="w-3.5 h-3.5" />}
+                        onClick={handleDetectLocation}
+                      >
+                        Deteksi Lokasi Saya
+                      </Button>
+                      {currentSppg.latitude && currentSppg.longitude && (
+                        <a
+                          href={`https://maps.google.com/?q=${currentSppg.latitude},${currentSppg.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-bgn-gold hover:underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Buka Google Maps</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-gray-100 dark:border-gray-800">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={savingSppg}
+                    startIcon={<Save className="w-3.5 h-3.5" />}
+                  >
+                    {savingSppg ? "Menyimpan..." : "Simpan Perubahan"}
+                  </Button>
+                </div>
+              </form>
+            </ComponentCard>
+          )}
+
+          {masterSubTab === "stok" && (
+            <ComponentCard
+              title={`Master Stok (${masterTotal.toLocaleString("id-ID")} Item)`}
+              desc="Katalog lengkap Bahan Baku (SIPGN) dan Barang Operasional sesuai Dapur Online."
+              actions={
+                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMasterStokType("bahan_baku");
+                      setMasterPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-md ${
+                      masterStokType === "bahan_baku"
+                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        : "text-gray-500"
+                    }`}
+                  >
+                    Bahan Baku
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMasterStokType("operasional");
+                      setMasterPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-md ${
+                      masterStokType === "operasional"
+                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        : "text-gray-500"
+                    }`}
+                  >
+                    Operasional
+                  </button>
+                </div>
+              }
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    required
-                    value={userForm.nama_lengkap}
-                    onChange={(e) => setUserForm({ ...userForm, nama_lengkap: e.target.value })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
+                    value={masterStokSearch}
+                    onChange={(e) => {
+                      setMasterStokSearch(e.target.value);
+                      setMasterPage(1);
+                    }}
+                    placeholder="Cari kode atau nama item..."
+                    className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Email Login</label>
-                  <input
-                    type="email"
-                    required
-                    value={userForm.email}
-                    onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Password Awal</label>
-                  <input
-                    type="password"
-                    required
-                    value={userForm.password}
-                    onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Role</label>
+
+                {masterStokType === "bahan_baku" ? (
+                  <>
                     <select
-                      value={userForm.role_name}
-                      onChange={(e) => setUserForm({ ...userForm, role_name: e.target.value })}
-                      className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
+                      value={masterKelompok}
+                      onChange={(e) => {
+                        setMasterKelompok(e.target.value);
+                        setMasterSubKelompok("");
+                        setMasterPage(1);
+                      }}
+                      className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
                     >
-                      <option value="Super Admin">Super Admin</option>
-                      <option value="Kepala SPPG">Kepala SPPG</option>
-                      <option value="Ahli Gizi">Ahli Gizi</option>
-                      <option value="Akuntan">Akuntan</option>
-                      <option value="Relawan">Relawan</option>
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.nama_role}>{r.nama_role}</option>
+                      <option value="">Semua kelompok</option>
+                      {(masterFilters.kelompokList || []).map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
                       ))}
                     </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">No. Telepon</label>
+                    <select
+                      value={masterSubKelompok}
+                      onChange={(e) => {
+                        setMasterSubKelompok(e.target.value);
+                        setMasterPage(1);
+                      }}
+                      className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                    >
+                      <option value="">Semua subkelompok</option>
+                      {(masterFilters.subKelompokList || []).map((sk) => (
+                        <option key={sk} value={sk}>
+                          {sk}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                ) : (
+                  <select
+                    value={masterKategori}
+                    onChange={(e) => {
+                      setMasterKategori(e.target.value);
+                      setMasterPage(1);
+                    }}
+                    className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                  >
+                    <option value="">Semua Kategori</option>
+                    {(masterFilters.kategoriList || []).map((kat) => (
+                      <option key={kat} value={kat}>
+                        {kat}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <th className="px-4 py-3">Kode</th>
+                      <th className="px-4 py-3">
+                        {masterStokType === "bahan_baku" ? "Nama Bahan Baku" : "Nama Barang"}
+                      </th>
+                      <th className="px-4 py-3">Satuan</th>
+                      {masterStokType === "bahan_baku" ? (
+                        <>
+                          <th className="px-4 py-3 text-center">BDD (%)</th>
+                          <th className="px-4 py-3">Mapping ERP</th>
+                          <th className="px-4 py-3">Kelompok / Sub-Kelompok</th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="px-4 py-3">Kategori</th>
+                          <th className="px-4 py-3 text-right">Harga Satuan</th>
+                          <th className="px-4 py-3 text-center">Track Stok</th>
+                        </>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {stockItems.map((s) => (
+                      <tr key={s.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                        <td className="px-4 py-2.5 font-mono text-gray-500 whitespace-nowrap">
+                          {s.kode}
+                        </td>
+                        <td className="px-4 py-2.5 font-semibold text-gray-800 dark:text-white">
+                          {s.nama || s.nama_barang || "-"}
+                        </td>
+                        <td className="px-4 py-2.5 uppercase">{s.satuan}</td>
+                        {masterStokType === "bahan_baku" ? (
+                          <>
+                            <td className="px-4 py-2.5 text-center font-mono">{s.bdd ?? 100}%</td>
+                            <td className="px-4 py-2.5">
+                              <Badge color="primary">
+                                {s.kategori_aksis || s.sumber || "SIPGN"}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-2.5 text-gray-500">
+                              {[s.kelompok, s.sub_kelompok].filter(Boolean).join(" / ") || "-"}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-4 py-2.5">
+                              <Badge color="info">{s.kategori || "Operasional"}</Badge>
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono">
+                              Rp {Number(s.harga_satuan || 0).toLocaleString("id-ID")}
+                            </td>
+                            <td className="px-4 py-2.5 text-center">
+                              <Badge color={s.is_track_stock !== false ? "success" : "warning"}>
+                                {s.is_track_stock !== false ? "Ya" : "Tidak"}
+                              </Badge>
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+                    {stockItems.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-gray-500">
+                          Tidak ada item master ditemukan.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div className="flex items-center gap-2 text-xs text-gray-500">
+                  <span>Baris:</span>
+                  <select
+                    value={masterLimit}
+                    onChange={(e) => {
+                      setMasterLimit(Number(e.target.value));
+                      setMasterPage(1);
+                    }}
+                    className="h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs"
+                  >
+                    {[15, 25, 50, 100].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <span>
+                    Halaman {masterPage} dari {masterTotalPages} ({masterTotal.toLocaleString("id-ID")} item)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={masterPage <= 1}
+                    onClick={() => setMasterPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={masterPage >= masterTotalPages}
+                    onClick={() => setMasterPage((p) => Math.min(masterTotalPages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </ComponentCard>
+          )}
+
+          {masterSubTab === "peran" && (
+            <ComponentCard
+              title="Peran (Role & Hak Akses)"
+              desc="Pengaturan peran pengguna dan modul yang dapat diakses."
+              actions={
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  startIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowRoleForm((v) => !v)}
+                >
+                  Tambah Peran
+                </Button>
+              }
+            >
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={roleSearch}
+                  onChange={(e) => setRoleSearch(e.target.value)}
+                  placeholder="Cari peran..."
+                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                />
+              </div>
+
+              {showRoleForm && (
+                <form
+                  onSubmit={handleSaveRole}
+                  className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
-                      type="text"
-                      value={userForm.telepon}
-                      onChange={(e) => setUserForm({ ...userForm, telepon: e.target.value })}
-                      className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
+                      required
+                      placeholder="Nama Peran *"
+                      value={roleForm.nama_role}
+                      onChange={(e) => setRoleForm({ ...roleForm, nama_role: e.target.value })}
+                      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    />
+                    <input
+                      placeholder="Deskripsi Peran"
+                      value={roleForm.deskripsi}
+                      onChange={(e) => setRoleForm({ ...roleForm, deskripsi: e.target.value })}
+                      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
                     />
                   </div>
-                </div>
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white transition-colors"
-                >
-                  <UserPlus className="w-4 h-4" /> Daftarkan User
-                </button>
-              </form>
-            </SbCard>
-          </div>
-
-          <div className="lg:col-span-8">
-            <SbCard title="Daftar User & Relawan SPPG" subtitle={`${users.length} akun terdaftar`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Nama & Email</th>
-                      <th className="px-4 py-3">Role</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {users.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada user terdaftar di tabel mbg_users.</td>
-                      </tr>
-                    ) : (
-                      users.map((u) => (
-                        <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                          <td className="px-4 py-3">
-                            <span className="font-semibold text-gray-900 dark:text-white block">{u.nama_lengkap}</span>
-                            <span className="text-[11px] text-gray-400">{u.email}</span>
-                          </td>
-                          <td className="px-4 py-3"><Badge color="primary">{u.role_name}</Badge></td>
-                          <td className="px-4 py-3">
-                            <Badge color={u.status === "Aktif" ? "success" : "error"}>{u.status}</Badge>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDelete("/api/sistem/users", u.id, "user")}
-                              className="p-1.5 rounded-lg text-error-500 hover:bg-error-50 dark:hover:bg-error-500/10"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
-
-      {/* 3. JABATAN & TARIF */}
-      {subTab === "positions" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Tambah Jabatan" subtitle="Master posisi & tarif insentif harian">
-              <form onSubmit={handleCreatePosition} className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Nama Jabatan</label>
-                  <input
-                    type="text"
-                    required
-                    value={positionForm.nama_jabatan}
-                    onChange={(e) => setPositionForm({ ...positionForm, nama_jabatan: e.target.value })}
-                    placeholder="Contoh: Juru Masak, Cuci Ompreng, Driver"
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Kategori</label>
-                  <select
-                    value={positionForm.kategori}
-                    onChange={(e) => setPositionForm({ ...positionForm, kategori: e.target.value })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  >
-                    <option value="Staf Inti">Staf Inti</option>
-                    <option value="Relawan Dapur">Relawan Dapur</option>
-                    <option value="Driver & Distribusi">Driver & Distribusi</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Tarif Insentif Harian (Rp)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={positionForm.tarif_harian}
-                    onChange={(e) => setPositionForm({ ...positionForm, tarif_harian: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white transition-colors"
-                >
-                  <Plus className="w-4 h-4" /> Simpan Jabatan
-                </button>
-              </form>
-            </SbCard>
-          </div>
-
-          <div className="lg:col-span-8">
-            <SbCard title="Daftar Jabatan & Tarif Harian" subtitle={`${positions.length} jabatan`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Jabatan</th>
-                      <th className="px-4 py-3">Kategori</th>
-                      <th className="px-4 py-3 text-right">Tarif Harian</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {positions.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada jabatan terdaftar.</td>
-                      </tr>
-                    ) : (
-                      positions.map((pos) => (
-                        <tr key={pos.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                          <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{pos.nama_jabatan}</td>
-                          <td className="px-4 py-3"><Badge color="gold">{pos.kategori}</Badge></td>
-                          <td className="px-4 py-3 text-right font-mono font-bold">Rp {Number(pos.tarif_harian || 0).toLocaleString("id-ID")}</td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDelete("/api/sistem/positions", pos.id, "jabatan")}
-                              className="p-1.5 rounded-lg text-error-500 hover:bg-error-50 dark:hover:bg-error-500/10"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </SbTable>
-            </SbCard>
-          </div>
-        </div>
-      )}
-
-      {/* 4. ROLE & HAK AKSES */}
-      {subTab === "roles" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4">
-            <SbCard title="Tambah Role Akses" subtitle="Atur hak akses modul per peran">
-              <form onSubmit={handleCreateRole} className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Nama Role</label>
-                  <input
-                    type="text"
-                    required
-                    value={roleForm.nama_role}
-                    onChange={(e) => setRoleForm({ ...roleForm, nama_role: e.target.value })}
-                    placeholder="Contoh: Kepala SPPG, Ahli Gizi, Akuntan"
-                    className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-1">Izin Modul</label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {ALL_MODULES.map((m) => {
-                      const checked = roleForm.permissions.includes(m);
+                  <div className="flex flex-wrap gap-2">
+                    {ALL_MODULES.map((mod) => {
+                      const checked = roleForm.permissions.includes(mod);
                       return (
-                        <label key={m} className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 capitalize cursor-pointer">
+                        <label key={mod} className="inline-flex items-center gap-1.5 text-xs">
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={(e) => {
-                              const next = e.target.checked
-                                ? [...roleForm.permissions, m]
-                                : roleForm.permissions.filter((x) => x !== m);
-                              setRoleForm({ ...roleForm, permissions: next });
-                            }}
+                            onChange={(e) =>
+                              setRoleForm((prev) => ({
+                                ...prev,
+                                permissions: e.target.checked
+                                  ? [...prev.permissions, mod]
+                                  : prev.permissions.filter((m) => m !== mod),
+                              }))
+                            }
                           />
-                          <span>{m}</span>
+                          <span className="capitalize">{mod}</span>
                         </label>
                       );
                     })}
                   </div>
-                </div>
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white transition-colors"
-                >
-                  <Plus className="w-4 h-4" /> Simpan Role
-                </button>
-              </form>
-            </SbCard>
-          </div>
+                  <Button type="submit" variant="primary" size="sm">
+                    Simpan Peran
+                  </Button>
+                </form>
+              )}
 
-          <div className="lg:col-span-8">
-            <SbCard title="Daftar Role & Hak Akses" subtitle={`${roles.length} role kustom`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Role</th>
-                      <th className="px-4 py-3">Akses Modul</th>
+              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <th className="px-4 py-3">Nama Peran</th>
+                      <th className="px-4 py-3">Deskripsi</th>
+                      <th className="px-4 py-3">Hak Akses Halaman</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {roles
+                      .filter((r) =>
+                        !roleSearch.trim()
+                          ? true
+                          : r.nama_role.toLowerCase().includes(roleSearch.toLowerCase())
+                      )
+                      .map((r) => (
+                        <tr key={r.id}>
+                          <td className="px-4 py-3 font-bold text-gray-800 dark:text-white">
+                            {r.nama_role}
+                          </td>
+                          <td className="px-4 py-3 text-gray-500">{r.deskripsi || "-"}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1">
+                              {(r.permissions || []).map((p) => (
+                                <Badge key={p} color="primary">
+                                  {p}
+                                </Badge>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </ComponentCard>
+          )}
+
+          {masterSubTab === "posisi" && (
+            <ComponentCard
+              title="Posisi Kerja Relawan"
+              desc="Daftar posisi/jabatan relawan beserta tarif upah harian (dasar perhitungan Payroll)."
+              actions={
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  startIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowPosForm((v) => !v)}
+                >
+                  Tambah Posisi
+                </Button>
+              }
+            >
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={posSearch}
+                  onChange={(e) => setPosSearch(e.target.value)}
+                  placeholder="Cari posisi..."
+                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                />
+              </div>
+
+              {showPosForm && (
+                <form
+                  onSubmit={handleSavePosition}
+                  className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+                >
+                  <input
+                    required
+                    placeholder="Nama Posisi *"
+                    value={posForm.nama_jabatan}
+                    onChange={(e) => setPosForm({ ...posForm, nama_jabatan: e.target.value })}
+                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="number"
+                    required
+                    placeholder="Upah Default (Rp)"
+                    value={posForm.tarif_harian}
+                    onChange={(e) => setPosForm({ ...posForm, tarif_harian: Number(e.target.value) })}
+                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono"
+                  />
+                  <input
+                    placeholder="Kategori (Relawan / Staf)"
+                    value={posForm.kategori}
+                    onChange={(e) => setPosForm({ ...posForm, kategori: e.target.value })}
+                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                  />
+                  <Button type="submit" variant="primary" size="sm">
+                    Simpan Posisi
+                  </Button>
+                </form>
+              )}
+
+              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <th className="px-4 py-3">Kode</th>
+                      <th className="px-4 py-3">Nama Posisi / Jabatan</th>
+                      <th className="px-4 py-3">Kategori</th>
+                      <th className="px-4 py-3 text-right">Jumlah Upah / Hari</th>
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {roles.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="px-4 py-8 text-center text-gray-400">Belum ada role kustom.</td>
-                      </tr>
-                    ) : (
-                      roles.map((r) => (
-                        <tr key={r.id}>
-                          <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{r.nama_role}</td>
-                          <td className="px-4 py-3 flex flex-wrap gap-1">
-                            {(r.permissions || []).map((p) => (
-                              <Badge key={p} color="info">{p}</Badge>
-                            ))}
+                    {positions
+                      .filter((p) =>
+                        !posSearch.trim()
+                          ? true
+                          : p.nama_jabatan.toLowerCase().includes(posSearch.toLowerCase())
+                      )
+                      .map((p, idx) => (
+                        <tr key={p.id}>
+                          <td className="px-4 py-3 font-mono text-gray-500">
+                            POS-{String(idx + 1).padStart(3, "0")}
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                            {p.nama_jabatan}
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge color="info">{p.kategori}</Badge>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono font-bold">
+                            Rp {Number(p.tarif_harian).toLocaleString("id-ID")}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <button
                               type="button"
-                              onClick={() => handleDelete("/api/sistem/roles", r.id, "role")}
-                              className="p-1.5 rounded-lg text-error-500 hover:bg-error-50 dark:hover:bg-error-500/10"
+                              onClick={() => handleDeletePosition(p.id)}
+                              className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 size={13} />
                             </button>
                           </td>
                         </tr>
-                      ))
-                    )}
+                      ))}
                   </tbody>
                 </table>
-              </SbTable>
-            </SbCard>
-          </div>
+              </div>
+            </ComponentCard>
+          )}
+
+          {masterSubTab === "supplier" && (
+            <ComponentCard
+              title="Master Data Supplier"
+              desc="Daftar supplier bahan baku & barang operasional SPPG."
+              actions={
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  startIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowSupplierForm((v) => !v)}
+                >
+                  Tambah Supplier
+                </Button>
+              }
+            >
+              {showSupplierForm && (
+                <form
+                  onSubmit={handleSaveSupplier}
+                  className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+                >
+                  <input
+                    required
+                    placeholder="Nama Supplier *"
+                    value={supForm.nama}
+                    onChange={(e) => setSupForm({ ...supForm, nama: e.target.value })}
+                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Telepon"
+                    value={supForm.telepon}
+                    onChange={(e) => setSupForm({ ...supForm, telepon: e.target.value })}
+                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Alamat"
+                    value={supForm.alamat}
+                    onChange={(e) => setSupForm({ ...supForm, alamat: e.target.value })}
+                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                  />
+                  <Button type="submit" variant="primary" size="sm">
+                    Simpan Supplier
+                  </Button>
+                </form>
+              )}
+
+              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <th className="px-4 py-3">Nama Supplier</th>
+                      <th className="px-4 py-3">Telepon</th>
+                      <th className="px-4 py-3">Alamat</th>
+                      <th className="px-4 py-3">Catatan</th>
+                      <th className="px-4 py-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {suppliers.map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                          {s.nama}
+                        </td>
+                        <td className="px-4 py-3">{s.telepon || "-"}</td>
+                        <td className="px-4 py-3">{s.alamat || "-"}</td>
+                        <td className="px-4 py-3 text-gray-500">{s.catatan || "-"}</td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSupplier(s.id)}
+                            className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </ComponentCard>
+          )}
         </div>
       )}
 
-      {/* 5. AUDIT LOG */}
-      {subTab === "audit" && (
-        <SbCard title="Audit Log Aktivitas Sistem" subtitle="100 aktivitas terakhir di sistem">
-          <SbTable>
-            <table className="w-full text-xs text-left">
-              <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                <tr>
-                  <th className="px-4 py-3">Waktu</th>
-                  <th className="px-4 py-3">User</th>
-                  <th className="px-4 py-3">Modul</th>
-                  <th className="px-4 py-3">Aksi</th>
-                  <th className="px-4 py-3">Detail</th>
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {/* TAB 3: DAFTAR PERIODE                                           */}
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {mainTab === "periode" && (
+        <ComponentCard
+          title="Daftar Periode Operasional"
+          desc="Poros periode operasional SPPG (Menu, PO, Keuangan, dan Penerima Manfaat)."
+          actions={
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              startIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => setShowPeriodForm((v) => !v)}
+            >
+              Tambah Periode
+            </Button>
+          }
+        >
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={periodSearch}
+              onChange={(e) => setPeriodSearch(e.target.value)}
+              placeholder="Cari periode..."
+              className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+            />
+          </div>
+
+          {showPeriodForm && (
+            <form
+              onSubmit={handleSavePeriod}
+              className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+            >
+              <input
+                required
+                placeholder="Nama Periode (mis. 01 Jan 2027 - 15 Jan 2027)"
+                value={periodForm.name}
+                onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              />
+              <input
+                type="date"
+                required
+                value={periodForm.start_date}
+                onChange={(e) => setPeriodForm({ ...periodForm, start_date: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              />
+              <input
+                type="date"
+                required
+                value={periodForm.end_date}
+                onChange={(e) => setPeriodForm({ ...periodForm, end_date: e.target.value })}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+              />
+              <Button type="submit" variant="primary" size="sm">
+                Simpan Periode
+              </Button>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                  <th className="px-4 py-3">Rentang Periode</th>
+                  <th className="px-4 py-3">Tanggal Mulai</th>
+                  <th className="px-4 py-3">Tanggal Selesai</th>
+                  <th className="px-4 py-3 text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {auditLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">Belum ada catatan aktivitas.</td>
-                  </tr>
-                ) : (
-                  auditLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                      <td className="px-4 py-3 font-mono text-[11px] text-gray-500">
-                        {log.created_at ? new Date(log.created_at).toLocaleString("id-ID") : "-"}
+                {periods
+                  .filter((p) =>
+                    !periodSearch.trim()
+                      ? true
+                      : p.name.toLowerCase().includes(periodSearch.toLowerCase())
+                  )
+                  .map((p) => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                        {p.name}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-gray-200">{log.user_name || "-"}</td>
-                      <td className="px-4 py-3"><Badge color="primary">{log.module}</Badge></td>
-                      <td className="px-4 py-3 font-bold">{log.action}</td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{log.detail}</td>
+                      <td className="px-4 py-3">{formatDateShort(p.start_date)}</td>
+                      <td className="px-4 py-3">{formatDateShort(p.end_date)}</td>
+                      <td className="px-4 py-3 text-center">
+                        <Badge color={p.status === "active" ? "success" : "info"}>
+                          {p.status === "active" ? "Aktif" : "Selesai"}
+                        </Badge>
+                      </td>
                     </tr>
-                  ))
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </ComponentCard>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {/* TAB 4: AUDIT TRAIL                                              */}
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {mainTab === "audit" && (
+        <ComponentCard
+          title="Audit Trail"
+          desc="Riwayat login serta seluruh aktivitas tambah, ubah, hapus, dan validasi akun workspace."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
+              onClick={fetchAll}
+            >
+              Refresh
+            </Button>
+          }
+        >
+          <div className="relative w-full sm:w-80">
+            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+              placeholder="Cari pengguna, aksi, atau keterangan..."
+              className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+            />
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                  <th className="px-4 py-3">Waktu</th>
+                  <th className="px-4 py-3">Pengguna</th>
+                  <th className="px-4 py-3">Aksi</th>
+                  <th className="px-4 py-3">Modul</th>
+                  <th className="px-4 py-3">Keterangan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {auditLogs
+                  .filter((a) =>
+                    !auditSearch.trim()
+                      ? true
+                      : (a.user_name || "").toLowerCase().includes(auditSearch.toLowerCase()) ||
+                        (a.action || "").toLowerCase().includes(auditSearch.toLowerCase()) ||
+                        (a.detail || "").toLowerCase().includes(auditSearch.toLowerCase())
+                  )
+                  .map((a) => (
+                    <tr key={a.id}>
+                      <td className="px-4 py-3 whitespace-nowrap text-gray-500">
+                        {formatDateShort(a.created_at)}
+                      </td>
+                      <td className="px-4 py-3 font-semibold">{a.user_name || "-"}</td>
+                      <td className="px-4 py-3">
+                        <Badge color="primary">{a.action}</Badge>
+                      </td>
+                      <td className="px-4 py-3 uppercase text-gray-500">{a.module}</td>
+                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{a.detail}</td>
+                    </tr>
+                  ))}
+                {auditLogs.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-gray-500">
+                      Belum ada catatan audit log.
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
-          </SbTable>
-        </SbCard>
+          </div>
+        </ComponentCard>
       )}
     </div>
   );

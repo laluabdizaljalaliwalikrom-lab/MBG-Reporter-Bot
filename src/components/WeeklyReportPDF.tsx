@@ -26,6 +26,7 @@ interface Props {
   kabupaten: string;
   kecamatan: string;
   sppgDetailName: string;
+  namaYayasan?: string;
   startDate: string;
   endDate: string;
   namaPengawasGizi: string;
@@ -64,7 +65,7 @@ function toTitleCase(str?: string | null): string {
 const styles = StyleSheet.create({
   page: { padding: 40, fontFamily: "Times-Roman", fontSize: 10, color: "#000" },
   header: { textAlign: "center", marginBottom: 20, fontFamily: "Times-Roman" },
-  headerWrap: { fontFamily: "Times-Roman", textTransform: "uppercase" },
+  headerWrap: { fontFamily: "Times-Roman" },
   logo: { width: 48, height: 48, marginBottom: 8, alignSelf: "center" },
   h1: { fontSize: 14, fontWeight: "bold", marginBottom: 2 },
   h2: { fontSize: 12, fontWeight: "bold", marginTop: 2, marginBottom: 2 },
@@ -93,7 +94,33 @@ const styles = StyleSheet.create({
   italic: { fontStyle: "italic" },
 });
 
-export default function WeeklyReportPDF({ reports, kabupaten, kecamatan, sppgDetailName, startDate, endDate, namaPengawasGizi, namaKepalaSppg }: Props) {
+function formatKabupaten(raw?: string | null): string {
+  const s = (raw || "").trim().toUpperCase();
+  if (!s) return "";
+  const commaMatch = s.match(/^(.+?),\s*(KABUPATEN|KAB\.?|KOTA)$/i);
+  if (commaMatch) {
+    const city = commaMatch[1].trim();
+    const type = commaMatch[2].toUpperCase().startsWith("KOTA") ? "KOTA" : "KABUPATEN";
+    return `${type} ${city}`;
+  }
+  if (/^(KABUPATEN|KAB\.|KOTA)\s+/i.test(s)) {
+    return s.replace(/^KAB\.?\s+/i, "KABUPATEN ");
+  }
+  return `KABUPATEN ${s}`;
+}
+
+export default function WeeklyReportPDF({ reports, kabupaten, kecamatan, sppgDetailName, namaYayasan, startDate, endDate, namaPengawasGizi, namaKepalaSppg }: Props) {
+  const cleanSppg = (sppgDetailName || "Lombok Timur Sikur Sikur 2").replace(/^SPPG\s+/i, "").trim();
+  const kabFormatted = formatKabupaten(kabupaten);
+  const cleanKec = (kecamatan || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^KEC\.?\s+/i, "")
+    .replace(/,\s*KEC(AMATAN)?\.?$/i, "")
+    .trim();
+  const kecFormatted = cleanKec ? `KEC. ${cleanKec}` : "";
+  const locationLine = [kecFormatted, kabFormatted].filter(Boolean).join(", ");
+
   return (
     <Document>
       <Page size="A4" style={styles.page}>
@@ -102,8 +129,9 @@ export default function WeeklyReportPDF({ reports, kabupaten, kecamatan, sppgDet
           <Image style={styles.logo} src="/images/logo-bgn.png" />
           <View style={styles.headerWrap}>
             <Text style={styles.h1}>LAPORAN MAKAN BERGIZI GRATIS</Text>
-            <Text style={styles.h2}>{`SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) ${kabupaten || "LOMBOK TIMUR"}`}</Text>
-            <Text style={styles.h3}>{kecamatan ? `${kecamatan}, ` : ""}{sppgDetailName || "SIKUR 02"}</Text>
+            <Text style={styles.h2}>{`SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) ${toTitleCase(cleanSppg)}`}</Text>
+            {namaYayasan ? <Text style={styles.h3}>{toTitleCase(namaYayasan)}</Text> : null}
+            {locationLine ? <Text style={styles.h3}>{locationLine}</Text> : null}
           </View>
           <Text style={styles.periodText}>{`Periode: ${fmt(startDate)} s/d ${fmt(endDate)}`}</Text>
         </View>
@@ -122,16 +150,16 @@ export default function WeeklyReportPDF({ reports, kabupaten, kecamatan, sppgDet
             {reports.map((r, idx) => {
               const gb = r.extracted_data?.["Porsi Besar"] || r.extracted_data?.gizi_besar || {};
               const gk = r.extracted_data?.["Porsi Kecil"] || r.extracted_data?.gizi_kecil || {};
-              const gbEnergi = (gb as any).Energi ?? r.energi;
-              const gbProtein = (gb as any).Protein ?? r.protein;
-              const gbLemak = (gb as any).Lemak ?? r.lemak;
-              const gbKh = (gb as any).Karbohidrat ?? r.karbohidrat;
-              const gbSerat = (gb as any).Serat ?? r.serat;
-              const gkEnergi = (gk as any).Energi;
-              const gkProtein = (gk as any).Protein;
-              const gkLemak = (gk as any).Lemak;
-              const gkKh = (gk as any).Karbohidrat;
-              const gkSerat = (gk as any).Serat;
+              const gbEnergi = gb.Energi ?? r.energi;
+              const gbProtein = gb.Protein ?? r.protein;
+              const gbLemak = gb.Lemak ?? r.lemak;
+              const gbKh = gb.Karbohidrat ?? r.karbohidrat;
+              const gbSerat = gb.Serat ?? r.serat;
+              const gkEnergi = gk.Energi;
+              const gkProtein = gk.Protein;
+              const gkLemak = gk.Lemak;
+              const gkKh = gk.Karbohidrat;
+              const gkSerat = gk.Serat;
               const menuItems = (r.menu || "").split(/[\n,*•]+/).map((s) => s.trim()).filter(Boolean);
               const isLast = idx === reports.length - 1;
               const lastRowStyle = isLast ? { borderBottomWidth: 0 } : {};

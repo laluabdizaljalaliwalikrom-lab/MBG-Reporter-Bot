@@ -226,12 +226,12 @@ export default function KeuanganLpdhKuitansiSubTab({
             desc="Kuitansi pembayaran umum dan kuitansi gaji relawan dengan konversi Terbilang otomatis."
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => setKuitansiMode("biasa")}
                     className={`px-3 py-1.5 rounded-md ${
-                      kuitansiMode === "biasa" ? "bg-white dark:bg-gray-700 shadow-xs" : "text-gray-500"
+                      kuitansiMode === "biasa" ? "bg-primary text-white" : "text-gray-500"
                     }`}
                   >
                     Kuitansi Biasa
@@ -240,7 +240,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                     type="button"
                     onClick={() => setKuitansiMode("gaji")}
                     className={`px-3 py-1.5 rounded-md ${
-                      kuitansiMode === "gaji" ? "bg-white dark:bg-gray-700 shadow-xs" : "text-gray-500"
+                      kuitansiMode === "gaji" ? "bg-primary text-white" : "text-gray-500"
                     }`}
                   >
                     Kuitansi Gaji Relawan
@@ -265,14 +265,14 @@ export default function KeuanganLpdhKuitansiSubTab({
                 value={kuitansiSearch}
                 onChange={(e) => setKuitansiSearch(e.target.value)}
                 placeholder="Cari nomor, uraian, atau penerima..."
-                className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
               />
             </div>
 
             {showNewKuitansi && (
               <form
                 onSubmit={handleSaveNewKuitansi}
-                className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 space-y-3"
+                className="rounded-[7px] border border-primary/30 bg-lightprimary p-4 space-y-3"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
@@ -280,20 +280,20 @@ export default function KeuanganLpdhKuitansiSubTab({
                     placeholder="Nomor Kuitansi *"
                     value={kwtForm.nomor}
                     onChange={(e) => setKwtForm({ ...kwtForm, nomor: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
                   />
                   <input
                     type="date"
                     required
                     value={kwtForm.tanggal}
                     onChange={(e) => setKwtForm({ ...kwtForm, tanggal: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <input
                     placeholder="Telah Diterima Dari"
                     value={kwtForm.diterimaDari}
                     onChange={(e) => setKwtForm({ ...kwtForm, diterimaDari: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -307,14 +307,14 @@ export default function KeuanganLpdhKuitansiSubTab({
                       const v = Number(e.target.value);
                       setKwtForm({ ...kwtForm, nominal: v, terbilang: terbilangRupiah(v) });
                     }}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono font-bold"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono font-bold"
                   />
                   <div className="sm:col-span-2 flex gap-2">
                     <input
                       readOnly
                       placeholder="Uang Sejumlah (Terbilang)"
                       value={kwtForm.terbilang || terbilangRupiah(kwtForm.nominal)}
-                      className="flex-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 px-3 py-2 text-xs italic"
+                      className="flex-1 rounded-lg border border-border bg-muted px-3 py-2 text-xs italic"
                     />
                   </div>
                 </div>
@@ -324,14 +324,14 @@ export default function KeuanganLpdhKuitansiSubTab({
                     placeholder="Untuk Pembayaran *"
                     value={kwtForm.uraian}
                     onChange={(e) => setKwtForm({ ...kwtForm, uraian: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <input
                     required
                     placeholder="Nama Penerima Dana *"
                     value={kwtForm.penerimaNama}
                     onChange={(e) => setKwtForm({ ...kwtForm, penerimaNama: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                 </div>
                 <div className="flex items-center gap-2">
@@ -345,10 +345,10 @@ export default function KeuanganLpdhKuitansiSubTab({
               </form>
             )}
 
-            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <div className="overflow-x-auto rounded-[7px] border border-border">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                  <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                     <th className="px-3 py-3 w-10">No</th>
                     <th className="px-4 py-3">Nomor &amp; Tanggal</th>
                     <th className="px-4 py-3">Diterima Dari</th>
@@ -358,9 +358,9 @@ export default function KeuanganLpdhKuitansiSubTab({
                     <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody className="divide-y divide-border">
                   {filtered.map((r, i) => (
-                    <tr key={r.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                    <tr key={r.id} className="hover:bg-lightprimary/40">
                       <td className="px-3 py-3 text-center">{i + 1}</td>
                       <td className="px-4 py-3">
                         <span className="font-mono font-semibold block">{r.nomor}</span>
@@ -388,7 +388,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                             });
                             setTimeout(() => window.print(), 150);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primaryemphasis text-white text-[11px] font-semibold"
                         >
                           <Printer size={12} /> Cetak
                         </button>
@@ -402,7 +402,7 @@ export default function KeuanganLpdhKuitansiSubTab({
         </div>
 
         {selectedPrintKuitansi && (
-          <div className="rounded-2xl border border-gray-200 bg-white p-8 text-black max-w-[820px] mx-auto print:border-none">
+          <div className="rounded-[7px] border border-gray-200 bg-white p-8 text-black max-w-[820px] mx-auto print:border-none">
             <div className="border-2 border-black p-6 space-y-4 font-serif text-xs">
               <div className="flex justify-between items-start border-b border-black pb-2">
                 <div>
@@ -454,9 +454,9 @@ export default function KeuanganLpdhKuitansiSubTab({
         title="Integrasi Google Drive (Tautan Bukti SIPGN)"
         desc="Bagikan folder Google Drive SPPG Anda ke Service Account Bot agar dokumen LPDH tersinkronisasi."
       >
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-800 p-3 text-xs">
-          <span className="font-semibold text-gray-600 dark:text-gray-300">Service Account Bot:</span>
-          <code className="font-mono text-brand-700 dark:text-bgn-gold">
+        <div className="flex flex-wrap items-center gap-2 rounded-[7px] bg-muted/60 border border-border p-3 text-xs">
+          <span className="font-semibold text-muted-foreground">Service Account Bot:</span>
+          <code className="font-mono text-primary">
             dapur-online-drive@arta-prameska-digital.iam.gserviceaccount.com
           </code>
           <button
@@ -477,14 +477,14 @@ export default function KeuanganLpdhKuitansiSubTab({
             value={gdriveUrl}
             onChange={(e) => setGdriveUrl(e.target.value)}
             placeholder="Tautan / URL Folder Google Drive Utama..."
-            className="flex-1 h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs"
+            className="flex-1 h-9 rounded-lg border border-border bg-transparent px-3 text-xs"
           />
           {gdriveUrl && (
             <a
               href={gdriveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-brand-700 dark:text-bgn-gold"
+              className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg border border-border text-xs font-semibold text-primary"
             >
               <ExternalLink size={13} /> Buka di Drive
             </a>
@@ -511,7 +511,7 @@ export default function KeuanganLpdhKuitansiSubTab({
               <select
                 value={lpdhSheetIdx}
                 onChange={(e) => setLpdhSheetIdx(Number(e.target.value))}
-                className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-2.5 text-xs font-semibold"
+                className="h-9 rounded-lg border border-border bg-muted px-2.5 text-xs font-semibold"
               >
                 {LPDH_SHEETS.map((s, idx) => (
                   <option key={s} value={idx}>
@@ -531,7 +531,7 @@ export default function KeuanganLpdhKuitansiSubTab({
               <input
                 value={lpdhForm.nomor_lpdh}
                 onChange={(e) => setLpdhForm({ ...lpdhForm, nomor_lpdh: e.target.value })}
-                className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs font-mono"
+                className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs font-mono"
               />
             </div>
             <div>
@@ -540,7 +540,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                 type="number"
                 value={lpdhForm.total_bahan}
                 onChange={(e) => setLpdhForm({ ...lpdhForm, total_bahan: Number(e.target.value) })}
-                className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs font-mono"
+                className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs font-mono"
               />
             </div>
             <div>
@@ -549,7 +549,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                 type="number"
                 value={lpdhForm.total_operasional}
                 onChange={(e) => setLpdhForm({ ...lpdhForm, total_operasional: Number(e.target.value) })}
-                className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs font-mono"
+                className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs font-mono"
               />
             </div>
             <div>
@@ -558,12 +558,12 @@ export default function KeuanganLpdhKuitansiSubTab({
                 type="number"
                 value={lpdhForm.total_relawan}
                 onChange={(e) => setLpdhForm({ ...lpdhForm, total_relawan: Number(e.target.value) })}
-                className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs font-mono"
+                className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs font-mono"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -615,8 +615,8 @@ export default function KeuanganLpdhKuitansiSubTab({
                 onClick={() => setLpdhFilter(f.id as typeof lpdhFilter)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                   lpdhFilter === f.id
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-800/60 dark:text-gray-300"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
                 }`}
               >
                 {f.label}
@@ -630,13 +630,13 @@ export default function KeuanganLpdhKuitansiSubTab({
           value={lpdhSearch}
           onChange={(e) => setLpdhSearch(e.target.value)}
           placeholder="Cari tanggal, hari..."
-          className="h-9 w-full sm:w-64 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+          className="h-9 w-full sm:w-64 px-3 rounded-lg border border-border bg-transparent text-xs outline-none"
         />
 
-        <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+        <div className="overflow-x-auto rounded-[7px] border border-border">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+              <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                 <th className="px-3 py-3 w-10">No</th>
                 <th className="px-4 py-3">Tanggal Layanan</th>
                 <th className="px-4 py-3">Hari / HPE</th>
@@ -645,7 +645,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                 <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody className="divide-y divide-border">
               {periodDays
                 .filter((d) => {
                   const has = lpdhMap.has(d.date);
@@ -666,7 +666,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                     (Number(row?.total_operasional) || 0) +
                     (Number(row?.total_relawan) || 0);
                   return (
-                    <tr key={d.date} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                    <tr key={d.date} className="hover:bg-lightprimary/40">
                       <td className="px-3 py-2.5 text-center">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold">{formatTanggalIndo(d.date)}</td>
                       <td className="px-4 py-2.5">
@@ -701,7 +701,7 @@ export default function KeuanganLpdhKuitansiSubTab({
                               status: row?.status || "Tervalidasi",
                             });
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                          className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primaryemphasis text-white text-[11px] font-semibold"
                         >
                           Isi Formulir LPDH
                         </button>

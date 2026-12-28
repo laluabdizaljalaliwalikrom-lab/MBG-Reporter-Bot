@@ -165,7 +165,7 @@ export default function KeuanganLaporanSubTab({
               <select
                 value={twTahun}
                 onChange={(e) => setTwTahun(e.target.value)}
-                className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 text-xs font-semibold"
+                className="h-9 rounded-lg border border-border bg-muted px-3 text-xs font-semibold"
               >
                 <option value="2026">Tahun 2026</option>
                 <option value="2025">Tahun 2025</option>
@@ -173,7 +173,7 @@ export default function KeuanganLaporanSubTab({
               <select
                 value={twQuarter}
                 onChange={(e) => setTwQuarter(e.target.value as typeof twQuarter)}
-                className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 text-xs font-semibold"
+                className="h-9 rounded-lg border border-border bg-muted px-3 text-xs font-semibold"
               >
                 <option value="1">Triwulan 1 (Jan–Mar)</option>
                 <option value="2">Triwulan 2 (Apr–Jun)</option>
@@ -181,7 +181,7 @@ export default function KeuanganLaporanSubTab({
                 <option value="4">Triwulan 4 (Okt–Des)</option>
               </select>
 
-              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold ml-auto">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold ml-auto">
                 {[
                   { id: "periode", label: `Data Periode (${quarterPeriods.length})` },
                   { id: "saldo", label: "Saldo Awal & VA" },
@@ -194,7 +194,7 @@ export default function KeuanganLaporanSubTab({
                     onClick={() => setTwSubTab(st.id as typeof twSubTab)}
                     className={`px-3 py-1.5 rounded-md ${
                       twSubTab === st.id
-                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        ? "bg-primary text-white"
                         : "text-gray-500"
                     }`}
                   >
@@ -206,26 +206,26 @@ export default function KeuanganLaporanSubTab({
 
             {/* 4 KPI CARDS */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
+              <div className="rounded-[7px] border border-border bg-transparent/40 p-4">
                 <span className="text-[11px] font-semibold text-gray-500 block">Total Pengajuan (RAB)</span>
-                <span className="text-lg font-bold font-mono text-gray-900 dark:text-white mt-1 block">
+                <span className="text-lg font-bold font-mono text-foreground mt-1 block">
                   {formatRupiah(totalPagu)}
                 </span>
               </div>
-              <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
+              <div className="rounded-[7px] border border-border bg-transparent/40 p-4">
                 <span className="text-[11px] font-semibold text-gray-500 block">Saldo Awal + Dana Baru</span>
-                <span className="text-lg font-bold font-mono text-gray-900 dark:text-white mt-1 block">
+                <span className="text-lg font-bold font-mono text-foreground mt-1 block">
                   {formatRupiah(saldoAwalTotal + totalMasuk)}
                 </span>
               </div>
-              <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
+              <div className="rounded-[7px] border border-border bg-transparent/40 p-4">
                 <span className="text-[11px] font-semibold text-gray-500 block">Realisasi Belanja</span>
                 <span className="text-lg font-bold font-mono text-error-600 mt-1 block">
                   {formatRupiah(totalKeluar)}
                 </span>
               </div>
-              <div className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/60 dark:bg-brand-500/10 p-4">
-                <span className="text-[11px] font-semibold text-brand-700 dark:text-bgn-gold block">
+              <div className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-50/60 dark:bg-primary/10 p-4">
+                <span className="text-[11px] font-semibold text-primary block">
                   Sisa Akhir Triwulan
                 </span>
                 <span className="text-lg font-bold font-mono text-brand-800 dark:text-white mt-1 block">
@@ -241,12 +241,12 @@ export default function KeuanganLaporanSubTab({
                   value={twSearch}
                   onChange={(e) => setTwSearch(e.target.value)}
                   placeholder="Cari periode, bulan, atau sumber..."
-                  className="h-9 w-full sm:w-72 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                  className="h-9 w-full sm:w-72 px-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                 />
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                         <th className="px-4 py-3">Periode</th>
                         <th className="px-4 py-3">Tanggal Mulai</th>
                         <th className="px-4 py-3">Tanggal Selesai</th>
@@ -254,7 +254,7 @@ export default function KeuanganLaporanSubTab({
                         <th className="px-4 py-3 text-center">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody className="divide-y divide-border">
                       {quarterPeriods.map((p) => (
                         <tr key={p.id}>
                           <td className="px-4 py-3 font-semibold">{p.name}</td>
@@ -275,7 +275,7 @@ export default function KeuanganLaporanSubTab({
             )}
 
             {twSubTab === "saldo" && (
-              <div className="text-xs text-gray-600 dark:text-gray-300 space-y-2">
+              <div className="text-xs text-muted-foreground space-y-2">
                 <p>
                   <strong>Nomor Rekening / VA:</strong>{" "}
                   <span className="font-mono">{activeSppg?.bank_account_no || "-"}</span>
@@ -289,15 +289,15 @@ export default function KeuanganLaporanSubTab({
 
             {twSubTab === "ttd" && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="p-3 rounded-[7px] border border-border">
                   <span className="text-gray-500 block">Ketua Yayasan</span>
                   <strong>{activeSppg?.yayasan_leader || "-"}</strong>
                 </div>
-                <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="p-3 rounded-[7px] border border-border">
                   <span className="text-gray-500 block">Kepala SPPG</span>
                   <strong>{activeSppg?.kepala_sppg || "-"}</strong>
                 </div>
-                <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="p-3 rounded-[7px] border border-border">
                   <span className="text-gray-500 block">Pengawas Keuangan / Akuntan</span>
                   <strong>{activeSppg?.akuntan || "-"}</strong>
                 </div>
@@ -307,8 +307,8 @@ export default function KeuanganLaporanSubTab({
         </div>
 
         {twSubTab === "cetak" && (
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-4 print:border-none print:bg-transparent print:p-0">
-            <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 shadow-sm border border-gray-200">
+          <div className="rounded-[7px] border border-border bg-gray-100/70 dark:bg-gray-900/40 p-4 print:border-none print:bg-transparent print:p-0">
+            <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-[7px] p-8 shadow-sm border border-gray-200">
               <div className="text-center mb-6 font-serif">
                 <h1 className="text-base font-bold uppercase">
                   LAPORAN TRIWULAN {twQuarter} TAHUN {twTahun} PELAKSANAAN PROGRAM MBG
@@ -357,12 +357,12 @@ export default function KeuanganLaporanSubTab({
           desc="LP. Anggaran, SP Tanggung Jawab, BAP Sisa Dana, Catatan Harian, Daftar Nominatif, dan Ekspor Excel."
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setVersiCetak("juknis")}
                   className={`px-2.5 py-1 rounded-md ${
-                    versiCetak === "juknis" ? "bg-white dark:bg-gray-700 shadow-xs" : "text-gray-500"
+                    versiCetak === "juknis" ? "bg-primary text-white" : "text-gray-500"
                   }`}
                 >
                   Versi Juknis
@@ -371,7 +371,7 @@ export default function KeuanganLaporanSubTab({
                   type="button"
                   onClick={() => setVersiCetak("master")}
                   className={`px-2.5 py-1 rounded-md ${
-                    versiCetak === "master" ? "bg-white dark:bg-gray-700 shadow-xs" : "text-gray-500"
+                    versiCetak === "master" ? "bg-primary text-white" : "text-gray-500"
                   }`}
                 >
                   Versi Master
@@ -404,8 +404,8 @@ export default function KeuanganLaporanSubTab({
                 onClick={() => setSubLaporan(st.id as typeof subLaporan)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                   subLaporan === st.id
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-800/60 dark:text-gray-300 dark:border-gray-700"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary dark:border-gray-700"
                 }`}
               >
                 {st.label}
@@ -423,7 +423,7 @@ export default function KeuanganLaporanSubTab({
                   type="text"
                   value={nomorSurat}
                   onChange={(e) => setNomorSurat(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs font-mono"
+                  className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs font-mono"
                 />
               </div>
               {subLaporan === "bap_sisadana" && (
@@ -434,7 +434,7 @@ export default function KeuanganLaporanSubTab({
                   <select
                     value={nextPeriodId}
                     onChange={(e) => setNextPeriodId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs"
+                    className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs"
                   >
                     <option value="">-- Pilih Periode --</option>
                     {periods.map((p) => (
@@ -460,9 +460,9 @@ export default function KeuanganLaporanSubTab({
           )}
 
           {subLaporan === "excel" && (
-            <div className="p-4 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-gray-600 dark:text-gray-300">
-                <p className="font-bold text-gray-800 dark:text-white">Ekspor Workbook Keuangan ERP</p>
+            <div className="p-4 rounded-[7px] border border-dashed border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-muted-foreground">
+                <p className="font-bold text-foreground">Ekspor Workbook Keuangan ERP</p>
                 <p>Berisi ringkasan anggaran, jurnal BKU, dan Daftar Nominatif relawan.</p>
               </div>
               <Button
@@ -481,8 +481,8 @@ export default function KeuanganLaporanSubTab({
 
       {/* PRINTABLE PREVIEW DOCUMENT */}
       {subLaporan !== "excel" && (
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
-          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 md:p-10 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+        <div className="rounded-[7px] border border-border bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-[7px] p-8 md:p-10 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
             <div className="text-center mb-6 font-serif">
               <h1 className="text-base font-bold uppercase text-black">
                 {subLaporan === "lp_anggaran" && "LAPORAN PERTANGGUNGJAWABAN ANGGARAN"}

@@ -1,29 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import {
-  Search,
-  X,
-  ArrowUpDown,
-  UtensilsCrossed,
-  Calendar,
-  Eye,
-  Printer,
-  Edit,
-  Trash2,
-  FileText,
-  Plus,
-  LayoutGrid,
-  List,
-  Users,
-  CheckCircle2,
-  Clock,
-  ImageIcon,
-  Flame,
-} from "lucide-react";
+import { Icon } from "@iconify/react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
-import ComponentCard from "@/components/common/ComponentCard";
-import Button from "@/components/ui/button/Button";
+import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import type { Report } from "@/types/report";
 import type { MBGReport } from "@/lib/hooks/useLaporanRealtime";
@@ -132,87 +112,79 @@ export default function RiwayatLaporanTab({
     { id: "Draft", label: "Draft", count: stats.draft },
   ];
 
+  const getStatusColor = (status: string): "warning" | "primary" | "success" =>
+    status === "Draft" ? "warning" : status === "Approved" ? "primary" : "success";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageBreadCrumb pageTitle="Riwayat Laporan" />
 
-      {/* SUMMARY STATS STRIP */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-            <FileText className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-              Total Laporan
-            </span>
-            <span className="text-lg font-bold text-gray-800 dark:text-white">
+      {/* COMPACT PASTEL KPI STRIP */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-primary">Total Laporan</p>
+            <h4 className="text-lg font-semibold text-primary mt-0.5">
               {stats.total.toLocaleString("id-ID")}
-            </span>
+            </h4>
           </div>
+          <Icon icon="solar:documents-linear" width={26} height={26} className="text-primary opacity-80" />
         </div>
 
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-bgn-green">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-              Terkirim (Sent)
-            </span>
-            <span className="text-lg font-bold text-gray-800 dark:text-white">
+        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-success">Terkirim (Sent)</p>
+            <h4 className="text-lg font-semibold text-success mt-0.5">
               {stats.sent.toLocaleString("id-ID")}
-            </span>
+            </h4>
           </div>
+          <Icon icon="solar:check-circle-linear" width={26} height={26} className="text-success opacity-80" />
         </div>
 
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bgn-gold-50 text-bgn-gold-600 dark:bg-bgn-gold/15 dark:text-bgn-gold">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-              Draft Tersimpan
-            </span>
-            <span className="text-lg font-bold text-gray-800 dark:text-white">
+        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-warning">Draft Tersimpan</p>
+            <h4 className="text-lg font-semibold text-warning mt-0.5">
               {stats.draft.toLocaleString("id-ID")}
-            </span>
+            </h4>
           </div>
+          <Icon icon="solar:clock-circle-linear" width={26} height={26} className="text-warning opacity-80" />
         </div>
 
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-bgn-sky">
-            <Users className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-              Akumulasi Penerima
-            </span>
-            <span className="text-lg font-bold text-gray-800 dark:text-white">
+        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-secondary">Akumulasi Penerima</p>
+            <h4 className="text-lg font-semibold text-secondary mt-0.5">
               {stats.totalPortions.toLocaleString("id-ID")}
-            </span>
+            </h4>
           </div>
+          <Icon icon="solar:users-group-rounded-linear" width={26} height={26} className="text-secondary opacity-80" />
         </div>
       </div>
 
       {/* MAIN REPORTS CARD */}
-      <ComponentCard
-        title="Daftar Riwayat Laporan"
-        desc="Kelola poster, caption WhatsApp, stiker ompreng, atau revisi laporan distribusi harian."
-        actions={
-          <Button
+      <CardBox className="p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+          <div>
+            <h5 className="text-base font-semibold text-foreground">
+              Daftar Riwayat Laporan
+            </h5>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Kelola poster, caption WhatsApp, stiker ompreng, atau revisi laporan distribusi harian.
+            </p>
+          </div>
+          <button
             type="button"
-            variant="primary"
-            size="sm"
-            startIcon={<Plus className="w-4 h-4" />}
             onClick={onAddNewReport}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-4 text-xs font-medium text-white transition-colors"
           >
-            Buat Laporan Baru
-          </Button>
-        }
-      >
+            <Icon icon="solar:add-circle-linear" width={16} height={16} />
+            <span>Buat Laporan Baru</span>
+          </button>
+        </div>
+
         {/* FILTER & VIEW TOOLBAR */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-gray-800">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Status Filter Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
             {statusTabs.map((tab) => {
@@ -222,18 +194,16 @@ export default function RiwayatLaporanTab({
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                      : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 dark:bg-gray-800/60 dark:text-gray-300 dark:border-gray-700"
+                      ? "bg-primary text-white"
+                      : "bg-muted text-foreground hover:bg-lightprimary hover:text-primary"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${
-                      active
-                        ? "bg-brand-700 text-white dark:bg-brand-500"
-                        : "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                      active ? "bg-white/25 text-white" : "bg-card text-muted-foreground"
                     }`}
                   >
                     {tab.count}
@@ -243,28 +213,30 @@ export default function RiwayatLaporanTab({
             })}
           </div>
 
-          {/* Search, Sort & Grid/Table Toggle */}
+          {/* Search, Sort & View Toggle */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 sm:flex-initial">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                size={14}
+              <Icon
+                icon="solar:magnifer-linear"
+                width={15}
+                height={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
               />
               <input
                 type="text"
                 placeholder="Cari menu atau tanggal..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 pl-8 pr-7 w-full sm:w-56 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs text-gray-800 dark:text-gray-100 placeholder:text-gray-400 outline-none focus:border-brand-400 focus:bg-white dark:focus:bg-gray-900 transition-colors"
+                className="h-9 w-full sm:w-56 rounded-md border border-border bg-transparent pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label="Hapus pencarian"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
-                  <X size={13} />
+                  <Icon icon="solar:close-circle-linear" width={14} height={14} />
                 </button>
               )}
             </div>
@@ -272,37 +244,37 @@ export default function RiwayatLaporanTab({
             <button
               type="button"
               onClick={toggleSort}
-              className="h-9 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 flex items-center gap-1.5 transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 text-xs font-medium text-foreground transition-colors"
               title="Urutkan Tanggal"
             >
-              <ArrowUpDown size={13} />
+              <Icon icon="solar:sort-vertical-linear" width={15} height={15} />
               <span>{sortDirection === "asc" ? "Terlama" : "Terbaru"}</span>
             </button>
 
-            <div className="inline-flex h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 p-0.5">
+            <div className="inline-flex h-9 rounded-md border border-border bg-muted p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
                 title="Tampilan Kartu"
-                className={`px-2.5 rounded-md flex items-center justify-center transition-colors ${
+                className={`px-2.5 rounded flex items-center justify-center transition-colors ${
                   viewMode === "grid"
-                    ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
-                    : "text-gray-500 hover:text-gray-700 dark:text-gray-400"
+                    ? "bg-card text-primary"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <LayoutGrid size={14} />
+                <Icon icon="solar:widget-4-linear" width={16} height={16} />
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
                 title="Tampilan Tabel"
-                className={`px-2.5 rounded-md flex items-center justify-center transition-colors ${
+                className={`px-2.5 rounded flex items-center justify-center transition-colors ${
                   viewMode === "table"
-                    ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
-                    : "text-gray-500 hover:text-gray-700 dark:text-gray-400"
+                    ? "bg-card text-primary"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <List size={14} />
+                <Icon icon="solar:list-linear" width={16} height={16} />
               </button>
             </div>
           </div>
@@ -310,46 +282,42 @@ export default function RiwayatLaporanTab({
 
         {/* CONTENT: EMPTY STATE, GRID, OR TABLE */}
         {filteredReports.length === 0 ? (
-          <div className="py-14 px-6 flex flex-col items-center justify-center text-center space-y-3 bg-gray-50/70 dark:bg-gray-800/30 rounded-xl border border-dashed border-gray-300 dark:border-gray-700">
-            <div className="w-12 h-12 rounded-full bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-bgn-gold flex items-center justify-center">
-              <FileText size={22} />
+          <div className="py-12 px-6 flex flex-col items-center justify-center text-center space-y-3 rounded-[7px] border border-dashed border-border bg-muted/30">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-lightprimary text-primary">
+              <Icon icon="solar:document-text-linear" width={24} height={24} />
             </div>
             <div>
-              <h6 className="text-sm font-bold text-gray-800 dark:text-gray-100">
-                Belum Ada Laporan
-              </h6>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-sm">
+              <h6 className="text-sm font-semibold text-foreground">Belum Ada Laporan</h6>
+              <p className="text-xs text-muted-foreground mt-1 max-w-sm">
                 {searchQuery || statusFilter !== "All"
                   ? "Tidak ada laporan yang sesuai dengan filter atau kata kunci pencarian."
                   : "Belum ada riwayat distribusi makanan harian. Buat laporan pertama Anda sekarang."}
               </p>
             </div>
             {searchQuery || statusFilter !== "All" ? (
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
                 onClick={() => {
                   setSearchQuery("");
                   setStatusFilter("All");
                 }}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-card hover:bg-lightprimary hover:text-primary px-3.5 text-xs font-medium text-foreground transition-colors"
               >
                 Reset Filter
-              </Button>
+              </button>
             ) : (
-              <Button
+              <button
                 type="button"
-                variant="primary"
-                size="sm"
-                startIcon={<Plus size={14} />}
                 onClick={onAddNewReport}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-medium text-white transition-colors"
               >
-                Buat Laporan Baru
-              </Button>
+                <Icon icon="solar:add-circle-linear" width={15} height={15} />
+                <span>Buat Laporan Baru</span>
+              </button>
             )}
           </div>
         ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
             {filteredReports.map((report) => {
               const dbRow = dbReports.find((r) => r.id === report.id);
               const photoUrl = dbRow?.photo_url || report.photoUrl;
@@ -359,10 +327,10 @@ export default function RiwayatLaporanTab({
               return (
                 <div
                   key={report.id}
-                  className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.02] hover:border-brand-300 dark:hover:border-brand-600 transition-all p-4 flex flex-col justify-between space-y-3.5"
+                  className="rounded-[7px] border border-border bg-card hover:border-primary/40 transition-colors p-2.5 flex flex-col justify-between gap-2"
                 >
                   {/* Image Frame */}
-                  <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex items-center justify-center">
+                  <div className="relative w-full h-32 rounded-md overflow-hidden bg-muted border border-border flex items-center justify-center">
                     {photoUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
@@ -372,108 +340,100 @@ export default function RiwayatLaporanTab({
                         className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                       />
                     ) : (
-                      <div className="flex flex-col items-center gap-1.5 text-gray-400">
-                        <UtensilsCrossed size={24} />
-                        <span className="text-[11px] font-medium italic">
-                          Tidak ada foto
-                        </span>
+                      <div className="flex flex-col items-center gap-0.5 text-muted-foreground">
+                        <Icon icon="solar:chef-hat-linear" width={22} height={22} />
+                        <span className="text-[10px]">Tidak ada foto</span>
                       </div>
                     )}
 
-                    {/* Status Badge Top Right */}
-                    <div className="absolute top-2.5 right-2.5">
+                    <div className="absolute top-1.5 right-1.5">
                       <Badge
-                        color={
-                          report.status === "Draft"
-                            ? "warning"
-                            : report.status === "Approved"
-                            ? "primary"
-                            : "success"
-                        }
+                        variant="solid"
+                        color={getStatusColor(report.status)}
+                        className="text-[10px] px-2 py-0.5"
                       >
                         {report.status}
                       </Badge>
                     </div>
 
-                    {/* Poster Ready Tag Bottom Left */}
                     {posterUrl && (
-                      <div className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-gray-900/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
-                        <ImageIcon size={10} className="text-bgn-gold" />
-                        <span>Poster Siap</span>
+                      <div className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        <Icon icon="solar:gallery-check-linear" width={11} height={11} className="text-warning" />
+                        <span>Poster</span>
                       </div>
                     )}
                   </div>
 
                   {/* Date, Menu & Metrics */}
-                  <div className="space-y-2 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-bgn-gold">
-                        <Calendar size={13} className="shrink-0" />
-                        <span>{formatTanggalPendek(report.date)}</span>
-                      </div>
+                  <div className="space-y-1 flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
+                        <Icon icon="solar:calendar-linear" width={12} height={12} />
+                        {formatTanggalPendek(report.date)}
+                      </span>
                       {energi > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-                          <Flame size={12} className="text-bgn-gold" />
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-muted-foreground">
+                          <Icon icon="solar:flame-linear" width={11} height={11} className="text-warning" />
                           {energi} kkal
                         </span>
                       )}
                     </div>
 
                     <h6
-                      className="font-bold text-gray-800 dark:text-white/90 text-sm leading-snug line-clamp-2"
+                      className="text-xs font-semibold text-foreground leading-snug line-clamp-1"
                       title={report.menu}
                     >
                       {toTitleCase(report.menu || "-")}
                     </h6>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
-                      <span className="inline-flex items-center gap-1 font-medium">
-                        <Users size={12} />
-                        {report.totalBeneficiaries.toLocaleString("id-ID")} penerima
+                    <div className="flex flex-wrap items-center gap-x-2 text-[10px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-0.5 font-medium">
+                        <Icon icon="solar:users-group-rounded-linear" width={11} height={11} />
+                        {report.totalBeneficiaries.toLocaleString("id-ID")}
                       </span>
                       {report.largePortions > 0 && (
-                        <span>Besar: {report.largePortions.toLocaleString("id-ID")}</span>
+                        <span>B:{report.largePortions.toLocaleString("id-ID")}</span>
                       )}
                       {report.smallPortions > 0 && (
-                        <span>Kecil: {report.smallPortions.toLocaleString("id-ID")}</span>
+                        <span>K:{report.smallPortions.toLocaleString("id-ID")}</span>
                       )}
                     </div>
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-1.5">
+                  <div className="pt-2 border-t border-border flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onSelectReport(report)}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-bgn-navy hover:bg-brand-800 text-white rounded-lg text-xs font-semibold transition-colors"
+                      className="flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md bg-primary hover:bg-primaryemphasis text-[11px] font-medium text-white transition-colors"
                       title="Lihat Detail & Poster"
                     >
-                      <Eye size={13} />
-                      <span>Lihat Detail</span>
+                      <Icon icon="solar:eye-linear" width={13} height={13} />
+                      <span>Detail</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenSticker(report)}
-                      className="p-2 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 rounded-lg transition-colors"
+                      className="flex h-7 w-7 items-center justify-center rounded-md bg-lightsecondary text-secondary hover:bg-secondary hover:text-white transition-colors"
                       title="Cetak Stiker Ompreng"
                     >
-                      <Printer size={14} />
+                      <Icon icon="solar:printer-linear" width={13} height={13} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onEditReport(report)}
-                      className="p-2 bg-gray-50 dark:bg-gray-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-gray-200 dark:border-gray-700 rounded-lg transition-colors"
+                      className="flex h-7 w-7 items-center justify-center rounded-md bg-lightwarning text-warning hover:bg-warning hover:text-white transition-colors"
                       title="Edit / Revisi Laporan"
                     >
-                      <Edit size={14} />
+                      <Icon icon="solar:pen-2-linear" width={13} height={13} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onDeleteReport(report.id)}
-                      className="p-2 bg-gray-50 dark:bg-gray-800 hover:bg-error-50 dark:hover:bg-error-500/10 text-error-600 dark:text-error-400 border border-gray-200 dark:border-gray-700 rounded-lg transition-colors"
+                      className="flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error hover:bg-error hover:text-white transition-colors"
                       title="Hapus Laporan"
                     >
-                      <Trash2 size={14} />
+                      <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
                     </button>
                   </div>
                 </div>
@@ -481,19 +441,19 @@ export default function RiwayatLaporanTab({
             })}
           </div>
         ) : (
-          /* TABLE VIEW */
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-            <table className="w-full text-left border-collapse">
+          /* TABLE VIEW (TailwindAdmin ProductPerformance style) */
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/50 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <th className="px-4 py-3">Tanggal</th>
-                  <th className="px-4 py-3">Menu Makanan</th>
-                  <th className="px-4 py-3">Penerima &amp; Gizi</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
+                <tr className="border-b border-border text-xs font-semibold text-foreground">
+                  <th className="py-2.5 px-3 ps-0">Tanggal</th>
+                  <th className="py-2.5 px-3">Menu Makanan</th>
+                  <th className="py-2.5 px-3">Penerima &amp; Gizi</th>
+                  <th className="py-2.5 px-3 text-center">Status</th>
+                  <th className="py-2.5 px-3 pe-0 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800 text-xs">
+              <tbody className="divide-y divide-border text-xs">
                 {filteredReports.map((report) => {
                   const dbRow = dbReports.find((r) => r.id === report.id);
                   const photoUrl = dbRow?.photo_url || report.photoUrl;
@@ -502,85 +462,81 @@ export default function RiwayatLaporanTab({
                   return (
                     <tr
                       key={report.id}
-                      className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                      className="hover:bg-lightprimary/40 transition-colors"
                     >
-                      <td className="px-4 py-3 whitespace-nowrap font-semibold text-gray-800 dark:text-gray-200">
+                      <td className="py-3 px-3 ps-0 whitespace-nowrap font-medium text-foreground">
                         {formatTanggalPendek(report.date)}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2.5">
                           {photoUrl ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                               src={photoUrl}
                               alt=""
-                              className="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-gray-700 shrink-0"
+                              className="h-9 w-9 rounded-md object-cover border border-border shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-400 shrink-0">
-                              <UtensilsCrossed size={14} />
+                            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-lightprimary text-primary shrink-0">
+                              <Icon icon="solar:chef-hat-linear" width={16} height={16} />
                             </div>
                           )}
-                          <span className="font-semibold text-gray-800 dark:text-white line-clamp-2">
+                          <span className="font-semibold text-foreground line-clamp-2 max-w-[260px]">
                             {toTitleCase(report.menu || "-")}
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-300">
-                        <div className="font-semibold">
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="font-semibold text-foreground">
                           {report.totalBeneficiaries.toLocaleString("id-ID")} penerima
                         </div>
                         {energi > 0 && (
-                          <div className="text-[11px] text-gray-400">{energi} kkal</div>
+                          <div className="text-[11px] text-muted-foreground">{energi} kkal</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="py-3 px-3 text-center">
                         <Badge
-                          color={
-                            report.status === "Draft"
-                              ? "warning"
-                              : report.status === "Approved"
-                              ? "primary"
-                              : "success"
-                          }
+                          variant="solid"
+                          color={getStatusColor(report.status)}
+                          className="text-[11px] px-2.5 py-0.5"
                         >
                           {report.status}
                         </Badge>
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="py-3 px-3 pe-0 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => onSelectReport(report)}
-                            className="px-2.5 py-1.5 bg-bgn-navy hover:bg-brand-800 text-white rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center gap-1"
+                            className="inline-flex h-7 items-center gap-1 rounded-md bg-primary hover:bg-primaryemphasis px-2.5 text-[11px] font-medium text-white transition-colors"
                             title="Lihat Detail"
                           >
-                            <Eye size={12} />
+                            <Icon icon="solar:eye-linear" width={13} height={13} />
                             <span>Detail</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenSticker(report)}
-                            className="p-1.5 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 rounded-lg"
+                            className="flex h-7 w-7 items-center justify-center rounded-md bg-lightsecondary text-secondary hover:bg-secondary hover:text-white transition-colors"
                             title="Cetak Stiker"
                           >
-                            <Printer size={13} />
+                            <Icon icon="solar:printer-linear" width={14} height={14} />
                           </button>
                           <button
                             type="button"
                             onClick={() => onEditReport(report)}
-                            className="p-1.5 bg-gray-50 dark:bg-gray-800 hover:bg-amber-50 text-amber-600 dark:text-amber-400 border border-gray-200 dark:border-gray-700 rounded-lg"
+                            className="flex h-7 w-7 items-center justify-center rounded-md bg-lightwarning text-warning hover:bg-warning hover:text-white transition-colors"
                             title="Edit Laporan"
                           >
-                            <Edit size={13} />
+                            <Icon icon="solar:pen-2-linear" width={14} height={14} />
                           </button>
                           <button
                             type="button"
                             onClick={() => onDeleteReport(report.id)}
-                            className="p-1.5 bg-gray-50 dark:bg-gray-800 hover:bg-error-50 text-error-600 dark:text-error-400 border border-gray-200 dark:border-gray-700 rounded-lg"
+                            className="flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error hover:bg-error hover:text-white transition-colors"
                             title="Hapus Laporan"
                           >
-                            <Trash2 size={13} />
+                            <Icon icon="solar:trash-bin-trash-linear" width={14} height={14} />
                           </button>
                         </div>
                       </td>
@@ -591,7 +547,7 @@ export default function RiwayatLaporanTab({
             </table>
           </div>
         )}
-      </ComponentCard>
+      </CardBox>
     </div>
   );
 }

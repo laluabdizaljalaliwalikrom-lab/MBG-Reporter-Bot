@@ -1,21 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Plus,
-  RefreshCw,
-  Trash2,
-  Truck,
-  UserCheck,
-  Users,
-} from "lucide-react";
-import SbPageHeader from "@/components/ui/SbPageHeader";
-import SbStatCard from "@/components/ui/SbStatCard";
-import SbCard from "@/components/ui/SbCard";
-import SbTable from "@/components/ui/SbTable";
+import { Icon } from "@iconify/react";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
+import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import type { SppgData } from "@/types/sppg";
 import type { KelompokData } from "@/types/penerima";
@@ -194,219 +182,353 @@ export default function AbsensiTab({ sppgList, kelompokList, showToast }: Absens
   };
 
   const hadirCount = attendance.filter((a) => a.status === "Hadir").length;
-  const terkirimCount = ompreng.filter((o) => o.status === "Dikirim" || o.status === "Selesai" || o.status === "Kembali").length;
+  const terkirimCount = ompreng.filter(
+    (o) => o.status === "Dikirim" || o.status === "Selesai" || o.status === "Kembali"
+  ).length;
+  const totalOmprengToday = ompreng.reduce((a, b) => a + (Number(b.jumlah_ompreng) || 0), 0);
 
   return (
-    <div className="space-y-6">
-      <SbPageHeader
-        title="Absensi Relawan & Pengiriman Ompreng"
-        subtitle="Catat kehadiran harian staf/relawan SPPG dan pantau status pengantaran ompreng ke 30 sekolah/posyandu."
-        icon={<UserCheck className="w-5 h-5" />}
-        actions={
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              value={tanggal}
-              onChange={(e) => setTanggal(e.target.value)}
-              className="rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-semibold"
-            />
-            <button
-              type="button"
-              onClick={fetchAll}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-semibold"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            </button>
-          </div>
-        }
-      />
+    <div className="space-y-4">
+      <PageBreadCrumb pageTitle="Absensi & Ompreng" />
 
       {needsMigration && (
-        <div className="rounded-2xl border border-bgn-gold/50 bg-bgn-gold-50 dark:bg-bgn-gold/10 p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-bgn-gold-600 dark:text-bgn-gold shrink-0 mt-0.5" />
-          <div className="text-xs text-gray-700 dark:text-gray-200">
-            <p className="font-bold text-bgn-navy dark:text-bgn-gold">Tabel Fase 5 Belum Dibuat di Supabase</p>
-            <p>Jalankan blok SQL <code className="font-mono font-bold">FASE 5: Absensi Relawan &amp; Pengiriman Ompreng</code> pada <code className="font-mono font-bold">schema.sql</code> di Supabase SQL Editor (pilih Run without RLS).</p>
+        <div className="rounded-[7px] border border-warning/30 bg-lightwarning p-3.5 flex items-start gap-3">
+          <Icon icon="solar:danger-triangle-linear" width={20} height={20} className="text-warning shrink-0 mt-0.5" />
+          <div className="text-xs text-foreground">
+            <p className="font-semibold text-warning">Tabel Absensi &amp; Ompreng Belum Dibuat di Supabase</p>
+            <p className="text-muted-foreground mt-0.5">
+              Jalankan blok SQL <code>FASE 5: Absensi Relawan &amp; Pengiriman Ompreng</code> pada <code>schema.sql</code> di Supabase SQL Editor.
+            </p>
           </div>
         </div>
       )}
 
-      {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <SbStatCard label="Relawan Hadir" value={hadirCount} tone="success" icon={<UserCheck className="w-6 h-6" />} />
-        <SbStatCard label="Total Absen Tercatat" value={attendance.length} tone="primary" icon={<Users className="w-6 h-6" />} />
-        <SbStatCard label="Unit Ompreng Terkirim" value={`${terkirimCount} / ${ompreng.length}`} tone="info" icon={<Truck className="w-6 h-6" />} />
-        <SbStatCard
-          label="Total Ompreng Hari Ini"
-          value={ompreng.reduce((a, b) => a + (Number(b.jumlah_ompreng) || 0), 0).toLocaleString("id-ID")}
-          tone="warning"
-          icon={<Clock className="w-6 h-6" />}
-        />
+      {/* 4 COMPACT PASTEL KPI CARDS */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-success">Relawan Hadir</p>
+            <h4 className="text-lg font-semibold text-success mt-0.5">{hadirCount}</h4>
+          </div>
+          <Icon icon="solar:user-check-rounded-linear" width={24} height={24} className="text-success opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-primary">Total Absen Tercatat</p>
+            <h4 className="text-lg font-semibold text-primary mt-0.5">{attendance.length}</h4>
+          </div>
+          <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-primary opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-secondary">Unit Ompreng Terkirim</p>
+            <h4 className="text-lg font-semibold text-secondary mt-0.5">
+              {terkirimCount} / {ompreng.length}
+            </h4>
+          </div>
+          <Icon icon="solar:delivery-linear" width={24} height={24} className="text-secondary opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-warning">Total Ompreng Hari Ini</p>
+            <h4 className="text-lg font-semibold text-warning mt-0.5">
+              {totalOmprengToday.toLocaleString("id-ID")}
+            </h4>
+          </div>
+          <Icon icon="solar:bowl-spoon-linear" width={24} height={24} className="text-warning opacity-80" />
+        </div>
       </div>
 
-      {/* Sub-tabs */}
-      <div className="inline-flex rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-1">
-        <button
-          type="button"
-          onClick={() => setSubTab("relawan")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-            subTab === "relawan" ? "bg-brand-500 text-white" : "text-gray-500"
-          }`}
-        >
-          Absensi Relawan & Staf
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab("ompreng")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-            subTab === "ompreng" ? "bg-brand-500 text-white" : "text-gray-500"
-          }`}
-        >
-          Distribusi & Tracking Ompreng
-        </button>
+      {/* UNIFIED NAVIGATION & DATE BAR */}
+      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex rounded-md bg-muted p-1 self-start">
+          <button
+            type="button"
+            onClick={() => setSubTab("relawan")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+              subTab === "relawan"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Icon icon="solar:user-check-rounded-linear" width={15} height={15} />
+            <span>Absensi Relawan &amp; Staf</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("ompreng")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+              subTab === "ompreng"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Icon icon="solar:delivery-linear" width={15} height={15} />
+            <span>Tracking Ompreng</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={tanggal}
+            onChange={(e) => setTanggal(e.target.value)}
+            className="h-8 rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary"
+          />
+          <button
+            type="button"
+            onClick={fetchAll}
+            disabled={loading}
+            title="Muat ulang"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+          >
+            <Icon icon="solar:refresh-linear" width={15} height={15} className={loading ? "animate-spin" : ""} />
+          </button>
+          {subTab === "relawan" ? (
+            <button
+              type="button"
+              onClick={handleBulkFromUsers}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-lightwarning hover:bg-warning hover:text-white px-3 text-xs font-medium text-warning transition-colors"
+            >
+              <Icon icon="solar:check-read-linear" width={15} height={15} />
+              <span>Hadir Semua Relawan</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleInitOmpreng}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-3 text-xs font-medium text-white transition-colors"
+            >
+              <Icon icon="solar:delivery-linear" width={15} height={15} />
+              <span>Muat {kelompokList.length} Unit Penerima</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 1. ABSENSI RELAWAN */}
       {subTab === "relawan" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-4">
-            <SbCard
-              title="Catat Kehadiran"
-              subtitle={`Tanggal: ${tanggal}`}
-              actions={
-                <button
-                  type="button"
-                  onClick={handleBulkFromUsers}
-                  className="px-2.5 py-1.5 rounded-lg bg-bgn-gold text-bgn-navy text-[11px] font-bold hover:bg-bgn-gold-600"
-                >
-                  Hadir Semua Relawan
-                </button>
-              }
-            >
+            <CardBox className="p-4 space-y-3.5">
+              <div className="pb-3 border-b border-border">
+                <h5 className="text-sm font-semibold text-foreground">Catat Kehadiran</h5>
+                <p className="text-xs text-muted-foreground">Tanggal: {tanggal}</p>
+              </div>
               <form onSubmit={handleSubmitRelawan} className="space-y-3">
-                <input
-                  type="text"
-                  required
-                  placeholder="Nama Relawan / Staf"
-                  value={relawanForm.nama_relawan}
-                  onChange={(e) => setRelawanForm({ ...relawanForm, nama_relawan: e.target.value })}
-                  className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input type="text" placeholder="Jam Masuk" value={relawanForm.clock_in} onChange={(e) => setRelawanForm({ ...relawanForm, clock_in: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
-                  <input type="text" placeholder="Jam Pulang" value={relawanForm.clock_out} onChange={(e) => setRelawanForm({ ...relawanForm, clock_out: e.target.value })} className="rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs" />
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">
+                    Nama Relawan / Staf
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Masukkan nama lengkap..."
+                    value={relawanForm.nama_relawan}
+                    onChange={(e) => setRelawanForm({ ...relawanForm, nama_relawan: e.target.value })}
+                    className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                  />
                 </div>
-                <select value={relawanForm.status} onChange={(e) => setRelawanForm({ ...relawanForm, status: e.target.value })} className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-bold">
-                  <option value="Hadir">Hadir</option>
-                  <option value="Izin">Izin</option>
-                  <option value="Sakit">Sakit</option>
-                  <option value="Alpha">Alpha</option>
-                </select>
-                <button type="submit" className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 py-2.5 text-xs font-bold text-white">
-                  <Plus className="w-4 h-4" /> Simpan Kehadiran
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-medium text-foreground block mb-1">Jam Masuk</label>
+                    <input
+                      type="text"
+                      value={relawanForm.clock_in}
+                      onChange={(e) => setRelawanForm({ ...relawanForm, clock_in: e.target.value })}
+                      className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-foreground block mb-1">Jam Pulang</label>
+                    <input
+                      type="text"
+                      value={relawanForm.clock_out}
+                      onChange={(e) => setRelawanForm({ ...relawanForm, clock_out: e.target.value })}
+                      className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">Status</label>
+                  <select
+                    value={relawanForm.status}
+                    onChange={(e) => setRelawanForm({ ...relawanForm, status: e.target.value })}
+                    className="h-9 w-full rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+                  >
+                    <option value="Hadir">Hadir</option>
+                    <option value="Izin">Izin</option>
+                    <option value="Sakit">Sakit</option>
+                    <option value="Alpha">Alpha</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis text-xs font-medium text-white transition-colors"
+                >
+                  <Icon icon="solar:add-circle-linear" width={16} height={16} />
+                  <span>Simpan Kehadiran</span>
                 </button>
               </form>
-            </SbCard>
+            </CardBox>
           </div>
+
           <div className="lg:col-span-8">
-            <SbCard title="Daftar Kehadiran Relawan" subtitle={`${attendance.length} tercatat pada ${tanggal}`}>
-              <SbTable>
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-3">Nama Relawan</th>
-                      <th className="px-4 py-3">Jam</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
+            <CardBox className="p-4 space-y-3">
+              <div className="pb-3 border-b border-border flex items-center justify-between">
+                <div>
+                  <h5 className="text-sm font-semibold text-foreground">Daftar Kehadiran Relawan</h5>
+                  <p className="text-xs text-muted-foreground">
+                    {attendance.length} tercatat pada {tanggal}
+                  </p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold text-foreground">
+                      <th className="py-2.5 px-3 ps-0">Nama Relawan</th>
+                      <th className="py-2.5 px-3">Jam</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 pe-0 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {attendance.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Belum ada absensi pada tanggal ini.</td></tr>
-                    ) : attendance.map((a) => (
-                      <tr key={a.id}>
-                        <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{a.nama_relawan}</td>
-                        <td className="px-4 py-3 font-mono text-[11px]">{a.clock_in || "-"} – {a.clock_out || "-"}</td>
-                        <td className="px-4 py-3">
-                          <Badge color={a.status === "Hadir" ? "success" : a.status === "Alpha" ? "error" : "warning"}>{a.status}</Badge>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button type="button" onClick={() => handleDeleteAttendance(a.id)} className="p-1.5 rounded-lg text-error-500 hover:bg-error-50">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                      <tr>
+                        <td colSpan={4} className="py-8 text-center text-muted-foreground">
+                          Belum ada absensi pada tanggal ini.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      attendance.map((a) => (
+                        <tr key={a.id} className="hover:bg-lightprimary/40 transition-colors">
+                          <td className="py-2.5 px-3 ps-0 font-semibold text-foreground">
+                            {a.nama_relawan}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                            {a.clock_in || "-"} – {a.clock_out || "-"}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Badge
+                              variant="solid"
+                              color={a.status === "Hadir" ? "success" : a.status === "Alpha" ? "error" : "warning"}
+                              className="text-[11px] px-2.5 py-0.5"
+                            >
+                              {a.status}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3 pe-0 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAttendance(a.id)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error hover:bg-error hover:text-white transition-colors"
+                              title="Hapus"
+                            >
+                              <Icon icon="solar:trash-bin-trash-linear" width={14} height={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
-              </SbTable>
-            </SbCard>
+              </div>
+            </CardBox>
           </div>
         </div>
       )}
 
       {/* 2. TRACKING PENGIRIMAN OMPRENG */}
       {subTab === "ompreng" && (
-        <SbCard
-          title="Tracking Pengiriman Ompreng per Unit Penerima"
-          subtitle={`Tanggal: ${tanggal}`}
-          actions={
-            <button
-              type="button"
-              onClick={handleInitOmpreng}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-700 px-3.5 py-2 text-xs font-bold text-white"
-            >
-              <Truck className="w-3.5 h-3.5" />
-              <span>Muat {kelompokList.length} Unit Penerima</span>
-            </button>
-          }
-        >
-          <SbTable>
-            <table className="w-full text-xs text-left">
-              <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                <tr>
-                  <th className="px-4 py-3">Unit Sekolah / Posyandu</th>
-                  <th className="px-4 py-3 text-right">Ompreng</th>
-                  <th className="px-4 py-3">Jam Kirim</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Update Status</th>
+        <CardBox className="p-4 space-y-3">
+          <div className="pb-3 border-b border-border">
+            <h5 className="text-sm font-semibold text-foreground">
+              Tracking Pengiriman Ompreng per Unit Penerima
+            </h5>
+            <p className="text-xs text-muted-foreground">Tanggal: {tanggal}</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border text-xs font-semibold text-foreground">
+                  <th className="py-2.5 px-3 ps-0">Unit Sekolah / Posyandu</th>
+                  <th className="py-2.5 px-3 text-right">Ompreng</th>
+                  <th className="py-2.5 px-3">Jam Kirim</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3 pe-0 text-right">Update Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-border">
                 {ompreng.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={5} className="py-8 text-center text-muted-foreground">
                       Belum ada daftar pengiriman untuk {tanggal}. Klik &quot;Muat {kelompokList.length} Unit Penerima&quot;.
                     </td>
                   </tr>
-                ) : ompreng.map((row) => (
-                  <tr key={row.id}>
-                    <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{row.nama_unit}</td>
-                    <td className="px-4 py-3 text-right font-mono font-bold">{row.jumlah_ompreng}</td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-gray-500">{row.jam_kirim || "-"}</td>
-                    <td className="px-4 py-3">
-                      <Badge color={row.status === "Kembali" ? "success" : row.status === "Selesai" ? "primary" : row.status === "Dikirim" ? "info" : "light"}>
-                        {row.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                      <button type="button" onClick={() => handleUpdateOmprengStatus(row, "Dikirim")} className="px-2 py-1 rounded-lg bg-blue-light-50 text-blue-light-600 text-[10px] font-bold">
-                        Kirim
-                      </button>
-                      <button type="button" onClick={() => handleUpdateOmprengStatus(row, "Selesai")} className="px-2 py-1 rounded-lg bg-brand-50 text-brand-700 text-[10px] font-bold">
-                        Selesai
-                      </button>
-                      <button type="button" onClick={() => handleUpdateOmprengStatus(row, "Kembali")} className="px-2 py-1 rounded-lg bg-success-50 text-success-700 text-[10px] font-bold inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> Kembali
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                ) : (
+                  ompreng.map((row) => (
+                    <tr key={row.id} className="hover:bg-lightprimary/40 transition-colors">
+                      <td className="py-2.5 px-3 ps-0 font-semibold text-foreground">{row.nama_unit}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-foreground">
+                        {row.jumlah_ompreng}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                        {row.jam_kirim || "-"}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <Badge
+                          variant="solid"
+                          color={
+                            row.status === "Kembali"
+                              ? "success"
+                              : row.status === "Selesai"
+                              ? "primary"
+                              : row.status === "Dikirim"
+                              ? "info"
+                              : "light"
+                          }
+                          className="text-[11px] px-2.5 py-0.5"
+                        >
+                          {row.status}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 px-3 pe-0 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOmprengStatus(row, "Dikirim")}
+                            className="h-7 px-2.5 rounded-md bg-lightsecondary hover:bg-secondary hover:text-white text-secondary text-[11px] font-medium transition-colors"
+                          >
+                            Kirim
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOmprengStatus(row, "Selesai")}
+                            className="h-7 px-2.5 rounded-md bg-lightprimary hover:bg-primary hover:text-white text-primary text-[11px] font-medium transition-colors"
+                          >
+                            Selesai
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOmprengStatus(row, "Kembali")}
+                            className="inline-flex h-7 items-center gap-1 px-2.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white text-success text-[11px] font-medium transition-colors"
+                          >
+                            <Icon icon="solar:check-circle-linear" width={13} height={13} />
+                            <span>Kembali</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
-          </SbTable>
-        </SbCard>
+          </div>
+        </CardBox>
       )}
     </div>
   );

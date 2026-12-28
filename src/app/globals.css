@@ -3,10 +3,49 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-outfit: var(--font-outfit), "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: var(--font-dm-sans), "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-outfit: var(--font-dm-sans), "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
-  /* TailAdmin Typography Scale */
+  /* TailwindAdmin Next.js Semantic Tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-dark: var(--dark);
+  --color-bodytext: var(--bodytext);
+  --color-lightprimary: var(--lightprimary);
+  --color-lightsecondary: var(--lightsecondary);
+  --color-lightsuccess: var(--lightsuccess);
+  --color-lighterror: var(--lighterror);
+  --color-lightinfo: var(--lightinfo);
+  --color-lightwarning: var(--lightwarning);
+  --color-primaryemphasis: var(--primary-emphasis);
+  --color-secondaryemphasis: var(--secondary-emphasis);
+  --color-successemphasis: var(--success-emphasis);
+  --color-warningemphasis: var(--warning-emphasis);
+  --color-erroremphasis: var(--error-emphasis);
+  --color-infoemphasis: var(--info-emphasis);
+
+  /* Typography Scale */
   --text-title-2xl: 72px;
   --text-title-2xl--line-height: 90px;
   --text-title-xl: 60px;
@@ -24,28 +63,28 @@
   --text-theme-xs: 12px;
   --text-theme-xs--line-height: 18px;
 
-  /* Badan Gizi Nasional (BGN) Official Brand Scale (#071e49 Navy) */
-  --color-brand-25: #f2f5fc;
-  --color-brand-50: #e8eef9;
-  --color-brand-100: #cddaf3;
-  --color-brand-200: #9cb4e6;
-  --color-brand-300: #668bd6;
-  --color-brand-400: #3b69c9;
-  --color-brand-500: #0e357a;
-  --color-brand-600: #0a2a66;
-  --color-brand-700: #071e49;
-  --color-brand-800: #06183b;
-  --color-brand-900: #04122c;
-  --color-brand-950: #020a1a;
+  /* TailwindAdmin Primary Scale (#5d87ff) */
+  --color-brand-25: #f4f7ff;
+  --color-brand-50: #ecf2ff;
+  --color-brand-100: #d9e4ff;
+  --color-brand-200: #b3c8ff;
+  --color-brand-300: #8cadff;
+  --color-brand-400: #709aff;
+  --color-brand-500: #5d87ff;
+  --color-brand-600: #4570ea;
+  --color-brand-700: #335cd1;
+  --color-brand-800: #2548ad;
+  --color-brand-900: #1b3682;
+  --color-brand-950: #10204d;
 
-  /* BGN Secondary & Official Identity Accents */
-  --color-bgn-navy: #071e49;
-  --color-bgn-gold: #d1b06c;
-  --color-bgn-gold-50: #fbf7ee;
-  --color-bgn-gold-100: #f3e8cf;
-  --color-bgn-gold-600: #b08d45;
-  --color-bgn-green: #92d05d;
-  --color-bgn-sky: #b5e0ea;
+  /* BGN Official Accent Compat */
+  --color-bgn-navy: #2a3547;
+  --color-bgn-gold: #f6b51e;
+  --color-bgn-gold-50: #fef9ec;
+  --color-bgn-gold-100: #fdf0cc;
+  --color-bgn-gold-600: #d4960d;
+  --color-bgn-green: #13deb9;
+  --color-bgn-sky: #49beff;
 
   /* TailAdmin Neutral Gray Scale */
   --color-gray-25: #fcfcfd;
@@ -99,35 +138,144 @@
   --color-sb-danger: #f04438;
 }
 
+:root {
+  --radius: 10px;
+  --white: #ffffff;
+  --dark: #1c2536;
+  --background: #ffffff;
+  --foreground: #2a3547;
+  --card: #ffffff;
+  --card-foreground: #2a3547;
+  --popover: #ffffff;
+  --popover-foreground: #2a3547;
+  --primary: #5d87ff;
+  --primary-foreground: #ffffff;
+  --secondary: #49beff;
+  --secondary-foreground: #ffffff;
+  --muted: #f5f7fb;
+  --muted-foreground: #5a6a85bf;
+  --accent: var(--lightprimary);
+  --accent-foreground: var(--primary);
+  --destructive: #ef4444;
+  --border: #dfe5ef;
+  --input: #dfe5ef;
+  --ring: var(--lightprimary);
+  --info: #8754ec;
+  --success: #13deb9;
+  --warning: #f6b51e;
+  --error: #ef4444;
+  --bodytext: #5a6a85bf;
+  --lightprimary: color-mix(in oklab, var(--primary) 12%, transparent);
+  --lightsecondary: color-mix(in oklab, var(--secondary) 12%, transparent);
+  --lightsuccess: color-mix(in oklab, var(--success) 12%, transparent);
+  --lightwarning: color-mix(in oklab, var(--warning) 12%, transparent);
+  --lighterror: color-mix(in oklab, var(--error) 12%, transparent);
+  --lightinfo: color-mix(in oklab, var(--info) 12%, transparent);
+  --primary-emphasis: color-mix(in oklab, var(--primary) 85%, black);
+  --secondary-emphasis: color-mix(in oklab, var(--secondary) 85%, black);
+  --success-emphasis: color-mix(in oklab, var(--success) 85%, black);
+  --warning-emphasis: color-mix(in oklab, var(--warning) 85%, black);
+  --error-emphasis: color-mix(in oklab, var(--error) 85%, black);
+  --info-emphasis: color-mix(in oklab, var(--info) 85%, black);
+}
+
+.dark {
+  --background: #1c2536;
+  --foreground: #ffffff;
+  --card: #1c2536;
+  --card-foreground: #ffffff;
+  --popover: #2a3851;
+  --popover-foreground: #ffffff;
+  --primary: #5d87ff;
+  --primary-foreground: #ffffff;
+  --secondary: #49beff;
+  --secondary-foreground: #ffffff;
+  --muted: #2a3851;
+  --muted-foreground: #7c8fac;
+  --border: #333f55;
+  --input: #333f55;
+  --lightprimary: color-mix(in oklab, var(--primary) 20%, transparent);
+  --lightsecondary: color-mix(in oklab, var(--secondary) 20%, transparent);
+  --lightsuccess: color-mix(in oklab, var(--success) 20%, transparent);
+  --lightwarning: color-mix(in oklab, var(--warning) 20%, transparent);
+  --lighterror: color-mix(in oklab, var(--error) 20%, transparent);
+  --lightinfo: color-mix(in oklab, var(--info) 20%, transparent);
+}
+
 @layer base {
+  * {
+    border-color: var(--border);
+  }
   body {
-    font-family: var(--font-outfit), "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: #f9fafb;
-    color: #1d2939;
+    font-family: var(--font-dm-sans), "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow-x: hidden;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   .dark body {
-    background-color: #101828;
-    color: rgba(255, 255, 255, 0.9);
+    background-color: #1c2536;
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: var(--foreground);
+    font-weight: 600;
   }
 
   .dark input:not([type="checkbox"]):not([type="radio"]),
   .dark select,
   .dark textarea {
-    background-color: #101828;
-    color: rgba(255, 255, 255, 0.9);
-    border-color: #344054;
+    background-color: #1c2536;
+    color: rgba(255, 255, 255, 0.92);
+    border-color: #333f55;
   }
 
-  .dark input::placeholder,
-  .dark textarea::placeholder {
-    color: rgba(255, 255, 255, 0.35);
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted-foreground);
   }
 
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* TailwindAdmin Next.js Utilities */
+@utility card-title {
+  @apply text-lg font-semibold text-foreground;
+}
+
+@utility border-ld {
+  @apply border-border;
+}
+
+@utility bg-hover {
+  @apply hover:bg-lightprimary;
+}
+
+@utility form-control {
+  & input {
+    @apply border rounded-md border-border bg-transparent w-full text-sm;
+  }
+  & input:focus {
+    @apply border-primary outline-hidden shadow-none ring-0;
+  }
+}
+
+@utility form-control-textarea {
+  @apply rounded-md border border-border bg-transparent w-full text-sm p-4;
+  &:focus {
+    @apply border-primary outline-hidden shadow-none ring-0;
   }
 }
 

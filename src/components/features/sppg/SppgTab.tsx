@@ -46,7 +46,7 @@ export default function SppgTab({
                 placeholder="Cari nama SPPG..."
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
-                className="pl-8 pr-3 py-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded text-gray-700 dark:text-gray-200 text-xs outline-none w-full sm:w-56"
+                className="pl-8 pr-3 py-1.5 bg-card border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded text-foreground text-xs outline-none w-full sm:w-56"
               />
             </div>
             <button
@@ -60,7 +60,7 @@ export default function SppgTab({
         }
       >
         {loading ? (
-          <div className="py-16 flex flex-col justify-center items-center text-gray-500 dark:text-gray-400 text-xs gap-3">
+          <div className="py-16 flex flex-col justify-center items-center text-muted-foreground text-xs gap-3">
             <Loader2 className="w-7 h-7 text-[#0e357a] animate-spin" />
             <span>Memuat data master SPPG...</span>
           </div>
@@ -82,21 +82,21 @@ export default function SppgTab({
                   filtered.map((sppg) => (
                     <tr
                       key={sppg.id}
-                      className="text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40 transition-colors"
+                      className="text-xs text-foreground hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40 transition-colors"
                     >
-                      <td className="py-3 px-4 font-semibold text-gray-900 dark:text-white">
+                      <td className="py-3 px-4 font-semibold text-foreground">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#0e357a] shrink-0" />
                           <span>{sppg.nama_sppg}</span>
                         </div>
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <span className="text-gray-500 dark:text-gray-400 font-mono text-[11px]">
+                        <span className="text-muted-foreground font-mono text-[11px]">
                           {sppg.kepala_sppg || "-"}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <span className="text-gray-500 dark:text-gray-400 font-mono text-[11px]">
+                        <span className="text-muted-foreground font-mono text-[11px]">
                           {sppg.pengawas_gizi || "-"}
                         </span>
                       </td>
@@ -138,7 +138,7 @@ export default function SppgTab({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="py-12 px-4 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={6} className="py-12 px-4 text-center text-muted-foreground">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Database size={24} className="text-gray-400" />
                         <span>Tidak ada data SPPG yang sesuai kata kunci.</span>

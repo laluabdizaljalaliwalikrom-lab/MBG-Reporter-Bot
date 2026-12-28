@@ -898,12 +898,12 @@ export default function Dashboard() {
   const mainContentMargin = isMobileOpen
     ? "ml-0"
     : isExpanded || isHovered
-    ? "lg:ml-[268px]"
+    ? "lg:ml-[270px]"
     : "lg:ml-[82px]";
 
   return (
     <>
-      <div id="app-root" className="min-h-screen bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100 xl:flex antialiased">
+      <div id="app-root" className="min-h-screen bg-background text-foreground xl:flex antialiased">
         <AppSidebar activeTab={activeTab} onSelectTab={setActiveTab} />
         <Backdrop />
 

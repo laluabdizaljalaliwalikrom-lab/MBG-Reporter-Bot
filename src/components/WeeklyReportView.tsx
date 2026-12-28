@@ -1,21 +1,10 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import {
-  Printer,
-  Calendar,
-  MapPin,
-  FileText,
-  Download,
-  ChevronDown,
-  SlidersHorizontal,
-  UserCheck,
-  FileDown,
-} from "lucide-react";
+import { Icon } from "@iconify/react";
 import { pdf } from "@react-pdf/renderer";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
-import ComponentCard from "@/components/common/ComponentCard";
-import Button from "@/components/ui/button/Button";
+import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
 import WeeklyReportPDF from "./WeeklyReportPDF";
@@ -444,53 +433,99 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
   };
 
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
+    <div className="space-y-4">
+      <div className="print:hidden space-y-4">
         <PageBreadCrumb pageTitle="Laporan Mingguan" />
 
-        {/* STEP 1: FILTER PERIODE & RINGKASAN */}
-        <ComponentCard
-          title="Filter & Ekspor Laporan Mingguan"
-          desc="Pilih rentang tanggal laporan harian, sesuaikan kop bila perlu, lalu unduh atau cetak dokumen resmi BGN."
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={filteredReports.length === 0}
-                startIcon={<FileDown className="w-4 h-4 text-brand-700 dark:text-bgn-gold" />}
-                onClick={handleDownloadWord}
-              >
-                Word (.doc)
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={filteredReports.length === 0 || isPdfGenerating}
-                startIcon={<Download className="w-4 h-4 text-success-600" />}
-                onClick={handleDownloadPDF}
-              >
-                {isPdfGenerating ? "Membuat PDF..." : "PDF (.pdf)"}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={filteredReports.length === 0}
-                startIcon={<Printer className="w-4 h-4" />}
-                onClick={handlePrint}
-              >
-                Cetak A4
-              </Button>
+        {/* Pastel KPI Strip (compact TailwindAdmin style) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-primary">Hari Laporan</p>
+              <h4 className="text-lg font-semibold text-primary mt-0.5">{summaryStats.count} Hari</h4>
             </div>
-          }
-        >
+            <Icon icon="solar:calendar-mark-linear" width={26} height={26} className="text-primary opacity-80" />
+          </div>
+          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-secondary">Porsi Besar</p>
+              <h4 className="text-lg font-semibold text-secondary mt-0.5">
+                {summaryStats.totalBesar.toLocaleString("id-ID")}
+              </h4>
+            </div>
+            <Icon icon="solar:bowl-spoon-linear" width={26} height={26} className="text-secondary opacity-80" />
+          </div>
+          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-success">Porsi Kecil</p>
+              <h4 className="text-lg font-semibold text-success mt-0.5">
+                {summaryStats.totalKecil.toLocaleString("id-ID")}
+              </h4>
+            </div>
+            <Icon icon="solar:cup-hot-linear" width={26} height={26} className="text-success opacity-80" />
+          </div>
+          <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-warning">Foto Dokumentasi</p>
+              <h4 className="text-lg font-semibold text-warning mt-0.5">
+                {summaryStats.withPhoto}/{summaryStats.count}
+              </h4>
+            </div>
+            <Icon icon="solar:gallery-linear" width={26} height={26} className="text-warning opacity-80" />
+          </div>
+        </div>
+
+        {/* FILTER & EKSPOR CARD */}
+        <CardBox className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+            <div>
+              <h5 className="text-base font-semibold text-foreground">
+                Filter &amp; Ekspor Laporan Mingguan
+              </h5>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Pilih rentang tanggal, sesuaikan kop bila perlu, lalu unduh atau cetak dokumen resmi BGN.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={filteredReports.length === 0}
+                onClick={handleDownloadWord}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lightinfo hover:bg-info hover:text-white px-3.5 text-xs font-medium text-info transition-colors disabled:opacity-50"
+              >
+                <Icon icon="solar:file-text-linear" width={15} height={15} />
+                <span>Word (.doc)</span>
+              </button>
+              <button
+                type="button"
+                disabled={filteredReports.length === 0 || isPdfGenerating}
+                onClick={handleDownloadPDF}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white px-3.5 text-xs font-medium text-success transition-colors disabled:opacity-50"
+              >
+                <Icon
+                  icon={isPdfGenerating ? "solar:refresh-linear" : "solar:download-linear"}
+                  width={15}
+                  height={15}
+                  className={isPdfGenerating ? "animate-spin" : ""}
+                />
+                <span>{isPdfGenerating ? "Membuat PDF..." : "PDF (.pdf)"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={filteredReports.length === 0}
+                onClick={handlePrint}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-4 text-xs font-medium text-white transition-colors disabled:opacity-50"
+              >
+                <Icon icon="solar:printer-linear" width={15} height={15} />
+                <span>Cetak A4</span>
+              </button>
+            </div>
+          </div>
+
           {/* Preset & Rentang Tanggal */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 block">
+              <span className="text-xs font-medium text-muted-foreground block">
                 Pilih Cepat Rentang Waktu
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -505,10 +540,10 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                     key={p.id}
                     type="button"
                     onClick={() => setQuickPeriod(p.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
                       activePreset === p.id
-                        ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                        : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 dark:bg-gray-800/60 dark:text-gray-300 dark:border-gray-700"
+                        ? "bg-primary text-white"
+                        : "bg-muted text-foreground hover:bg-lightprimary hover:text-primary"
                     }`}
                   >
                     {p.label}
@@ -518,10 +553,10 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   <button
                     type="button"
                     onClick={() => setQuickPeriod("activePeriod")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
                       activePreset === "activePeriod"
-                        ? "bg-bgn-gold-50 text-bgn-gold-600 border-bgn-gold/50 dark:bg-bgn-gold/15 dark:text-bgn-gold"
-                        : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 dark:bg-gray-800/60 dark:text-gray-300 dark:border-gray-700"
+                        ? "bg-secondary text-white"
+                        : "bg-lightsecondary text-secondary hover:bg-secondary hover:text-white"
                     }`}
                   >
                     Periode: {activePeriod.name}
@@ -530,10 +565,10 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[360px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[340px]">
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-brand-600 dark:text-bgn-gold" />
+                <label className="text-xs font-medium text-foreground mb-1 flex items-center gap-1.5">
+                  <Icon icon="solar:calendar-linear" width={14} height={14} className="text-primary" />
                   Tanggal Mulai
                 </label>
                 <input
@@ -544,12 +579,12 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                     setActivePreset("custom");
                   }}
                   onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-medium text-gray-800 dark:text-gray-100 focus:border-brand-400 outline-none cursor-pointer"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground focus:border-primary outline-none cursor-pointer"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-brand-600 dark:text-bgn-gold" />
+                <label className="text-xs font-medium text-foreground mb-1 flex items-center gap-1.5">
+                  <Icon icon="solar:calendar-linear" width={14} height={14} className="text-primary" />
                   Tanggal Selesai
                 </label>
                 <input
@@ -560,34 +595,26 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                     setActivePreset("custom");
                   }}
                   onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-medium text-gray-800 dark:text-gray-100 focus:border-brand-400 outline-none cursor-pointer"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground focus:border-primary outline-none cursor-pointer"
                 />
               </div>
             </div>
           </div>
 
           {/* Ringkasan & Toggle Konfigurasi Kop */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge color={summaryStats.count > 0 ? "success" : "warning"}>
+              <Badge color={summaryStats.count > 0 ? "success" : "warning"} variant="solid">
                 {summaryStats.count} Hari Laporan
               </Badge>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                Porsi Besar:{" "}
-                <strong className="text-gray-800 dark:text-white">
-                  {summaryStats.totalBesar.toLocaleString("id-ID")}
-                </strong>
-                {" · "}Porsi Kecil:{" "}
-                <strong className="text-gray-800 dark:text-white">
-                  {summaryStats.totalKecil.toLocaleString("id-ID")}
-                </strong>
-                {" · "}PMT B3:{" "}
-                <strong className="text-gray-800 dark:text-white">
+              <span className="text-xs text-muted-foreground">
+                PMT B3:{" "}
+                <strong className="text-foreground">
                   {summaryStats.totalB3.toLocaleString("id-ID")}
                 </strong>
-                {" · "}Foto:{" "}
-                <strong className="text-gray-800 dark:text-white">
-                  {summaryStats.withPhoto}/{summaryStats.count}
+                {" · "}Periode dokumen:{" "}
+                <strong className="text-foreground">
+                  {formatTanggalIndo(startDate)} – {formatTanggalIndo(endDate)}
                 </strong>
               </span>
             </div>
@@ -595,24 +622,25 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
             <button
               type="button"
               onClick={() => setShowHeaderConfig((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-bgn-gold hover:underline self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 py-1.5 text-xs font-medium text-foreground transition-colors self-start sm:self-auto"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <Icon icon="solar:tuning-2-linear" width={15} height={15} />
               <span>Sesuaikan Kop &amp; Penandatangan</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${
-                  showHeaderConfig ? "rotate-180" : ""
-                }`}
+              <Icon
+                icon="solar:alt-arrow-down-linear"
+                width={14}
+                height={14}
+                className={`transition-transform ${showHeaderConfig ? "rotate-180" : ""}`}
               />
             </button>
           </div>
 
           {/* Collapsible Kop & Penandatangan */}
           {showHeaderConfig && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-border">
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-brand-600" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                  <Icon icon="solar:buildings-linear" width={13} height={13} className="text-primary" />
                   Nama Yayasan
                 </label>
                 <input
@@ -620,13 +648,13 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   value={namaYayasan}
                   onChange={(e) => setYayasanOverride(e.target.value)}
                   placeholder="Yayasan ..."
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-brand-600" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                  <Icon icon="solar:map-point-linear" width={13} height={13} className="text-primary" />
                   Kode / Nama SPPG
                 </label>
                 <input
@@ -634,13 +662,13 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   value={sppgDetailName}
                   onChange={(e) => setSppgDetailOverride(e.target.value)}
                   placeholder="SIKUR 02"
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-brand-600" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                  <Icon icon="solar:map-point-linear" width={13} height={13} className="text-primary" />
                   Kecamatan
                 </label>
                 <input
@@ -648,13 +676,13 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   value={kecamatan}
                   onChange={(e) => setKecamatanOverride(e.target.value.toUpperCase())}
                   placeholder="SIKUR"
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold uppercase text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium uppercase text-foreground outline-none focus:border-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-brand-600" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                  <Icon icon="solar:map-point-linear" width={13} height={13} className="text-primary" />
                   Kabupaten / Kota
                 </label>
                 <input
@@ -662,13 +690,13 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   value={kabupaten}
                   onChange={(e) => setKabupatenOverride(e.target.value.toUpperCase())}
                   placeholder="LOMBOK TIMUR"
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-bold uppercase text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium uppercase text-foreground outline-none focus:border-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
-                  <UserCheck className="w-3 h-3 text-brand-600" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                  <Icon icon="solar:user-check-rounded-linear" width={13} height={13} className="text-primary" />
                   Pengawas Gizi SPPG
                 </label>
                 <input
@@ -676,13 +704,13 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   value={namaPengawasGizi}
                   onChange={(e) => setPengawasOverride(e.target.value)}
                   placeholder="Ns. Fatimah, S.Gz"
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground outline-none focus:border-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1 uppercase tracking-wider flex items-center gap-1">
-                  <UserCheck className="w-3 h-3 text-brand-600" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                  <Icon icon="solar:user-check-rounded-linear" width={13} height={13} className="text-primary" />
                   Kepala SPPG
                 </label>
                 <input
@@ -690,16 +718,16 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
                   value={namaKepalaSppg}
                   onChange={(e) => setKepalaOverride(e.target.value)}
                   placeholder="Drs. Ahmad Hidayat"
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground outline-none focus:border-primary"
                 />
               </div>
             </div>
           )}
-        </ComponentCard>
+        </CardBox>
       </div>
 
       {/* STEP 2: REPORT DOCUMENT PREVIEW (A4 FORMAT) */}
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+      <div className="rounded-[7px] border border-border bg-muted/50 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
         <div
           id="printable-weekly-report"
           className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 md:p-12 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none"
@@ -741,7 +769,7 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
           {/* Report Content Table */}
           {filteredReports.length === 0 ? (
             <div className="text-center py-12 border-2 border-dashed border-slate-300 rounded-xl my-6">
-              <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3" />
+              <Icon icon="solar:document-text-linear" width={44} height={44} className="text-slate-400 mx-auto mb-3" />
               <p className="text-base font-semibold text-slate-600">
                 Tidak ada laporan harian pada rentang tanggal ini.
               </p>

@@ -1,21 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Icon } from "@iconify/react";
 import {
   Calendar,
   CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
-  FileText,
   HeartPulse,
   Plus,
   Printer,
   RefreshCw,
   Search,
-  ShoppingCart,
   Trash2,
   UserCheck,
-  Users,
   Wallet,
 } from "lucide-react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
@@ -608,76 +606,113 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
     .join(", ");
 
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
+    <div className="space-y-4">
+      <div className="print:hidden space-y-4">
         <PageBreadCrumb pageTitle="Pengeluaran Operasional" />
 
-        {/* HEADER & 3 MAIN TABS (DAPUR ONLINE PARITY) */}
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold text-gray-800 dark:text-white">
-              Pengeluaran Operasional
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              Kelola belanja barang non-makanan dan validasi beban tenaga kerja/gaji relawan.
-            </p>
+        {/* 4 COMPACT PASTEL KPI CARDS (TailwindAdmin style) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-medium text-primary">Nota Operasional</p>
+              <h4 className="text-lg font-semibold text-primary mt-0.5">{opsPos.length} Nota</h4>
+            </div>
+            <Icon icon="solar:cart-large-minimalistic-linear" width={24} height={24} className="text-primary opacity-80 shrink-0" />
           </div>
 
-          <div className="inline-flex flex-wrap gap-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
+          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-secondary">Belanja Barang</p>
+              <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
+                {formatRupiah(reportSummary.barang)}
+              </h4>
+            </div>
+            <Icon icon="solar:bag-4-linear" width={24} height={24} className="text-secondary opacity-80 shrink-0" />
+          </div>
+
+          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-success">Beban Gaji Relawan</p>
+              <h4 className="text-base font-semibold text-success mt-0.5 truncate">
+                {formatRupiah(reportSummary.gaji)}
+              </h4>
+            </div>
+            <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-success opacity-80 shrink-0" />
+          </div>
+
+          <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-warning">Total Pengeluaran</p>
+              <h4 className="text-base font-semibold text-warning mt-0.5 truncate">
+                {formatRupiah(reportSummary.total)}
+              </h4>
+            </div>
+            <Icon icon="solar:wallet-money-linear" width={24} height={24} className="text-warning opacity-80 shrink-0" />
+          </div>
+        </div>
+
+        {/* UNIFIED NAVIGATION BAR */}
+        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap gap-1 rounded-md bg-muted p-1">
             {[
-              { id: "belanja", label: "Belanja Barang", icon: <ShoppingCart className="w-4 h-4" /> },
-              { id: "gaji", label: "Gaji", icon: <Users className="w-4 h-4" /> },
-              { id: "laporan", label: "Laporan", icon: <FileText className="w-4 h-4" /> },
+              { id: "belanja", label: "Belanja Barang", icon: "solar:cart-large-minimalistic-linear" },
+              { id: "gaji", label: "Gaji Relawan", icon: "solar:users-group-rounded-linear" },
+              { id: "laporan", label: "Laporan Biaya", icon: "solar:document-text-linear" },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setMainTab(t.id as typeof mainTab)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
                   mainTab === t.id
-                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
-                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+                    ? "bg-primary text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t.icon}
+                <Icon icon={t.icon} width={15} height={15} />
                 <span>{t.label}</span>
               </button>
             ))}
           </div>
+
+          {mainTab === "belanja" && (
+            <div className="inline-flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBelanjaSubTab("buat")}
+                className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                  belanjaSubTab === "buat"
+                    ? "bg-lightprimary text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Icon icon="solar:add-circle-linear" width={14} height={14} />
+                <span>Buat Nota</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBelanjaSubTab("daftar")}
+                className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                  belanjaSubTab === "daftar"
+                    ? "bg-lightprimary text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Icon icon="solar:list-linear" width={14} height={14} />
+                <span>Daftar Nota</span>
+                <span className="rounded-full bg-card px-1.5 py-0.5 text-[10px] leading-none text-foreground border border-border">
+                  {opsPos.length}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ════════════════════════════════════════════════════════════════ */}
         {/* TAB 1: BELANJA BARANG                                           */}
         {/* ════════════════════════════════════════════════════════════════ */}
         {mainTab === "belanja" && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setBelanjaSubTab("buat")}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                  belanjaSubTab === "buat"
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
-                }`}
-              >
-                Buat Nota Pesanan
-              </button>
-              <button
-                type="button"
-                onClick={() => setBelanjaSubTab("daftar")}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-2 ${
-                  belanjaSubTab === "daftar"
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
-                }`}
-              >
-                <span>Daftar Nota Pesanan</span>
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200">
-                  {opsPos.length}
-                </span>
-              </button>
-            </div>
+          <div className="space-y-4">
 
             {belanjaSubTab === "buat" ? (
               <ComponentCard
@@ -687,7 +722,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                 <form onSubmit={handleCreateOpsPo} className="space-y-5">
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Supplier
                       </label>
                       <input
@@ -695,7 +730,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         value={poSupplier}
                         onChange={(e) => setPoSupplier(e.target.value)}
                         placeholder="Pilih / Cari Supplier..."
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
                       />
                       <datalist id="ops-suppliers-list">
                         {suppliers.map((s) => (
@@ -705,7 +740,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Nomor Bukti
                       </label>
                       <input
@@ -713,12 +748,12 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         required
                         value={poNomor}
                         onChange={(e) => setPoNomor(e.target.value)}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-semibold text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono font-semibold text-foreground outline-none focus:border-primary"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Tanggal
                       </label>
                       <input
@@ -727,12 +762,12 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         value={poTanggal}
                         onChange={(e) => setPoTanggal(e.target.value)}
                         onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400 cursor-pointer"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs text-foreground outline-none focus:border-primary cursor-pointer"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Keterangan Tambahan
                       </label>
                       <input
@@ -740,7 +775,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         value={poKeterangan}
                         onChange={(e) => setPoKeterangan(e.target.value)}
                         placeholder="Untuk kebutuhan 1 minggu ke depan"
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
                       />
                     </div>
                   </div>
@@ -748,7 +783,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                   {/* Daftar Barang Table */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wider">
+                      <span className="text-xs font-bold text-foreground uppercase tracking-wider">
                         Daftar Barang Operasional
                       </span>
                       <Button
@@ -770,10 +805,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                       ))}
                     </datalist>
 
-                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <div className="overflow-x-auto rounded-[7px] border border-border">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                          <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                             <th className="px-3 py-2.5">Tanggal</th>
                             <th className="px-3 py-2.5 min-w-[220px]">Nama Barang</th>
                             <th className="px-3 py-2.5 w-24">Qty</th>
@@ -783,7 +818,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                             <th className="px-3 py-2.5 text-center w-14">Aksi</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        <tbody className="divide-y divide-border">
                           {poRows.map((row, idx) => (
                             <tr key={idx}>
                               <td className="p-2">
@@ -791,7 +826,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                   type="date"
                                   value={row.tanggal || poTanggal}
                                   onChange={(e) => handlePoRowChange(idx, "tanggal", e.target.value)}
-                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs"
+                                  className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs"
                                 />
                               </td>
                               <td className="p-2">
@@ -800,7 +835,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                   value={row.nama_bahan}
                                   onChange={(e) => handlePoRowChange(idx, "nama_bahan", e.target.value)}
                                   placeholder="Pilih / Cari Barang..."
-                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2.5 py-1.5 text-xs"
+                                  className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs"
                                 />
                               </td>
                               <td className="p-2">
@@ -810,7 +845,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                   step="any"
                                   value={row.qty}
                                   onChange={(e) => handlePoRowChange(idx, "qty", Number(e.target.value))}
-                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs text-right"
+                                  className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs text-right"
                                 />
                               </td>
                               <td className="p-2">
@@ -818,7 +853,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                   type="text"
                                   value={row.satuan}
                                   onChange={(e) => handlePoRowChange(idx, "satuan", e.target.value)}
-                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs"
+                                  className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs"
                                 />
                               </td>
                               <td className="p-2">
@@ -827,10 +862,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                   min={0}
                                   value={row.harga_satuan}
                                   onChange={(e) => handlePoRowChange(idx, "harga_satuan", Number(e.target.value))}
-                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs text-right font-mono"
+                                  className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs text-right font-mono"
                                 />
                               </td>
-                              <td className="p-2 text-right font-mono font-semibold text-gray-800 dark:text-white">
+                              <td className="p-2 text-right font-mono font-semibold text-foreground">
                                 {formatRupiah(row.subtotal)}
                               </td>
                               <td className="p-2 text-center">
@@ -850,10 +885,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-gray-800">
-                    <div className="text-sm font-bold text-gray-800 dark:text-white">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
+                    <div className="text-sm font-bold text-foreground">
                       Total Estimasi:{" "}
-                      <span className="font-mono text-brand-700 dark:text-bgn-gold">
+                      <span className="font-mono text-primary">
                         {formatRupiah(poGrandTotal)}
                       </span>
                     </div>
@@ -875,13 +910,13 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                 desc="Kelola draft nota pesanan dan pengesahan ke Buku Kas Umum (BKU)."
                 actions={
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                    <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                       <button
                         type="button"
                         onClick={() => setDaftarFilter("draft")}
                         className={`px-3 py-1.5 rounded-md transition-colors ${
                           daftarFilter === "draft"
-                            ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                            ? "bg-primary text-white"
                             : "text-gray-500"
                         }`}
                       >
@@ -892,7 +927,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         onClick={() => setDaftarFilter("bku")}
                         className={`px-3 py-1.5 rounded-md transition-colors ${
                           daftarFilter === "bku"
-                            ? "bg-white dark:bg-gray-700 text-success-600 dark:text-bgn-green shadow-xs"
+                            ? "bg-success text-white"
                             : "text-gray-500"
                         }`}
                       >
@@ -910,7 +945,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                       value={poSearch}
                       onChange={(e) => setPoSearch(e.target.value)}
                       placeholder="Cari nomor bukti atau supplier..."
-                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none focus:border-primary"
                     />
                   </div>
 
@@ -929,10 +964,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                   )}
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                         {daftarFilter === "draft" && (
                           <th className="px-3 py-3 w-10 text-center">
                             <input
@@ -957,19 +992,19 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         <th className="px-4 py-3 text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody className="divide-y divide-border">
                       {filteredPos.length === 0 ? (
                         <tr>
                           <td
                             colSpan={daftarFilter === "draft" ? 7 : 6}
-                            className="py-10 text-center text-gray-500 dark:text-gray-400"
+                            className="py-10 text-center text-muted-foreground"
                           >
                             Belum ada nota pesanan pada kategori ini.
                           </td>
                         </tr>
                       ) : (
                         filteredPos.map((po) => (
-                          <tr key={po.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                          <tr key={po.id} className="hover:bg-lightprimary/40">
                             {daftarFilter === "draft" && (
                               <td className="px-3 py-3 text-center">
                                 <input
@@ -985,16 +1020,16 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                 />
                               </td>
                             )}
-                            <td className="px-4 py-3 font-mono font-semibold text-gray-800 dark:text-white">
+                            <td className="px-4 py-3 font-mono font-semibold text-foreground">
                               {po.nomor_po}
                             </td>
-                            <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                            <td className="px-4 py-3 text-foreground">
                               {po.kepada}
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-400">
+                            <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                               {po.tanggal_po}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">
+                            <td className="px-4 py-3 text-right font-mono font-bold text-foreground">
                               {formatRupiah(po.total)}
                             </td>
                             <td className="px-4 py-3 text-center">
@@ -1024,7 +1059,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                 <button
                                   type="button"
                                   onClick={() => handleDeletePo(po.id)}
-                                  className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                                  className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
                                   title="Hapus"
                                 >
                                   <Trash2 size={13} />
@@ -1051,10 +1086,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
               <button
                 type="button"
                 onClick={() => setGajiSubTab("kehadiran")}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                className={`px-4 py-2 rounded-[7px] text-xs font-semibold border transition-colors ${
                   gajiSubTab === "kehadiran"
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
                 }`}
               >
                 Rekap Kehadiran
@@ -1062,10 +1097,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
               <button
                 type="button"
                 onClick={() => setGajiSubTab("penggajian")}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                className={`px-4 py-2 rounded-[7px] text-xs font-semibold border transition-colors ${
                   gajiSubTab === "penggajian"
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
                 }`}
               >
                 Penggajian Relawan
@@ -1083,7 +1118,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                       value={attDate}
                       onChange={(e) => setAttDate(e.target.value)}
                       onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                      className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 text-xs font-semibold"
+                      className="h-9 rounded-lg border border-border bg-muted px-3 text-xs font-semibold"
                     />
                     <Button
                       type="button"
@@ -1112,14 +1147,14 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                     value={attSearch}
                     onChange={(e) => setAttSearch(e.target.value)}
                     placeholder="Cari nama relawan..."
-                    className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                    className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none focus:border-primary"
                   />
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                         <th className="px-4 py-3">Nama Relawan</th>
                         <th className="px-4 py-3">Tanggal</th>
                         <th className="px-4 py-3">Jam Masuk</th>
@@ -1128,7 +1163,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         <th className="px-4 py-3 text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody className="divide-y divide-border">
                       {attendance
                         .filter((a) =>
                           !attSearch.trim()
@@ -1136,11 +1171,11 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                             : a.nama_relawan.toLowerCase().includes(attSearch.toLowerCase())
                         )
                         .map((a) => (
-                          <tr key={a.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
-                            <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                          <tr key={a.id} className="hover:bg-lightprimary/40">
+                            <td className="px-4 py-3 font-semibold text-foreground">
                               {a.nama_relawan}
                             </td>
-                            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                            <td className="px-4 py-3 text-muted-foreground">
                               {a.tanggal}
                             </td>
                             <td className="px-4 py-3 font-mono">{a.clock_in || "-"}</td>
@@ -1154,7 +1189,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                               <button
                                 type="button"
                                 onClick={() => handleDeleteAttendance(a.id)}
-                                className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                                className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
                                 title="Hapus"
                               >
                                 <Trash2 size={13} />
@@ -1203,8 +1238,8 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                   </div>
                 }
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
-                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                  <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                     {[
                       { id: "upah", label: "Daftar Upah" },
                       { id: "validasi", label: "Cek List Validasi" },
@@ -1216,7 +1251,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         onClick={() => setPayrollSubTab(st.id as typeof payrollSubTab)}
                         className={`px-3 py-1.5 rounded-md transition-colors ${
                           payrollSubTab === st.id
-                            ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                            ? "bg-primary text-white"
                             : "text-gray-500"
                         }`}
                       >
@@ -1233,7 +1268,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         value={payrollSearch}
                         onChange={(e) => setPayrollSearch(e.target.value)}
                         placeholder="Cari nama relawan..."
-                        className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                        className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none focus:border-primary"
                       />
                     </div>
                   )}
@@ -1241,7 +1276,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
 
                 {payrollSubTab === "kesehatan" ? (
                   <form onSubmit={handleSaveHealthFund} className="max-w-md space-y-4 py-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-brand-700 dark:text-bgn-gold">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-primary">
                       <HeartPulse className="w-4 h-4" />
                       <span>
                         Pengaturan Dana Kesehatan Periode:{" "}
@@ -1249,7 +1284,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                       </span>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Nominal Dana Kesehatan (Rp)
                       </label>
                       <input
@@ -1257,7 +1292,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         min={0}
                         value={healthFundInput}
                         onChange={(e) => setHealthFundOverride(Number(e.target.value))}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-sm font-mono font-bold outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm font-mono font-bold outline-none focus:border-primary"
                       />
                     </div>
                     <Button
@@ -1270,10 +1305,10 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                     </Button>
                   </form>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                        <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                           <th className="px-4 py-3">Nama Relawan</th>
                           <th className="px-4 py-3">Posisi Kerja</th>
                           <th className="px-4 py-3 text-center">Total Kehadiran</th>
@@ -1283,7 +1318,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                           {payrollSubTab === "upah" && <th className="px-4 py-3 text-right">Aksi</th>}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      <tbody className="divide-y divide-border">
                         {payrollSlips
                           .filter((s) =>
                             payrollSubTab === "validasi" ? s.status !== "Draft" : true
@@ -1294,11 +1329,11 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                               : s.nama_relawan.toLowerCase().includes(payrollSearch.toLowerCase())
                           )
                           .map((s) => (
-                            <tr key={s.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
-                              <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                            <tr key={s.id} className="hover:bg-lightprimary/40">
+                              <td className="px-4 py-3 font-semibold text-foreground">
                                 {s.nama_relawan}
                               </td>
-                              <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                              <td className="px-4 py-3 text-muted-foreground">
                                 {s.jabatan}
                               </td>
                               <td className="px-4 py-3 text-center font-semibold">
@@ -1307,7 +1342,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                               <td className="px-4 py-3 text-right font-mono">
                                 {formatRupiah(s.tarif_harian)}
                               </td>
-                              <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">
+                              <td className="px-4 py-3 text-right font-mono font-bold text-foreground">
                                 {formatRupiah(s.total_insentif)}
                               </td>
                               <td className="px-4 py-3 text-center">
@@ -1321,7 +1356,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                                     <button
                                       type="button"
                                       onClick={() => handleValidateSlip(s)}
-                                      className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                                      className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primaryemphasis text-white text-[11px] font-semibold"
                                     >
                                       Sahkan
                                     </button>
@@ -1383,7 +1418,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                     Periode
                   </label>
                   <select
@@ -1397,7 +1432,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                         if (found.end_date) setReportEndOverride(found.end_date.split("T")[0]);
                       }
                     }}
-                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                    className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                   >
                     <option value="">Semua Periode</option>
                     {periods.map((p) => (
@@ -1409,13 +1444,13 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                     Jenis Pengeluaran
                   </label>
                   <select
                     value={reportJenis}
                     onChange={(e) => setReportJenis(e.target.value as typeof reportJenis)}
-                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                    className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                   >
                     <option value="all">Semua Jenis</option>
                     <option value="barang">Belanja Barang &amp; Jasa</option>
@@ -1424,50 +1459,50 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1 flex items-center gap-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1 flex items-center gap-1">
                     <Calendar className="w-3 h-3" /> Tgl Mulai
                   </label>
                   <input
                     type="date"
                     value={reportStart}
                     onChange={(e) => setReportStartOverride(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                    className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1 flex items-center gap-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1 flex items-center gap-1">
                     <Calendar className="w-3 h-3" /> Tgl Selesai
                   </label>
                   <input
                     type="date"
                     value={reportEnd}
                     onChange={(e) => setReportEndOverride(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                    className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                   />
                 </div>
               </div>
 
               {/* 3 SUMMARY CARDS */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
-                  <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block">
+                <div className="rounded-[7px] border border-border bg-muted/40 p-4">
+                  <span className="text-[11px] font-semibold text-muted-foreground block">
                     Belanja Barang &amp; Jasa Operasional
                   </span>
-                  <span className="text-lg font-bold text-gray-900 dark:text-white font-mono mt-1 block">
+                  <span className="text-lg font-bold text-foreground font-mono mt-1 block">
                     {formatRupiah(reportSummary.barang)}
                   </span>
                 </div>
-                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 p-4">
-                  <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block">
+                <div className="rounded-[7px] border border-border bg-muted/40 p-4">
+                  <span className="text-[11px] font-semibold text-muted-foreground block">
                     Honorarium / Gaji Relawan
                   </span>
-                  <span className="text-lg font-bold text-gray-900 dark:text-white font-mono mt-1 block">
+                  <span className="text-lg font-bold text-foreground font-mono mt-1 block">
                     {formatRupiah(reportSummary.gaji)}
                   </span>
                 </div>
-                <div className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/60 dark:bg-brand-500/10 p-4">
-                  <span className="text-[11px] font-semibold text-brand-700 dark:text-bgn-gold flex items-center gap-1">
+                <div className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-50/60 dark:bg-primary/10 p-4">
+                  <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
                     <Wallet className="w-3.5 h-3.5" />
                     Total Biaya Operasional (1 Periode)
                   </span>
@@ -1483,8 +1518,8 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
 
       {/* PRINTABLE OFFICIAL REPORT PREVIEW (SHOWN IN TAB LAPORAN) */}
       {mainTab === "laporan" && (
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
-          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 md:p-10 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+        <div className="rounded-[7px] border border-border bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-[7px] p-8 md:p-10 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
             <div className="text-center mb-6 font-serif">
               <h1 className="text-base md:text-lg font-bold text-black uppercase">
                 LAPORAN BIAYA OPERASIONAL PERIODE

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { generatePoster } from "@/lib/poster-service";
+import { generatePoster, generatePosterPreview } from "@/lib/poster-service";
 
 export const dynamic = "force-dynamic";
 
@@ -15,14 +15,24 @@ function formatTanggal(dateStr: string): string {
 }
 
 async function uploadPhotoToStorage(base64Data: string, reportId: string): Promise<string> {
-  const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, "");
+  const isPngHeader = /^data:image\/png;base64,/i.test(base64Data);
+  const cleanBase64 = base64Data.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
   const buffer = Buffer.from(cleanBase64, "base64");
-  const fileName = `photo-${reportId}-${Date.now()}.jpg`;
+  const isPngMagic =
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47;
+  const isPng = isPngHeader || isPngMagic;
+  const ext = isPng ? "png" : "jpg";
+  const contentType = isPng ? "image/png" : "image/jpeg";
+  const fileName = `photo-${reportId}-${Date.now()}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from("posters")
     .upload(fileName, buffer, {
-      contentType: "image/jpeg",
+      contentType,
       upsert: true
     });
 
@@ -54,6 +64,8 @@ export async function POST(request: Request) {
       giziBesar = {},
       giziKecil = {},
       bufferImage,
+      existingPhotoUrl,
+      templateId = "1",
       targetNumber
     } = body;
 
@@ -70,13 +82,141 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: "success", message: "Laporan berhasil dibatalkan." });
     }
 
-    // --- ACTION: CONFIRM (MARK AS SENT) ---
+    // --- ACTION: CONFIRM (SAVE NEW OR UPDATE EXISTING REPORT & MARK AS SENT) ---
     if (action === "confirm") {
+      // Case A: Confirming a brand-new or edited report directly from stateless preview
+      if (tanggal && menu) {
+        const extractedData = {
+          sppg_name: sppgName,
+          "Porsi Besar": giziBesar,
+          "Porsi Kecil": giziKecil,
+          B3: {
+            Balita: Number(balita),
+            Bumil: Number(bumil),
+            Busui: Number(busui),
+          },
+        };
+
+        let savedId = reportId as string | undefined;
+
+        if (savedId) {
+          const { error: updateError } = await supabase
+            .from("mbg_reports")
+            .update({
+              tanggal,
+              menu,
+              porsi_besar: Number(porsiBesar),
+              porsi_kecil: Number(porsiKecil),
+              energi: Number(giziBesar.Energi || 0),
+              protein: Number(giziBesar.Protein || 0),
+              lemak: Number(giziBesar.Lemak || 0),
+              karbohidrat: Number(giziBesar.Karbohidrat || 0),
+              serat: Number(giziBesar.Serat || 0),
+              extracted_data: extractedData,
+              status: "SENT",
+            })
+            .eq("id", savedId);
+
+          if (updateError) {
+            console.error("Error updating confirmed report:", updateError);
+            return NextResponse.json(
+              { status: "error", message: "Gagal memperbarui laporan ke database." },
+              { status: 500 }
+            );
+          }
+        } else {
+          const { data: newReport, error: insertError } = await supabase
+            .from("mbg_reports")
+            .insert({
+              tanggal,
+              menu,
+              porsi_besar: Number(porsiBesar),
+              porsi_kecil: Number(porsiKecil),
+              energi: Number(giziBesar.Energi || 0),
+              protein: Number(giziBesar.Protein || 0),
+              lemak: Number(giziBesar.Lemak || 0),
+              karbohidrat: Number(giziBesar.Karbohidrat || 0),
+              serat: Number(giziBesar.Serat || 0),
+              extracted_data: extractedData,
+              whatsapp_from: targetNumber || "Dashboard",
+              status: "SENT",
+            })
+            .select("id")
+            .single();
+
+          if (insertError || !newReport) {
+            console.error("Error inserting confirmed report:", insertError);
+            return NextResponse.json(
+              { status: "error", message: "Gagal menyimpan laporan ke database." },
+              { status: 500 }
+            );
+          }
+          savedId = newReport.id;
+        }
+
+        if (bufferImage && savedId) {
+          try {
+            const uploadedPhotoUrl = await uploadPhotoToStorage(bufferImage, savedId);
+            await supabase
+              .from("mbg_reports")
+              .update({ photo_url: uploadedPhotoUrl })
+              .eq("id", savedId);
+          } catch (err) {
+            console.error("Photo upload failed on confirm:", err);
+          }
+        }
+
+        let posterUrl = "";
+        if (savedId) {
+          try {
+            posterUrl = await generatePoster(savedId, String(templateId || "1"));
+          } catch (err) {
+            console.error("Poster generation failed on confirm:", err);
+          }
+        }
+
+        const totalPenerima =
+          Number(porsiBesar) + Number(porsiKecil) + Number(balita) + Number(bumil) + Number(busui);
+
+        const caption =
+          `📢 *LAPORAN HARIAN MBG (MAKANAN BERGIZI GRATIS)*\n\n` +
+          `🏫 *SPPG:* ${sppgName || "SPPG Wilayah"}\n` +
+          `📅 *Tanggal:* ${formatTanggal(tanggal)}\n` +
+          `🍴 *Menu:* ${menu || "-"}\n` +
+          `👥 *Jumlah Penerima:* ${totalPenerima} Orang\n` +
+          `   - Porsi Besar (SD Kelas 4-6, SMP, SMA, Guru/Tendik): ${porsiBesar} Orang\n` +
+          `   - Porsi Kecil (PAUD-TK, SD Kelas 1-3): ${porsiKecil} Orang\n` +
+          `   - PMT B3 Balita: ${balita} Anak\n` +
+          `   - PMT B3 Bumil: ${bumil} Ibu\n` +
+          `   - PMT B3 Busui: ${busui} Ibu\n\n` +
+          `🍱 *Nilai Gizi Porsi Besar (SD Kelas 4-6, SMP, SMA, Guru/Tendik):*\n` +
+          `   - Energi: ${giziBesar.Energi || 0} kcal\n` +
+          `   - Protein: ${giziBesar.Protein || 0} g\n` +
+          `   - Lemak: ${giziBesar.Lemak || 0} g\n` +
+          `   - Karbohidrat: ${giziBesar.Karbohidrat || 0} g\n` +
+          `   - Serat: ${giziBesar.Serat || 0} g\n\n` +
+          `🍱 *Nilai Gizi Porsi Kecil (PAUD-TK, SD Kelas 1-3):*\n` +
+          `   - Energi: ${giziKecil.Energi || 0} kcal\n` +
+          `   - Protein: ${giziKecil.Protein || 0} g\n` +
+          `   - Lemak: ${giziKecil.Lemak || 0} g\n` +
+          `   - Karbohidrat: ${giziKecil.Karbohidrat || 0} g\n` +
+          `   - Serat: ${giziKecil.Serat || 0} g\n\n` +
+          `Dikirim dengan hormat untuk mewujudkan Generasi Emas Indonesia 2045.`;
+
+        return NextResponse.json({
+          status: "success",
+          message: "Laporan berhasil disimpan ke database!",
+          reportId: savedId,
+          posterUrl,
+          caption,
+        });
+      }
+
+      // Case B: Backward-compatible confirm by existing reportId only
       if (!reportId) {
         return NextResponse.json({ status: "error", message: "Report ID wajib disertakan untuk konfirmasi." }, { status: 400 });
       }
 
-      // Fetch the draft report
       const { data: report, error: fetchError } = await supabase
         .from("mbg_reports")
         .select("*")
@@ -89,21 +229,18 @@ export async function POST(request: Request) {
 
       let posterUrl = report.poster_url;
       if (!posterUrl) {
-        posterUrl = await generatePoster(report.id);
+        posterUrl = await generatePoster(report.id, String(templateId || "1"));
       }
 
-      // Parse nested gizi & B3 from extracted_data
       const ext = report.extracted_data || {};
       const besar = ext["Porsi Besar"] || {};
       const kecil = ext["Porsi Kecil"] || {};
       const b3 = ext["B3"] || {};
-
       const balitaVal = b3.Balita || 0;
       const bumilVal = b3.Bumil || 0;
       const busuiVal = b3.Busui || 0;
       const totalPenerima = (report.porsi_besar || 0) + (report.porsi_kecil || 0) + balitaVal + bumilVal + busuiVal;
 
-      // Construct official caption
       const caption =
         `📢 *LAPORAN HARIAN MBG (MAKANAN BERGIZI GRATIS)*\n\n` +
         `🏫 *SPPG:* ${ext.sppg_name || "SPPG Wilayah"}\n` +
@@ -129,7 +266,6 @@ export async function POST(request: Request) {
         `   - Serat: ${kecil.Serat || 0} g\n\n` +
         `Dikirim dengan hormat untuk mewujudkan Generasi Emas Indonesia 2045.`;
 
-      // Update status to SENT
       await supabase
         .from("mbg_reports")
         .update({ status: "SENT" })
@@ -140,11 +276,11 @@ export async function POST(request: Request) {
         message: "Laporan berhasil disetujui dan ditandai sebagai terkirim!",
         reportId: report.id,
         posterUrl,
-        caption
+        caption,
       });
     }
 
-    // --- ACTION: PREVIEW (DEFAULT) ---
+    // --- ACTION: PREVIEW (STATELESS — NO DATABASE INSERT OR STORAGE UPLOAD) ---
     if (!tanggal || !menu) {
       return NextResponse.json(
         { status: "error", message: "Tanggal dan Menu Makanan wajib diisi." },
@@ -158,68 +294,41 @@ export async function POST(request: Request) {
       sppg_name: sppgName,
       "Porsi Besar": giziBesar,
       "Porsi Kecil": giziKecil,
-      "B3": {
+      B3: {
         Balita: Number(balita),
         Bumil: Number(bumil),
-        Busui: Number(busui)
-      }
+        Busui: Number(busui),
+      },
     };
 
-    // Insert as DRAFT
-    const { data: newReport, error: insertError } = await supabase
-      .from("mbg_reports")
-      .insert({
-        tanggal,
-        menu,
-        porsi_besar: Number(porsiBesar),
-        porsi_kecil: Number(porsiKecil),
-        energi: Number(giziBesar.Energi || 0),
-        protein: Number(giziBesar.Protein || 0),
-        lemak: Number(giziBesar.Lemak || 0),
-        karbohidrat: Number(giziBesar.Karbohidrat || 0),
-        serat: Number(giziBesar.Serat || 0),
-        extracted_data: extractedData,
-        whatsapp_from: targetNumber || "Dashboard",
-        status: "DRAFT"
-      })
-      .select()
-      .single();
-
-    if (insertError || !newReport) {
-      console.error("Error inserting report:", insertError);
-      return NextResponse.json(
-        { status: "error", message: "Gagal menyimpan laporan ke database." },
-        { status: 500 }
-      );
-    }
-
-    // Upload photo
-    let uploadedPhotoUrl = "";
-    if (bufferImage) {
-      try {
-        uploadedPhotoUrl = await uploadPhotoToStorage(bufferImage, newReport.id);
-        await supabase
-          .from("mbg_reports")
-          .update({ photo_url: uploadedPhotoUrl })
-          .eq("id", newReport.id);
-      } catch (err) {
-        console.error("Photo upload failed:", err);
-      }
-    }
-
-    // Generate poster preview
     let posterUrl = "";
     try {
-      posterUrl = await generatePoster(newReport.id);
+      posterUrl = await generatePosterPreview(
+        {
+          tanggal,
+          menu,
+          porsi_besar: Number(porsiBesar),
+          porsi_kecil: Number(porsiKecil),
+          energi: Number(giziBesar.Energi || 0),
+          protein: Number(giziBesar.Protein || 0),
+          lemak: Number(giziBesar.Lemak || 0),
+          karbohidrat: Number(giziBesar.Karbohidrat || 0),
+          serat: Number(giziBesar.Serat || 0),
+          photo_base64: bufferImage || null,
+          photo_url: existingPhotoUrl || null,
+          whatsapp_from: targetNumber || "Dashboard",
+          extracted_data: extractedData,
+        },
+        String(templateId || "1")
+      );
     } catch (err) {
-      console.error("Poster generation failed:", err);
+      console.error("Poster preview generation failed:", err);
       return NextResponse.json(
-        { status: "error", message: "Gagal membuat draf poster laporan harian." },
+        { status: "error", message: "Gagal membuat pratinjau poster laporan harian." },
         { status: 500 }
       );
     }
 
-    // Construct caption preview
     const previewCaption =
       `📢 *LAPORAN HARIAN MBG (MAKANAN BERGIZI GRATIS)*\n\n` +
       `🏫 *SPPG:* ${sppgName || "SPPG Wilayah"}\n` +
@@ -248,9 +357,9 @@ export async function POST(request: Request) {
     return NextResponse.json({
       status: "success",
       action: "preview_ready",
-      reportId: newReport.id,
+      reportId: reportId || "preview",
       posterUrl,
-      caption: previewCaption
+      caption: previewCaption,
     });
   } catch (error: unknown) {
     console.error("Error processing dashboard report:", error);

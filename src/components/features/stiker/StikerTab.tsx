@@ -1,18 +1,10 @@
 "use client";
 
-import React from "react";
-import {
-  Printer,
-  Download,
-  ImageIcon,
-  RefreshCw,
-  Bluetooth,
-  Palette,
-  Smartphone,
-  Sparkles,
-  FileText,
-  SlidersHorizontal,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
+import CardBox from "@/components/shared/CardBox";
+import Badge from "@/components/ui/Badge";
 import StickerPreview from "@/components/StickerPreview";
 import { printTestPatternViaBle } from "@/lib/thermal-ble";
 import type { useStickerManager } from "@/hooks/useStickerManager";
@@ -97,48 +89,97 @@ export default function StikerTab({
     loadReportIntoSticker,
   } = sticker;
 
+  const [showAdvancedCalibration, setShowAdvancedCalibration] = useState(false);
+
+  const activeSppg = sppgList[0] || null;
+
+  // Auto-apply single SPPG data when SPPG label is still empty
+  useEffect(() => {
+    if (!standaloneStikerSppg && activeSppg?.nama_sppg) {
+      setStandaloneStikerSppg(activeSppg.nama_sppg);
+      if (activeSppg.kontak_pengaduan && !standaloneStikerWaPengaduan) {
+        setStandaloneStikerWaPengaduan(activeSppg.kontak_pengaduan);
+      }
+      if (activeSppg.tiktok && !standaloneStikerTiktok) {
+        setStandaloneStikerTiktok(activeSppg.tiktok);
+      }
+      if (activeSppg.instagram && !standaloneStikerInstagram) {
+        setStandaloneStikerInstagram(activeSppg.instagram);
+      }
+      if (activeSppg.sub_wilayah && !standaloneStikerSubWilayah) {
+        setStandaloneStikerSubWilayah(activeSppg.sub_wilayah);
+      }
+    }
+  }, [
+    activeSppg,
+    standaloneStikerSppg,
+    standaloneStikerWaPengaduan,
+    standaloneStikerTiktok,
+    standaloneStikerInstagram,
+    standaloneStikerSubWilayah,
+    setStandaloneStikerSppg,
+    setStandaloneStikerWaPengaduan,
+    setStandaloneStikerTiktok,
+    setStandaloneStikerInstagram,
+    setStandaloneStikerSubWilayah,
+  ]);
+
+  const inputCls =
+    "h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors";
+
   return (
-    <div className="space-y-6">
-      {/* Header Action Bar */}
-      <div className="bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 p-4 sm:p-5 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-base font-bold text-[#0e357a] flex items-center gap-2">
-            <Printer size={18} />
-            <span>Generator Label Stiker Ompreng MBG</span>
-          </h3>
-          <p className="text-xs text-[#667085] dark:text-gray-400 mt-0.5">
-            Pilih format ({standaloneStikerPaperSize.toUpperCase()}), sesuaikan jumlah label & gizi, lalu download/cetak.
-          </p>
+    <div className="space-y-4">
+      <PageBreadCrumb pageTitle="Stiker Ompreng" />
+
+      {/* Top Action Bar */}
+      <CardBox className="px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-lightprimary text-primary">
+            <Icon icon="solar:printer-linear" width={20} height={20} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-foreground truncate">
+              Generator Label Stiker Ompreng MBG
+            </h3>
+            <p className="text-xs text-muted-foreground truncate">
+              {standaloneStikerTemplate === "grozziie"
+                ? `Thermal Roll ${standaloneGrozziieWidth}×${standaloneGrozziieHeight} mm (Bluetooth / USB)`
+                : `Lembar ${standaloneStikerPaperSize.toUpperCase()} · ${standaloneStikerCapacity} label per halaman`}
+            </p>
+          </div>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleDownloadStickerPNG}
             disabled={isDownloadingStickerPNG}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#12b76a] hover:bg-[#039855] text-white rounded-xl text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white px-3.5 text-xs font-medium text-success transition-colors disabled:opacity-50"
             title="Download lembar stiker sebagai gambar PNG resolusi tinggi"
           >
-            {isDownloadingStickerPNG ? (
-              <RefreshCw size={14} className="animate-spin text-white" />
-            ) : (
-              <ImageIcon size={14} />
-            )}
-            <span>{isDownloadingStickerPNG ? "Menyimpan PNG..." : "Download PNG"}</span>
+            <Icon
+              icon={isDownloadingStickerPNG ? "solar:refresh-linear" : "solar:gallery-download-linear"}
+              width={15}
+              height={15}
+              className={isDownloadingStickerPNG ? "animate-spin" : ""}
+            />
+            <span>{isDownloadingStickerPNG ? "Menyimpan PNG..." : "PNG"}</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadStickerPDF}
             disabled={isDownloadingStickerPDF}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#f04438] hover:bg-[#be2617] text-white rounded-xl text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lighterror hover:bg-error hover:text-white px-3.5 text-xs font-medium text-error transition-colors disabled:opacity-50"
             title="Download lembar stiker siap cetak sebagai dokumen PDF"
           >
-            {isDownloadingStickerPDF ? (
-              <RefreshCw size={14} className="animate-spin text-white" />
-            ) : (
-              <Download size={14} />
-            )}
-            <span>{isDownloadingStickerPDF ? "Menyimpan PDF..." : "Download PDF"}</span>
+            <Icon
+              icon={isDownloadingStickerPDF ? "solar:refresh-linear" : "solar:file-download-linear"}
+              width={15}
+              height={15}
+              className={isDownloadingStickerPDF ? "animate-spin" : ""}
+            />
+            <span>{isDownloadingStickerPDF ? "Menyimpan PDF..." : "PDF"}</span>
           </button>
 
           {standaloneStikerTemplate === "grozziie" && (
@@ -146,25 +187,26 @@ export default function StikerTab({
               type="button"
               onClick={handleDirectBluetoothPrint}
               disabled={isPrintingBle}
-              className="flex items-center justify-center gap-2 px-3.5 py-2 bg-[#0ba5ec] hover:bg-[#2c9faf] text-white rounded-xl text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-secondary hover:bg-secondaryemphasis px-3.5 text-xs font-medium text-white transition-colors disabled:opacity-50"
               title="Cetak langsung ke printer Grozziie via Bluetooth tanpa dialog"
             >
-              {isPrintingBle ? (
-                <RefreshCw size={15} className="animate-spin text-white" />
-              ) : (
-                <Bluetooth size={15} className="text-white" />
-              )}
-              <span>{isPrintingBle ? (bleStatusText || "Mencetak...") : "Direct Print Bluetooth"}</span>
+              <Icon
+                icon={isPrintingBle ? "solar:refresh-linear" : "solar:bluetooth-linear"}
+                width={15}
+                height={15}
+                className={isPrintingBle ? "animate-spin" : ""}
+              />
+              <span>{isPrintingBle ? bleStatusText || "Mencetak..." : "Direct Bluetooth"}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={handlePrintSticker}
-            className="flex items-center justify-center gap-2 px-3.5 py-2 bg-[#0e357a] hover:bg-[#071e49] text-white rounded-xl text-xs font-bold shadow-sm transition-colors"
-            title="Cetak via browser atau Chrome Kiosk Mode (100% tanpa dialog jika Kiosk aktif)"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-4 text-xs font-medium text-white transition-colors"
+            title="Cetak via browser atau Chrome Kiosk Mode"
           >
-            <Printer size={15} />
+            <Icon icon="solar:printer-linear" width={15} height={15} />
             <span>
               {standaloneStikerTemplate === "grozziie"
                 ? `Cetak (${standaloneGrozziieWidth}×${standaloneGrozziieHeight}mm)`
@@ -172,99 +214,83 @@ export default function StikerTab({
             </span>
           </button>
         </div>
-      </div>
+      </CardBox>
 
       {/* 2-Column Responsive Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Left Column: Form Controls (5 Cols) */}
         <div className="xl:col-span-5 space-y-4">
-          {/* Template Selector Card */}
-          <div className="p-4 bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 rounded-xl shadow-sm space-y-3">
-            <label className="text-xs font-bold text-[#0e357a] uppercase tracking-wider flex items-center justify-between">
-              <span className="flex items-center gap-1.5">
-                <Palette size={14} className="text-[#0e357a]" />
-                <span>Pilih Jenis & Template Stiker</span>
+          {/* 1. Template Selector Card */}
+          <CardBox className="p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <Icon icon="solar:palette-linear" width={15} height={15} className="text-primary" />
+                <span>Jenis &amp; Template Stiker</span>
               </span>
-              <span className="text-[10px] bg-[#0e357a]/10 text-[#0e357a] px-2 py-0.5 rounded-[0.25rem] border border-[#0e357a]/20 font-bold">
+              <Badge color="primary">
                 {standaloneStikerTemplate === "grozziie"
-                  ? "Printer Grozziie (Roll)"
+                  ? "Thermal Roll"
                   : standaloneStikerTemplate === "se2026"
-                  ? "Lembaran SE BGN"
-                  : "Lembaran Klasik"}
-              </span>
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setStandaloneStikerTemplate("grozziie")}
-                className={`p-2.5 rounded-xl border text-left transition-all ${
-                  standaloneStikerTemplate === "grozziie"
-                    ? "bg-[#12b76a]/10 border-[#12b76a] text-[#12b76a] font-bold shadow-sm ring-1 ring-[#12b76a]"
-                    : "bg-[#f9fafb] dark:bg-gray-900 border-[#e4e7ec] dark:border-gray-700 text-[#344054] dark:text-gray-400 hover:border-gray-400"
-                }`}
-              >
-                <div className="text-xs font-bold flex items-center gap-1.5">
-                  <Smartphone
-                    size={13}
-                    className={standaloneStikerTemplate === "grozziie" ? "text-[#12b76a]" : "text-gray-400"}
-                  />
-                  <span>Grozziie (Thermal Roll)</span>
-                </div>
-                <p className="text-[10px] text-[#667085] dark:text-gray-400 mt-1 leading-tight font-normal">
-                  Bluetooth & USB (Standar SE BGN 70×50mm / Custom)
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStandaloneStikerTemplate("se2026")}
-                className={`p-2.5 rounded-xl border text-left transition-all ${
-                  standaloneStikerTemplate === "se2026"
-                    ? "bg-[#0e357a]/10 border-[#0e357a] text-[#0e357a] font-bold shadow-sm ring-1 ring-[#0e357a]"
-                    : "bg-[#f9fafb] dark:bg-gray-900 border-[#e4e7ec] dark:border-gray-700 text-[#344054] dark:text-gray-400 hover:border-gray-400"
-                }`}
-              >
-                <div className="text-xs font-bold flex items-center gap-1.5">
-                  <Sparkles
-                    size={13}
-                    className={standaloneStikerTemplate === "se2026" ? "text-[#d1b06c]" : "text-gray-400"}
-                  />
-                  <span>SE BGN 2026</span>
-                </div>
-                <p className="text-[10px] text-[#667085] dark:text-gray-400 mt-1 leading-tight font-normal">
-                  Kertas A4/F4/A3 isi banyak (Segel Kiri & Kanan)
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStandaloneStikerTemplate("classic")}
-                className={`p-2.5 rounded-xl border text-left transition-all ${
-                  standaloneStikerTemplate === "classic"
-                    ? "bg-[#0e357a]/10 border-[#0e357a] text-[#0e357a] font-bold shadow-sm ring-1 ring-[#0e357a]"
-                    : "bg-[#f9fafb] dark:bg-gray-900 border-[#e4e7ec] dark:border-gray-700 text-[#344054] dark:text-gray-400 hover:border-gray-400"
-                }`}
-              >
-                <div className="text-xs font-bold flex items-center gap-1.5">
-                  <FileText
-                    size={13}
-                    className={standaloneStikerTemplate === "classic" ? "text-[#0e357a]" : "text-gray-400"}
-                  />
-                  <span>Klasik (Tabel Gizi)</span>
-                </div>
-                <p className="text-[10px] text-[#667085] dark:text-gray-400 mt-1 leading-tight font-normal">
-                  Format lama: Rincian energi & zat gizi lengkap
-                </p>
-              </button>
+                  ? "SE BGN 2026"
+                  : "Klasik Gizi"}
+              </Badge>
             </div>
-          </div>
 
-          {/* Source Selector & General Info */}
-          <div className="p-4 sm:p-5 bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 rounded-xl shadow-sm space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#0e357a] uppercase tracking-wider flex items-center gap-1.5">
-                <FileText size={13} className="text-[#0e357a]" />
-                <span>Pilih Data dari Laporan (Opsional)</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(
+                [
+                  {
+                    id: "grozziie",
+                    title: "Grozziie Roll",
+                    desc: "Thermal Bluetooth/USB 70×50mm",
+                    icon: "solar:smartphone-linear",
+                  },
+                  {
+                    id: "se2026",
+                    title: "SE BGN 2026",
+                    desc: "Lembar A4/F4/A3 Segel Kiri-Kanan",
+                    icon: "solar:star-shine-linear",
+                  },
+                  {
+                    id: "classic",
+                    title: "Klasik Gizi",
+                    desc: "Format tabel zat gizi lengkap",
+                    icon: "solar:document-text-linear",
+                  },
+                ] as const
+              ).map((tpl) => {
+                const active = standaloneStikerTemplate === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setStandaloneStikerTemplate(tpl.id)}
+                    className={`rounded-[7px] border p-2.5 text-left transition-colors ${
+                      active
+                        ? "border-primary bg-lightprimary text-primary"
+                        : "border-border bg-muted/40 text-foreground hover:border-primary/40"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                      <Icon icon={tpl.icon} width={14} height={14} className="shrink-0" />
+                      <span className="truncate">{tpl.title}</span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground mt-1 leading-tight">
+                      {tpl.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </CardBox>
+
+          {/* 2. Sumber Data & Pengaturan Kertas */}
+          <CardBox className="p-4 space-y-3.5">
+            {/* Tarik dari Laporan Harian */}
+            <div className="rounded-[7px] bg-lightprimary p-3 space-y-1.5">
+              <label className="text-xs font-semibold text-primary flex items-center gap-1.5">
+                <Icon icon="solar:document-add-linear" width={15} height={15} />
+                <span>Muat Otomatis dari Laporan Harian</span>
               </label>
               <select
                 value={standaloneStikerSelectedReportId}
@@ -278,138 +304,105 @@ export default function StikerTab({
                     showToast("Data laporan berhasil dimuat ke Form Stiker!", "success");
                   }
                 }}
-                className="w-full bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#bac8f3] rounded-xl px-3 py-2 text-xs text-[#344054] dark:text-gray-200 outline-none cursor-pointer"
+                className="h-9 w-full rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary cursor-pointer"
               >
-                <option value="">-- Mode Input Manual / Pilih Laporan --</option>
+                <option value="">-- Input Manual / Pilih Laporan ({reports.length}) --</option>
                 {reports.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.date} — {r.sppgName} ({r.menu})
+                    {r.date} — {r.menu || r.sppgName}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Header SPPG selector with quick-fill from sppgList */}
-            <div className="space-y-1.5 pt-2 border-t border-[#e4e7ec] dark:border-gray-700">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
-                  Pilih / Input SPPG
-                </label>
-                {sppgList.length > 0 && (
-                  <span className="text-[10px] text-[#0e357a] font-bold">{sppgList.length} SPPG terdaftar</span>
+            {/* Nama SPPG (Single SPPG auto-filled, tetap bisa diedit) */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-medium text-foreground">Nama SPPG di Label</label>
+                {activeSppg && standaloneStikerSppg !== activeSppg.nama_sppg && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStandaloneStikerSppg(activeSppg.nama_sppg);
+                      if (activeSppg.kontak_pengaduan) setStandaloneStikerWaPengaduan(activeSppg.kontak_pengaduan);
+                      if (activeSppg.tiktok) setStandaloneStikerTiktok(activeSppg.tiktok);
+                      if (activeSppg.instagram) setStandaloneStikerInstagram(activeSppg.instagram);
+                      if (activeSppg.sub_wilayah) setStandaloneStikerSubWilayah(activeSppg.sub_wilayah);
+                      showToast("Data SPPG aktif diterapkan.", "success");
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Reset ke SPPG Aktif
+                  </button>
                 )}
               </div>
-              {sppgList.length > 0 && (
-                <select
-                  value={sppgList.some((s) => s.nama_sppg === standaloneStikerSppg) ? standaloneStikerSppg : ""}
-                  onChange={(e) => {
-                    const chosen = sppgList.find((s) => s.nama_sppg === e.target.value);
-                    if (chosen) {
-                      setStandaloneStikerSppg(chosen.nama_sppg);
-                      if (chosen.kontak_pengaduan) setStandaloneStikerWaPengaduan(chosen.kontak_pengaduan);
-                      if (chosen.tiktok) setStandaloneStikerTiktok(chosen.tiktok);
-                      if (chosen.instagram) setStandaloneStikerInstagram(chosen.instagram);
-                      if (chosen.sub_wilayah) setStandaloneStikerSubWilayah(chosen.sub_wilayah);
-                      showToast(`Data referensi ${chosen.nama_sppg} diterapkan!`, "success");
-                    }
-                  }}
-                  className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#bac8f3] rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none mb-1.5 cursor-pointer"
-                >
-                  <option value="">-- Terapkan dari Master SPPG --</option>
-                  {sppgList.map((s) => (
-                    <option key={s.id || s.nama_sppg} value={s.nama_sppg}>
-                      {s.nama_sppg} {s.kontak_pengaduan ? `(${s.kontak_pengaduan})` : ""}
-                    </option>
-                  ))}
-                </select>
-              )}
               <input
                 type="text"
                 value={standaloneStikerSppg}
                 onChange={(e) => setStandaloneStikerSppg(e.target.value)}
                 placeholder="Nama SPPG..."
-                className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none focus:border-[#bac8f3]"
+                className={inputCls}
               />
             </div>
 
             {/* Nama Menu */}
             {standaloneStikerTemplate !== "grozziie" && (
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
-                  Nama Menu
-                </label>
+              <div>
+                <label className="text-xs font-medium text-foreground block mb-1">Nama Menu</label>
                 <input
                   type="text"
                   value={standaloneStikerMenu}
                   onChange={(e) => setStandaloneStikerMenu(e.target.value)}
                   placeholder="Menu makanan..."
-                  className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none focus:border-[#bac8f3]"
+                  className={inputCls}
                 />
               </div>
             )}
 
-            {/* KHUSUS: Setting Kertas Printer Grozziie (Roll) */}
+            {/* Pengaturan Kertas / Roll */}
             {standaloneStikerTemplate === "grozziie" ? (
-              <div className="p-3.5 bg-[#f9fafb] dark:bg-gray-800/80 border border-emerald-500/30 rounded-xl space-y-3">
+              <div className="rounded-[7px] border border-border bg-muted/40 p-3 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                    <SlidersHorizontal size={13} />
-                    <span>Ukuran Kertas Label Roll Thermal</span>
+                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <Icon icon="solar:tuning-2-linear" width={14} height={14} className="text-success" />
+                    Ukuran Kertas Roll Thermal
                   </span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                    Standar SE BGN: 70×50 mm
-                  </span>
+                  <span className="text-[10px] font-medium text-success">Standar: 70×50 mm</span>
                 </div>
 
-                {/* Quick Preset Buttons */}
+                {/* Preset Roll Size */}
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStandaloneGrozziieWidth(70);
-                      setStandaloneGrozziieHeight(50);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded-[0.25rem] border transition-all ${
-                      standaloneGrozziieWidth === 70 && standaloneGrozziieHeight === 50
-                        ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                        : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                    }`}
-                  >
-                    ⭐ 70 × 50 mm (SE BGN)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStandaloneGrozziieWidth(100);
-                      setStandaloneGrozziieHeight(78);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-[0.25rem] border transition-all ${
-                      standaloneGrozziieWidth === 100 && standaloneGrozziieHeight === 78
-                        ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                        : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                    }`}
-                  >
-                    100 × 78 mm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStandaloneGrozziieWidth(130);
-                      setStandaloneGrozziieHeight(80);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-[0.25rem] border transition-all ${
-                      standaloneGrozziieWidth === 130 && standaloneGrozziieHeight === 80
-                        ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                        : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                    }`}
-                  >
-                    130 × 80 mm
-                  </button>
+                  {(
+                    [
+                      { w: 70, h: 50, label: "70 × 50 mm (SE BGN)" },
+                      { w: 100, h: 78, label: "100 × 78 mm" },
+                      { w: 130, h: 80, label: "130 × 80 mm" },
+                    ] as const
+                  ).map((p) => {
+                    const isSel = standaloneGrozziieWidth === p.w && standaloneGrozziieHeight === p.h;
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => {
+                          setStandaloneGrozziieWidth(p.w);
+                          setStandaloneGrozziieHeight(p.h);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                          isSel
+                            ? "bg-success text-white"
+                            : "bg-card border border-border text-foreground hover:bg-lightsuccess hover:text-success"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                       Lebar (mm)
                     </label>
                     <input
@@ -418,11 +411,11 @@ export default function StikerTab({
                       max={250}
                       value={standaloneGrozziieWidth}
                       onChange={(e) => setStandaloneGrozziieWidth(parseInt(e.target.value) || 70)}
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400 outline-none focus:border-emerald-500 text-center"
+                      className="h-8 w-full rounded-md border border-border bg-card px-2 text-center text-xs font-semibold text-foreground outline-none focus:border-primary"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
+                  <div>
+                    <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                       Tinggi (mm)
                     </label>
                     <input
@@ -431,55 +424,45 @@ export default function StikerTab({
                       max={200}
                       value={standaloneGrozziieHeight}
                       onChange={(e) => setStandaloneGrozziieHeight(parseInt(e.target.value) || 50)}
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400 outline-none focus:border-emerald-500 text-center"
+                      className="h-8 w-full rounded-md border border-border bg-card px-2 text-center text-xs font-semibold text-foreground outline-none focus:border-primary"
                     />
                   </div>
                 </div>
 
-                {/* Orientasi Roll Kertas Fisik */}
-                <div className="space-y-1.5 pt-1 border-t border-[#e4e7ec] dark:border-gray-700">
-                  <label className="text-[10px] font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider flex items-center justify-between">
-                    <span>Orientasi Gulungan Kertas di Printer</span>
-                    <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold">
-                      {standaloneGrozziieRollOrientation === "horizontal"
-                        ? "Horizontal (Lebar Roll 70mm)"
-                        : "Vertikal (Lebar Roll 50mm)"}
-                    </span>
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setStandaloneGrozziieRollOrientation("horizontal")}
-                      className={`p-2 rounded-xl border text-left transition-all ${
-                        standaloneGrozziieRollOrientation === "horizontal"
-                          ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-500/50"
-                          : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                      }`}
-                    >
-                      <div className="text-[11px] font-bold">↔ Horizontal (Lebar 70mm)</div>
-                      <div className="text-[9px] text-[#667085] dark:text-gray-400 mt-0.5 leading-tight">
-                        Kertas keluar mendatar sejajar desain (Feed panjang 50mm)
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStandaloneGrozziieRollOrientation("vertical")}
-                      className={`p-2 rounded-xl border text-left transition-all ${
-                        standaloneGrozziieRollOrientation === "vertical"
-                          ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-500/50"
-                          : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                      }`}
-                    >
-                      <div className="text-[11px] font-bold">↕ Vertikal (Lebar 50mm)</div>
-                      <div className="text-[9px] text-[#667085] dark:text-gray-400 mt-0.5 leading-tight">
-                        Kertas keluar tegak sempit (Feed panjang 70mm, auto-rotate 90°)
-                      </div>
-                    </button>
-                  </div>
+                {/* Orientasi Roll & Format Segel */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStandaloneGrozziieRollOrientation("horizontal")}
+                    className={`rounded-md border p-2 text-left transition-colors ${
+                      standaloneGrozziieRollOrientation === "horizontal"
+                        ? "border-success bg-lightsuccess text-success"
+                        : "border-border bg-card text-foreground hover:border-primary/40"
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold">↔ Horizontal (70mm)</div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                      Keluar mendatar sejajar desain
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStandaloneGrozziieRollOrientation("vertical")}
+                    className={`rounded-md border p-2 text-left transition-colors ${
+                      standaloneGrozziieRollOrientation === "vertical"
+                        ? "border-success bg-lightsuccess text-success"
+                        : "border-border bg-card text-foreground hover:border-primary/40"
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold">↕ Vertikal (50mm)</div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                      Keluar tegak (auto-rotate 90°)
+                    </div>
+                  </button>
                 </div>
 
-                <div className="space-y-1 pt-1">
-                  <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
+                <div>
+                  <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                     Format Cetak Segel
                   </label>
                   <select
@@ -487,149 +470,135 @@ export default function StikerTab({
                     onChange={(e) =>
                       setStandaloneGrozziiePairMode(e.target.value as "both" | "left_only" | "right_only")
                     }
-                    className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-200 outline-none focus:border-emerald-500 cursor-pointer"
+                    className="h-9 w-full rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary cursor-pointer"
                   >
-                    <option value="both">Pasangan (Kiri & Kanan)</option>
+                    <option value="both">Pasangan (Kiri &amp; Kanan)</option>
                     <option value="left_only">Hanya Segel Kiri</option>
                     <option value="right_only">Hanya Segel Kanan</option>
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
-                        Geser Horizontal (X)
-                      </label>
-                      <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
-                        {standaloneGrozziieXOffset > 0
-                          ? `+${standaloneGrozziieXOffset}mm`
-                          : `${standaloneGrozziieXOffset}mm`}
-                      </span>
-                    </div>
-                    <input
-                      type="number"
-                      min={-30}
-                      max={30}
-                      step={0.5}
-                      value={standaloneGrozziieXOffset}
-                      onChange={(e) => setStandaloneGrozziieXOffset(parseFloat(e.target.value) || 0)}
-                      placeholder="0 mm"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400 outline-none focus:border-emerald-500 text-center"
-                      title="Nilai positif (+) geser ke kanan. Nilai negatif (-) geser ke kiri."
-                    />
-                    <p className="text-[9px] text-[#667085] text-center">+ kanan | − kiri</p>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
-                        Geser Vertikal (Y)
-                      </label>
-                      <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
-                        {standaloneGrozziieYOffset > 0
-                          ? `+${standaloneGrozziieYOffset}mm`
-                          : `${standaloneGrozziieYOffset}mm`}
-                      </span>
-                    </div>
-                    <input
-                      type="number"
-                      min={-30}
-                      max={30}
-                      step={0.5}
-                      value={standaloneGrozziieYOffset}
-                      onChange={(e) => setStandaloneGrozziieYOffset(parseFloat(e.target.value) || 0)}
-                      placeholder="0 mm"
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400 outline-none focus:border-emerald-500 text-center"
-                      title="Nilai negatif (-) geser ke atas. Nilai positif (+) geser ke bawah."
-                    />
-                    <p className="text-[9px] text-[#667085] text-center">− ke atas | + bawah</p>
-                  </div>
-                </div>
-
-                {/* Test Print Button */}
-                <div className="pt-1">
+                {/* Collapsible Kalibrasi Lanjutan */}
+                <div className="pt-2 border-t border-border">
                   <button
                     type="button"
-                    disabled={isPrintingBle}
-                    onClick={async () => {
-                      try {
-                        const isRollHorizontal = standaloneGrozziieRollOrientation === "horizontal";
-                        const physW = isRollHorizontal
-                          ? standaloneGrozziieWidth || 70
-                          : standaloneGrozziieHeight || 50;
-                        const physH = isRollHorizontal
-                          ? standaloneGrozziieHeight || 50
-                          : standaloneGrozziieWidth || 70;
-                        await printTestPatternViaBle(physW, physH, standaloneGrozziieDirection);
-                        showToast("Test pattern terkirim! Lihat nomor mm yang tercetak.", "success");
-                      } catch (err: unknown) {
-                        const msg = err instanceof Error ? err.message : "Gagal test print.";
-                        showToast(msg, "error");
-                      }
-                    }}
-                    className="w-full p-2 text-xs rounded-xl border font-bold bg-amber-50 dark:bg-amber-950/40 border-amber-400 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-all disabled:opacity-50"
+                    onClick={() => setShowAdvancedCalibration((v) => !v)}
+                    className="flex w-full items-center justify-between text-xs font-medium text-primary hover:underline"
                   >
-                    🔬 Cetak Pola Test (Diagnostik Area Cetak)
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon icon="solar:settings-linear" width={14} height={14} />
+                      Kalibrasi Offset, Rotasi &amp; Test Print
+                    </span>
+                    <Icon
+                      icon="solar:alt-arrow-down-linear"
+                      width={14}
+                      height={14}
+                      className={`transition-transform ${showAdvancedCalibration ? "rotate-180" : ""}`}
+                    />
                   </button>
-                  <p className="text-[9px] text-[#667085] mt-1">
-                    Lihat nomor mm yang tercetak → tentukan offset & area cetak aktual printer
-                  </p>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
-                      Rotasi Desain (90°)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setStandaloneGrozziieRotate90(!standaloneGrozziieRotate90)}
-                      className={`w-full p-2 text-xs rounded-xl border font-bold transition-all ${
-                        standaloneGrozziieRotate90
-                          ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                          : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300"
-                      }`}
-                    >
-                      {standaloneGrozziieRotate90 ? "Aktif (Putar 90°)" : "Nonaktif (0°)"}
-                    </button>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
-                      Arah Printhead
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
+                  {showAdvancedCalibration && (
+                    <div className="mt-3 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                            Geser X ({standaloneGrozziieXOffset > 0 ? `+${standaloneGrozziieXOffset}` : standaloneGrozziieXOffset}mm)
+                          </label>
+                          <input
+                            type="number"
+                            min={-30}
+                            max={30}
+                            step={0.5}
+                            value={standaloneGrozziieXOffset}
+                            onChange={(e) => setStandaloneGrozziieXOffset(parseFloat(e.target.value) || 0)}
+                            className="h-8 w-full rounded-md border border-border bg-card px-2 text-center text-xs font-semibold text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                            Geser Y ({standaloneGrozziieYOffset > 0 ? `+${standaloneGrozziieYOffset}` : standaloneGrozziieYOffset}mm)
+                          </label>
+                          <input
+                            type="number"
+                            min={-30}
+                            max={30}
+                            step={0.5}
+                            value={standaloneGrozziieYOffset}
+                            onChange={(e) => setStandaloneGrozziieYOffset(parseFloat(e.target.value) || 0)}
+                            className="h-8 w-full rounded-md border border-border bg-card px-2 text-center text-xs font-semibold text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setStandaloneGrozziieRotate90(!standaloneGrozziieRotate90)}
+                          className={`h-8 rounded-md border text-[11px] font-medium transition-colors ${
+                            standaloneGrozziieRotate90
+                              ? "border-primary bg-primary text-white"
+                              : "border-border bg-card text-foreground"
+                          }`}
+                        >
+                          Rotasi 90°: {standaloneGrozziieRotate90 ? "Aktif" : "Off"}
+                        </button>
+                        <div className="grid grid-cols-2 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setStandaloneGrozziieDirection(0)}
+                            className={`h-8 rounded-md border text-[11px] font-medium ${
+                              standaloneGrozziieDirection === 0
+                                ? "border-primary bg-primary text-white"
+                                : "border-border bg-card text-foreground"
+                            }`}
+                          >
+                            0°
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setStandaloneGrozziieDirection(1)}
+                            className={`h-8 rounded-md border text-[11px] font-medium ${
+                              standaloneGrozziieDirection === 1
+                                ? "border-primary bg-primary text-white"
+                                : "border-border bg-card text-foreground"
+                            }`}
+                          >
+                            180°
+                          </button>
+                        </div>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() => setStandaloneGrozziieDirection(0)}
-                        className={`p-2 text-[11px] rounded-[0.25rem] border font-semibold transition-all ${
-                          standaloneGrozziieDirection === 0
-                            ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                            : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300"
-                        }`}
+                        disabled={isPrintingBle}
+                        onClick={async () => {
+                          try {
+                            const isRollHorizontal = standaloneGrozziieRollOrientation === "horizontal";
+                            const physW = isRollHorizontal
+                              ? standaloneGrozziieWidth || 70
+                              : standaloneGrozziieHeight || 50;
+                            const physH = isRollHorizontal
+                              ? standaloneGrozziieHeight || 50
+                              : standaloneGrozziieWidth || 70;
+                            await printTestPatternViaBle(physW, physH, standaloneGrozziieDirection);
+                            showToast("Test pattern terkirim! Lihat nomor mm yang tercetak.", "success");
+                          } catch (err: unknown) {
+                            const msg = err instanceof Error ? err.message : "Gagal test print.";
+                            showToast(msg, "error");
+                          }
+                        }}
+                        className="w-full h-8 rounded-md bg-lightwarning hover:bg-warning hover:text-white text-xs font-medium text-warning transition-colors disabled:opacity-50"
                       >
-                        0°
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStandaloneGrozziieDirection(1)}
-                        className={`p-2 text-[11px] rounded-[0.25rem] border font-semibold transition-all ${
-                          standaloneGrozziieDirection === 1
-                            ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                            : "bg-white dark:bg-gray-800 border-[#d0d5dd] dark:border-gray-700 text-[#344054] dark:text-gray-300"
-                        }`}
-                      >
-                        180°
+                        Cetak Pola Test (Diagnostik Area Cetak)
                       </button>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
-                    Ukuran Kertas
-                  </label>
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">Ukuran Kertas</label>
                   <select
                     value={standaloneStikerPaperSize}
                     onChange={(e) => {
@@ -641,7 +610,7 @@ export default function StikerTab({
                       setStandaloneStikerCapacity(defCap);
                       setStandaloneStikerCountBesar(Math.floor(defCap / 2));
                     }}
-                    className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a] cursor-pointer"
+                    className={`${inputCls} bg-card cursor-pointer`}
                   >
                     <option value="a4">Kertas A4 (210×297 mm)</option>
                     <option value="f4">Kertas F4 / Folio (215×330 mm)</option>
@@ -649,8 +618,8 @@ export default function StikerTab({
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">
                     Jumlah Label / Lembar
                   </label>
                   <select
@@ -660,44 +629,44 @@ export default function StikerTab({
                       setStandaloneStikerCapacity(cap);
                       setStandaloneStikerCountBesar(Math.floor(cap / 2));
                     }}
-                    className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a] cursor-pointer"
+                    className={`${inputCls} bg-card cursor-pointer`}
                   >
                     {standaloneStikerPaperSize === "a4" && (
                       <>
-                        <option value="6">6 Label (2x3 - Jumbo)</option>
-                        <option value="8">8 Label (2x4 - Sangat Besar)</option>
-                        <option value="10">10 Label (2x5 - Besar)</option>
-                        <option value="12">12 Label (2x6 - Standar 7x5cm)</option>
-                        <option value="16">16 Label (2x8 - Kompak)</option>
-                        <option value="24">24 Label (3x8 - Padat)</option>
+                        <option value="6">6 Label (2×3 - Jumbo)</option>
+                        <option value="8">8 Label (2×4 - Sangat Besar)</option>
+                        <option value="10">10 Label (2×5 - Besar)</option>
+                        <option value="12">12 Label (2×6 - Standar 7×5cm)</option>
+                        <option value="16">16 Label (2×8 - Kompak)</option>
+                        <option value="24">24 Label (3×8 - Padat)</option>
                       </>
                     )}
                     {standaloneStikerPaperSize === "f4" && (
                       <>
-                        <option value="6">6 Label (2x3 - Jumbo)</option>
-                        <option value="8">8 Label (2x4 - Sangat Besar)</option>
-                        <option value="10">10 Label (2x5 - Besar)</option>
-                        <option value="14">14 Label (2x7 - Standar Folio)</option>
-                        <option value="18">18 Label (2x9 - Sedang)</option>
-                        <option value="28">28 Label (3x10 - Padat)</option>
+                        <option value="6">6 Label (2×3 - Jumbo)</option>
+                        <option value="8">8 Label (2×4 - Sangat Besar)</option>
+                        <option value="10">10 Label (2×5 - Besar)</option>
+                        <option value="14">14 Label (2×7 - Standar Folio)</option>
+                        <option value="18">18 Label (2×9 - Sedang)</option>
+                        <option value="28">28 Label (3×10 - Padat)</option>
                       </>
                     )}
                     {standaloneStikerPaperSize === "a3" && (
                       <>
-                        <option value="8">8 Label (2x4 - Super Jumbo)</option>
-                        <option value="12">12 Label (3x4 - Sangat Besar)</option>
-                        <option value="16">16 Label (2x8 - Besar)</option>
-                        <option value="24">24 Label (3x8 - Standar A3)</option>
-                        <option value="32">32 Label (4x8 - Padat)</option>
-                        <option value="48">48 Label (4x12 - Maksimal)</option>
+                        <option value="8">8 Label (2×4 - Super Jumbo)</option>
+                        <option value="12">12 Label (3×4 - Sangat Besar)</option>
+                        <option value="16">16 Label (2×8 - Besar)</option>
+                        <option value="24">24 Label (3×8 - Standar A3)</option>
+                        <option value="32">32 Label (4×8 - Padat)</option>
+                        <option value="48">48 Label (4×12 - Maksimal)</option>
                       </>
                     )}
                   </select>
                 </div>
 
                 {standaloneStikerTemplate === "se2026" && (
-                  <div className="space-y-1 sm:col-span-2">
-                    <label className="text-[11px] font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-medium text-foreground block mb-1">
                       Format Cetak Segel SE
                     </label>
                     <select
@@ -705,11 +674,11 @@ export default function StikerTab({
                       onChange={(e) =>
                         setStandaloneStikerSEPairMode(e.target.value as "pair" | "left_only" | "right_only")
                       }
-                      className="w-full p-2 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a] cursor-pointer"
+                      className={`${inputCls} bg-card cursor-pointer`}
                     >
-                      <option value="pair">Pasangan Segel (Kiri Jam Batas & Kanan Edukasi Berdampingan)</option>
+                      <option value="pair">Pasangan Segel (Kiri Jam Batas &amp; Kanan Edukasi)</option>
                       <option value="left_only">Semua Segel Kiri (Jam Batas Konsumsi)</option>
-                      <option value="right_only">Semua Segel Kanan (Edukasi & Pengaduan)</option>
+                      <option value="right_only">Semua Segel Kanan (Edukasi &amp; Pengaduan)</option>
                     </select>
                   </div>
                 )}
@@ -718,62 +687,63 @@ export default function StikerTab({
 
             {/* Tanggal & Jam Batas */}
             <div
-              className={`grid gap-2 pt-2 border-t border-[#e4e7ec] dark:border-gray-700 ${
+              className={`grid gap-2.5 pt-2.5 border-t border-border ${
                 standaloneStikerTemplate === "grozziie"
                   ? "grid-cols-1 sm:grid-cols-2"
                   : "grid-cols-1 sm:grid-cols-3"
               }`}
             >
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                   Tanggal
                 </label>
                 <input
                   type="date"
                   value={standaloneStikerTanggal}
                   onChange={(e) => setStandaloneStikerTanggal(e.target.value)}
-                  className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a]"
+                  className={inputCls}
                 />
               </div>
               {standaloneStikerTemplate !== "grozziie" && (
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-[#667085] dark:text-gray-400 uppercase tracking-wider">
+                <div>
+                  <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                     Selesai Produksi
                   </label>
                   <input
                     type="time"
                     value={standaloneStikerJamSelesai}
                     onChange={(e) => setStandaloneStikerJamSelesai(e.target.value)}
-                    className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a]"
+                    className={inputCls}
                   />
                 </div>
               )}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-[#f04438] uppercase tracking-wider">
+              <div>
+                <label className="text-[11px] font-semibold text-error block mb-1">
                   Batas Konsumsi
                 </label>
                 <input
                   type="time"
                   value={standaloneStikerJamBatas}
                   onChange={(e) => setStandaloneStikerJamBatas(e.target.value)}
-                  className="w-full p-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a]"
+                  className={inputCls}
                 />
               </div>
             </div>
-          </div>
+          </CardBox>
 
-          {/* KONTROL KHUSUS: Template SE 2026 & Grozziie (Kotak Pengaduan & Wilayah) */}
+          {/* 3A. Kontrol Khusus SE 2026 & Grozziie */}
           {(standaloneStikerTemplate === "se2026" || standaloneStikerTemplate === "grozziie") && (
-            <div className="p-4 sm:p-5 bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 rounded-xl shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-[#e4e7ec] dark:border-gray-700 pb-2">
-                <h4 className="text-xs font-bold text-[#12b76a] uppercase tracking-wide flex items-center gap-1.5">
-                  <span>Informasi Segel & Pengaduan SPPG</span>
+            <CardBox className="p-4 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-border">
+                <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <Icon icon="solar:phone-calling-linear" width={15} height={15} className="text-success" />
+                  Informasi Segel &amp; Pengaduan SPPG
                 </h4>
-                <span className="text-[10px] text-[#667085] dark:text-gray-400">Auto dari referensi SPPG</span>
+                <span className="text-[10px] text-muted-foreground">Auto dari SPPG</span>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
+              <div>
+                <label className="text-xs font-medium text-foreground block mb-1">
                   Keterangan Wilayah / Pelayanan (Kop Kiri)
                 </label>
                 <input
@@ -781,77 +751,59 @@ export default function StikerTab({
                   value={standaloneStikerSubWilayah}
                   onChange={(e) => setStandaloneStikerSubWilayah(e.target.value)}
                   placeholder="Contoh: Kawasan Pelayanan Mandiri"
-                  className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none focus:border-[#bac8f3]"
+                  className={inputCls}
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
-                  Nomor Telepon / WhatsApp Pengaduan (Segel Kanan)
+              <div>
+                <label className="text-xs font-medium text-foreground block mb-1">
+                  Nomor WhatsApp Pengaduan (Segel Kanan)
                 </label>
                 <input
                   type="text"
                   value={standaloneStikerWaPengaduan}
                   onChange={(e) => setStandaloneStikerWaPengaduan(e.target.value)}
                   placeholder="Contoh: 081234567890"
-                  className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none focus:border-[#bac8f3]"
+                  className={inputCls}
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
-                    Akun Instagram
-                  </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">Instagram</label>
                   <input
                     type="text"
                     value={standaloneStikerInstagram}
                     onChange={(e) => setStandaloneStikerInstagram(e.target.value)}
                     placeholder="sppg_official"
-                    className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none focus:border-[#bac8f3]"
+                    className={inputCls}
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#344054] dark:text-gray-300 uppercase tracking-wider">
-                    Akun TikTok
-                  </label>
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">TikTok</label>
                   <input
                     type="text"
                     value={standaloneStikerTiktok}
                     onChange={(e) => setStandaloneStikerTiktok(e.target.value)}
                     placeholder="sppg_official"
-                    className="w-full p-2 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-200 outline-none focus:border-[#bac8f3]"
+                    className={inputCls}
                   />
                 </div>
               </div>
-
-              {/* Tips Cetak di Android & iOS */}
-              {standaloneStikerTemplate === "grozziie" && (
-                <div className="p-3 bg-[#f9fafb] dark:bg-gray-900 border-l-[0.25rem] border-l-[#12b76a] border border-[#e4e7ec] dark:border-gray-700 rounded-xl text-xs text-[#344054] dark:text-gray-300 leading-relaxed mt-2 space-y-1.5 shadow-sm">
-                  <div className="font-bold text-[#12b76a] flex items-center gap-1.5">
-                    <span>💡 Tips Koneksi Printer Thermal Grozziie:</span>
-                  </div>
-                  <ul className="list-disc list-inside space-y-1 text-[11px] text-[#667085] dark:text-gray-400">
-                    <li>Gunakan tombol <strong>Direct Print Bluetooth</strong> di browser Chrome Android/PC untuk cetak instan tanpa dialog.</li>
-                    <li>Pastikan Bluetooth perangkat aktif dan printer dalam keadaan menyala (pairing jika diminta).</li>
-                    <li>Bila posisi teks sedikit bergeser, gunakan slider offset X/Y di atas untuk menyelaraskan.</li>
-                  </ul>
-                </div>
-              )}
-            </div>
+            </CardBox>
           )}
 
-          {/* KONTROL KHUSUS: Template Klasik (Tabel Kandungan Gizi) */}
+          {/* 3B. Kontrol Khusus Klasik (Tabel Gizi) */}
           {standaloneStikerTemplate === "classic" && (
-            <div className="p-4 sm:p-5 bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 rounded-xl shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-[#e4e7ec] dark:border-gray-700 pb-2">
-                <h4 className="text-xs font-bold text-[#0e357a] uppercase tracking-wide">Kandungan Gizi Label</h4>
+            <CardBox className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
+                <h4 className="text-xs font-semibold text-foreground">Kandungan Gizi Label</h4>
                 <select
                   value={standaloneStikerMode}
                   onChange={(e) =>
                     setStandaloneStikerMode(e.target.value as "all_besar" | "all_kecil" | "split")
                   }
-                  className="p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-xs font-bold text-[#0e357a]"
+                  className="h-8 rounded-md border border-border bg-card px-2 text-xs font-medium text-primary outline-none focus:border-primary"
                 >
                   <option value="all_besar">Semua Porsi Besar</option>
                   <option value="all_kecil">Semua Porsi Kecil</option>
@@ -859,143 +811,107 @@ export default function StikerTab({
                 </select>
               </div>
 
+              {standaloneStikerMode === "split" && (
+                <div className="flex items-center justify-between gap-3 rounded-md bg-lightprimary px-3 py-2 text-xs">
+                  <span className="font-medium text-primary">
+                    Jumlah Label Porsi Besar (dari {standaloneStikerCapacity}):
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={standaloneStikerCapacity}
+                    value={standaloneStikerCountBesar}
+                    onChange={(e) =>
+                      setStandaloneStikerCountBesar(
+                        Math.min(standaloneStikerCapacity, Math.max(0, parseInt(e.target.value) || 0))
+                      )
+                    }
+                    className="h-7 w-16 rounded border border-border bg-card px-2 text-center font-semibold text-foreground outline-none"
+                  />
+                </div>
+              )}
+
               {/* Porsi Besar Grid */}
               <div className="space-y-1.5">
-                <span className="text-xs font-bold text-[#0e357a] uppercase block">Porsi Besar:</span>
+                <span className="text-[11px] font-semibold text-primary block">Porsi Besar</span>
                 <div className="grid grid-cols-5 gap-1.5">
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziBesar.energi}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziBesar({ ...standaloneStikerGiziBesar, energi: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Energi"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziBesar.protein}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziBesar({ ...standaloneStikerGiziBesar, protein: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Prot"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziBesar.lemak}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziBesar({ ...standaloneStikerGiziBesar, lemak: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Lemak"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziBesar.karbohidrat}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziBesar({ ...standaloneStikerGiziBesar, karbohidrat: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Karbo"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziBesar.serat}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziBesar({ ...standaloneStikerGiziBesar, serat: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Serat"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
+                  {(
+                    [
+                      ["energi", "Energi"],
+                      ["protein", "Prot"],
+                      ["lemak", "Lemak"],
+                      ["karbohidrat", "Karbo"],
+                      ["serat", "Serat"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <div key={field}>
+                      <span className="text-[10px] text-muted-foreground block text-center mb-0.5">{label}</span>
+                      <input
+                        type="text"
+                        value={standaloneStikerGiziBesar[field]}
+                        onChange={(e) =>
+                          setStandaloneStikerGiziBesar({ ...standaloneStikerGiziBesar, [field]: e.target.value })
+                        }
+                        onFocus={(e) => e.target.select()}
+                        className="h-8 w-full rounded-md border border-border bg-muted/40 px-1 text-center text-[11px] font-semibold text-foreground outline-none focus:border-primary"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
 
               {/* Porsi Kecil Grid */}
-              <div className="space-y-1.5 pt-1.5 border-t border-[#e4e7ec] dark:border-gray-700">
-                <span className="text-xs font-bold text-[#12b76a] uppercase block">Porsi Kecil:</span>
+              <div className="space-y-1.5 pt-2 border-t border-border">
+                <span className="text-[11px] font-semibold text-success block">Porsi Kecil</span>
                 <div className="grid grid-cols-5 gap-1.5">
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziKecil.energi}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziKecil({ ...standaloneStikerGiziKecil, energi: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Energi"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziKecil.protein}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziKecil({ ...standaloneStikerGiziKecil, protein: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Prot"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziKecil.lemak}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziKecil({ ...standaloneStikerGiziKecil, lemak: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Lemak"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziKecil.karbohidrat}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziKecil({ ...standaloneStikerGiziKecil, karbohidrat: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Karbo"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
-                  <input
-                    type="text"
-                    value={standaloneStikerGiziKecil.serat}
-                    onChange={(e) =>
-                      setStandaloneStikerGiziKecil({ ...standaloneStikerGiziKecil, serat: e.target.value })
-                    }
-                    onFocus={(e) => e.target.select()}
-                    placeholder="Serat"
-                    className="w-full p-1 bg-[#f9fafb] dark:bg-gray-900 border border-[#d0d5dd] dark:border-gray-700 rounded-xl text-[11px] text-center font-bold text-[#344054] dark:text-gray-200"
-                  />
+                  {(
+                    [
+                      ["energi", "Energi"],
+                      ["protein", "Prot"],
+                      ["lemak", "Lemak"],
+                      ["karbohidrat", "Karbo"],
+                      ["serat", "Serat"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <div key={field}>
+                      <span className="text-[10px] text-muted-foreground block text-center mb-0.5">{label}</span>
+                      <input
+                        type="text"
+                        value={standaloneStikerGiziKecil[field]}
+                        onChange={(e) =>
+                          setStandaloneStikerGiziKecil({ ...standaloneStikerGiziKecil, [field]: e.target.value })
+                        }
+                        onFocus={(e) => e.target.select()}
+                        className="h-8 w-full rounded-md border border-border bg-muted/40 px-1 text-center text-[11px] font-semibold text-foreground outline-none focus:border-primary"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
+            </CardBox>
           )}
         </div>
 
         {/* Right Column: Live Sheet Preview (7 Cols) */}
-        <div className="xl:col-span-7 bg-white dark:bg-gray-800 border border-[#e4e7ec] dark:border-gray-700 p-5 rounded-xl shadow-sm space-y-3 sticky top-24">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-[#0e357a] uppercase tracking-wide flex items-center gap-2">
-              <Printer size={15} />
+        <CardBox className="xl:col-span-7 p-4 space-y-3 sticky top-[86px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border">
+            <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Icon icon="solar:eye-linear" width={16} height={16} className="text-primary" />
               <span>
                 {standaloneStikerTemplate === "grozziie"
                   ? `Pratinjau Label Grozziie (${standaloneGrozziieWidth}×${standaloneGrozziieHeight} mm)`
                   : `Pratinjau Lembar ${standaloneStikerPaperSize.toUpperCase()} (${standaloneStikerCapacity} Label)`}
               </span>
             </h4>
-            <span className="text-[11px] text-[#12b76a] font-bold">
+            <Badge color="success">
               {standaloneStikerTemplate === "grozziie"
-                ? "Format Segel Roll (Kiri & Kanan)"
+                ? "Segel Roll Kiri & Kanan"
                 : standaloneStikerTemplate === "se2026"
                 ? "Template SE BGN 2026"
                 : "Template Klasik"}
-            </span>
+            </Badge>
           </div>
-          <div className="p-3 bg-[#f9fafb] dark:bg-gray-900 rounded-xl border border-[#e4e7ec] dark:border-gray-700 flex justify-center shadow-inner">
+          <div className="p-3 rounded-[7px] border border-border bg-muted/40 overflow-x-auto flex justify-center">
             <StickerPreview
               templateType={standaloneStikerTemplate}
               paperSize={standaloneStikerPaperSize}
@@ -1019,7 +935,7 @@ export default function StikerTab({
               igPengaduan={standaloneStikerInstagram}
             />
           </div>
-        </div>
+        </CardBox>
       </div>
     </div>
   );

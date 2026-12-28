@@ -1,26 +1,26 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Calendar, ChevronDown, LogOut, Menu, Moon, Search, Sun, X } from "lucide-react";
+import { Icon } from "@iconify/react";
 import { useSidebar } from "@/context/SidebarContext";
 import { useTheme } from "@/context/ThemeContext";
 import { usePeriod } from "@/context/PeriodContext";
 import type { DashboardTab } from "@/types/dashboard";
 
 const QUICK_TABS: { id: DashboardTab; label: string; group: string }[] = [
-  { id: "dashboard", label: "Dashboard Utama", group: "Menu Utama" },
-  { id: "laporan", label: "Input Laporan Harian", group: "Menu Utama" },
-  { id: "mingguan", label: "Laporan Mingguan", group: "Menu Utama" },
-  { id: "riwayat", label: "Riwayat Laporan", group: "Menu Utama" },
-  { id: "menu", label: "Menu Planner (Ahli Gizi)", group: "Perencanaan & Dapur" },
-  { id: "po", label: "Preorder Bahan Baku (PO)", group: "Perencanaan & Dapur" },
-  { id: "operasional", label: "Operasional Dapur & Mutu", group: "Perencanaan & Dapur" },
-  { id: "stok", label: "Manajemen Stok & Kartu Stok", group: "Perencanaan & Dapur" },
-  { id: "stiker", label: "Cetak Stiker Ompreng", group: "Perencanaan & Dapur" },
-  { id: "penerima", label: "Data Penerima Manfaat", group: "Penerima & SDM" },
-  { id: "absensi", label: "Absensi Relawan & Ompreng", group: "Penerima & SDM" },
-  { id: "keuangan", label: "Keuangan, BKU, LPDH & Payroll", group: "Penerima & SDM" },
-  { id: "rekap", label: "Rekap Distribusi", group: "Penerima & SDM" },
+  { id: "dashboard", label: "Dashboard Utama", group: "Home" },
+  { id: "laporan", label: "Input Laporan Harian", group: "Home" },
+  { id: "mingguan", label: "Laporan Mingguan", group: "Home" },
+  { id: "riwayat", label: "Riwayat Laporan", group: "Home" },
+  { id: "menu", label: "Menu Planner (Ahli Gizi)", group: "Dapur & Logistik" },
+  { id: "po", label: "Preorder Bahan Baku (PO)", group: "Dapur & Logistik" },
+  { id: "operasional", label: "Operasional Dapur", group: "Dapur & Logistik" },
+  { id: "stok", label: "Manajemen Stok", group: "Dapur & Logistik" },
+  { id: "stiker", label: "Cetak Stiker Ompreng", group: "Dapur & Logistik" },
+  { id: "penerima", label: "Data Penerima Manfaat", group: "Penerima & Keuangan" },
+  { id: "absensi", label: "Absensi Relawan & Ompreng", group: "Penerima & Keuangan" },
+  { id: "keuangan", label: "Keuangan, BKU, LPDH & Triwulan", group: "Penerima & Keuangan" },
+  { id: "rekap", label: "Rekap Distribusi", group: "Penerima & Keuangan" },
   { id: "sistem", label: "Manajemen Sistem, SPPG & Periode", group: "Sistem" },
   { id: "pengaturan", label: "Pengaturan Sistem & AI", group: "Sistem" },
 ];
@@ -39,25 +39,9 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [isSticky, setIsSticky] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setUserMenuOpen(false);
-      }
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setUserMenuOpen(false);
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, []);
 
   const handleToggle = () => {
     if (typeof window !== "undefined" && window.innerWidth >= 1024) {
@@ -73,9 +57,22 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
         event.preventDefault();
         inputRef.current?.focus();
       }
+      if (event.key === "Escape") setUserMenuOpen(false);
     };
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleScroll = () => setIsSticky(window.scrollY > 24);
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("scroll", handleScroll);
+    };
   }, []);
 
   const filteredTabs = searchQuery.trim()
@@ -87,23 +84,30 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
     : [];
 
   return (
-    <header className="sticky top-0 z-30 flex h-[70px] w-full border-b border-gray-200 bg-white/95 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 print:hidden">
+    <header
+      className={`sticky top-0 z-30 flex h-[70px] w-full transition-shadow duration-200 print:hidden ${
+        isSticky ? "bg-background shadow-md" : "bg-background"
+      }`}
+    >
       <div className="flex grow items-center justify-between gap-4 px-4 sm:px-6">
-        {/* Left: Sidebar Toggle + Quick Search */}
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+        {/* Left: Toggle + Search */}
+        <div className="flex items-center gap-2 flex-1 min-w-0">
           <button
             type="button"
             onClick={handleToggle}
             aria-label="Toggle Sidebar"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
           >
-            {isMobileOpen ? <X className="w-[18px] h-[18px]" /> : <Menu className="w-[18px] h-[18px]" />}
+            <Icon
+              icon={isMobileOpen ? "solar:close-circle-linear" : "tabler:menu-2"}
+              width={20}
+              height={20}
+            />
           </button>
 
-          {/* Quick Jump Search Bar (TailAdmin Cmd+K style) */}
-          <div className="relative hidden md:block w-full max-w-xs lg:max-w-sm">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-              <Search className="w-4 h-4" />
+          <div className="relative hidden md:block w-full max-w-[280px]">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+              <Icon icon="solar:magnifer-linear" width={18} height={18} />
             </span>
             <input
               ref={inputRef}
@@ -119,8 +123,8 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                   inputRef.current?.blur();
                 }
               }}
-              placeholder="Cari menu atau modul..."
-              className="h-9 w-full rounded-lg border border-gray-200 bg-gray-50/70 pl-9 pr-14 text-xs font-medium text-gray-800 placeholder:text-gray-400 focus:border-brand-300 focus:bg-white focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-white/[0.03] dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-600 transition-all"
+              placeholder="Search..."
+              className="h-9 w-full rounded-md border border-border bg-transparent pl-9 pr-12 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none transition-colors"
             />
             {searchQuery ? (
               <button
@@ -131,18 +135,18 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                   inputRef.current?.focus();
                 }}
                 aria-label="Hapus pencarian"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-gray-400 hover:bg-gray-200/70 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
               >
-                <X className="w-3.5 h-3.5" />
+                <Icon icon="solar:close-circle-linear" width={15} height={15} />
               </button>
             ) : (
-              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-0.5 rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-lightprimary px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                 Ctrl K
               </span>
             )}
 
             {searchFocused && filteredTabs.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900 z-50">
+              <div className="absolute left-0 right-0 top-full mt-2 max-h-72 overflow-y-auto rounded-[7px] border border-border bg-popover p-1.5 shadow-lg z-50">
                 {filteredTabs.map((item) => (
                   <button
                     key={item.id}
@@ -153,10 +157,10 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                       setSearchQuery("");
                       setSearchFocused(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-brand-50 dark:hover:bg-white/5 transition-colors"
+                    className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-xs hover:bg-lightprimary hover:text-primary transition-colors"
                   >
-                    <span className="font-semibold text-gray-800 dark:text-gray-100">{item.label}</span>
-                    <span className="text-[10px] text-gray-400">{item.group}</span>
+                    <span className="font-semibold">{item.label}</span>
+                    <span className="text-[10px] text-muted-foreground">{item.group}</span>
                   </button>
                 ))}
               </div>
@@ -164,19 +168,19 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
           </div>
         </div>
 
-        {/* Right: Global Period Selector + BGN Badge + Theme Toggle + User Profile */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Right: Period + Theme + User Dropdown */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {periods.length > 0 && (
-            <div className="hidden md:flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/70 px-2.5">
-              <Calendar className="w-3.5 h-3.5 text-brand-700 dark:text-bgn-gold shrink-0" />
+            <div className="hidden md:flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-lightprimary/50 px-3">
+              <Icon icon="solar:calendar-linear" width={16} height={16} className="text-primary shrink-0" />
               <select
                 value={activePeriodId}
                 onChange={(e) => setActivePeriodId(e.target.value)}
-                title="Periode Operasional Aktif (Dapur Online)"
-                className="bg-transparent text-xs font-semibold text-gray-800 dark:text-gray-100 outline-none max-w-[175px] cursor-pointer"
+                title="Periode Operasional Aktif"
+                className="bg-transparent text-xs font-semibold text-foreground outline-none max-w-[175px] cursor-pointer"
               >
                 {periods.map((p) => (
-                  <option key={p.id} value={p.id} className="bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100">
+                  <option key={p.id} value={p.id} className="bg-card text-foreground">
                     {p.name}
                   </option>
                 ))}
@@ -188,51 +192,41 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle Dark/Light Mode"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-foreground dark:text-muted-foreground hover:bg-lightprimary hover:text-primary dark:hover:text-primary transition-colors"
             title={theme === "dark" ? "Beralih ke Mode Terang" : "Beralih ke Mode Gelap"}
           >
-            {theme === "dark" ? <Sun className="w-4 h-4 text-bgn-gold" /> : <Moon className="w-4 h-4" />}
+            <Icon
+              icon={theme === "dark" ? "solar:sun-bold-duotone" : "tabler:moon"}
+              width={20}
+              height={20}
+            />
           </button>
 
-          <div className="h-5 w-px bg-gray-200 dark:bg-gray-800 hidden sm:block mx-0.5" />
-
-          {/* User Account Dropdown */}
+          {/* Profile Dropdown (compact circular avatar like TailwindAdmin) */}
           <div ref={userMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setUserMenuOpen((prev) => !prev)}
               aria-expanded={userMenuOpen}
               aria-haspopup="menu"
-              className="flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-gray-100/80 dark:hover:bg-white/5 transition-colors"
+              title={`${userName} — ${userRole}`}
+              className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-lightprimary transition-colors"
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bgn-navy text-bgn-gold font-bold text-xs shadow-theme-xs ring-2 ring-bgn-gold/25">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-white font-semibold text-sm">
                 {(userName || "P").charAt(0).toUpperCase()}
               </div>
-              <div className="hidden sm:block text-left leading-tight max-w-[140px]">
-                <span className="block text-xs font-semibold text-gray-800 dark:text-white/90 truncate">
-                  {userName}
-                </span>
-                <span className="block text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                  {userRole}
-                </span>
-              </div>
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-150 ${
-                  userMenuOpen ? "rotate-180" : ""
-                }`}
-              />
             </button>
 
             {userMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900 z-50"
+                className="absolute right-0 top-full mt-2 w-56 rounded-[7px] border border-border bg-popover p-1.5 shadow-lg z-50"
               >
-                <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800">
-                  <span className="block text-xs font-bold text-gray-800 dark:text-white truncate">
+                <div className="px-3 py-2 border-b border-border">
+                  <span className="block text-xs font-bold text-foreground truncate">
                     {userName}
                   </span>
-                  <span className="block text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                  <span className="block text-[11px] text-muted-foreground truncate">
                     {userRole}
                   </span>
                 </div>
@@ -244,9 +238,9 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                       setUserMenuOpen(false);
                       onLogout();
                     }}
-                    className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-error-600 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10 transition-colors"
+                    className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-error hover:bg-lighterror transition-colors"
                   >
-                    <LogOut className="w-4 h-4" />
+                    <Icon icon="solar:logout-2-linear" width={16} height={16} />
                     <span>Keluar</span>
                   </button>
                 )}

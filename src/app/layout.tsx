@@ -1,14 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { Outfit, Geist_Mono } from "next/font/google";
+import { DM_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import PwaRegister from "@/components/PwaRegister";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { SidebarProvider } from "@/context/SidebarContext";
 import { PeriodProvider } from "@/context/PeriodContext";
 
-const outfit = Outfit({
-  variable: "--font-outfit",
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
   display: "swap",
 });
@@ -25,6 +25,17 @@ export const metadata: Metadata = {
   description:
     "Sistem pelaporan Makanan Bergizi Gratis (MBG) untuk Satuan Pelayanan Pemenuhan Gizi (SPPG)",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/icons/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -33,7 +44,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#071e49",
+  themeColor: "#5d87ff",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -49,18 +60,18 @@ export default function RootLayout({
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${outfit.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${dmSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         {SUPABASE_URL && (
           <link rel="preconnect" href={SUPABASE_URL} />
         )}
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-        <meta name="theme-color" content="#071e49" />
+        <meta name="theme-color" content="#5d87ff" />
         <Script src="/theme-init.js" strategy="beforeInteractive" />
       </head>
       <body
-        className="min-h-full flex flex-col bg-gray-50 dark:bg-gray-900 font-outfit text-gray-800 dark:text-gray-100"
+        className={`${dmSans.className} min-h-full flex flex-col bg-background text-foreground`}
         suppressHydrationWarning
       >
         <ThemeProvider>

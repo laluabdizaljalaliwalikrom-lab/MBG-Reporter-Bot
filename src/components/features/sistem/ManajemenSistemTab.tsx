@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Icon } from "@iconify/react";
 import {
   Briefcase,
   Building2,
-  Calendar,
   Download,
   ExternalLink,
-  History,
   MapPin,
   Package,
   Plus,
@@ -18,7 +17,6 @@ import {
   Trash2,
   Truck,
   UserPlus,
-  Users,
 } from "lucide-react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -545,55 +543,91 @@ export default function ManajemenSistemTab({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageBreadCrumb pageTitle="Manajemen Sistem & RBAC" />
 
-      {/* HEADER & MAIN TABS */}
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-gray-800 dark:text-white">
-            Manajemen Sistem, Pengguna &amp; Periode
-          </h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Kelola staf &amp; relawan, profil SPPG, posisi, peran akses, supplier, periode, dan audit log.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1 gap-1">
-            {[
-              { id: "pengguna", label: "Pengguna & Relawan", icon: <Users className="w-4 h-4" /> },
-              { id: "master", label: "Master", icon: <Building2 className="w-4 h-4" /> },
-              { id: "periode", label: "Daftar Periode", icon: <Calendar className="w-4 h-4" /> },
-              { id: "audit", label: "Audit Trail", icon: <History className="w-4 h-4" /> },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setMainTab(t.id as typeof mainTab)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  mainTab === t.id
-                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
-                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
-                }`}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-              </button>
-            ))}
+      {/* 4 COMPACT PASTEL KPI CARDS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-primary">Staf &amp; Relawan</p>
+            <h4 className="text-lg font-semibold text-primary mt-0.5">
+              {users.length} Orang
+            </h4>
           </div>
-
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            disabled={syncingDapur}
-            startIcon={<RefreshCw className={`w-3.5 h-3.5 ${syncingDapur ? "animate-spin" : ""}`} />}
-            onClick={handleSyncDapurOnline}
-          >
-            {syncingDapur ? "Mengimpor..." : "Import Data Dapur Online"}
-          </Button>
+          <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-primary opacity-80" />
         </div>
+
+        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-secondary">Posisi &amp; Peran</p>
+            <h4 className="text-lg font-semibold text-secondary mt-0.5">
+              {positions.length} / {roles.length}
+            </h4>
+          </div>
+          <Icon icon="solar:shield-keyhole-linear" width={24} height={24} className="text-secondary opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-success">Supplier Terdaftar</p>
+            <h4 className="text-lg font-semibold text-success mt-0.5">
+              {suppliers.length} Mitra
+            </h4>
+          </div>
+          <Icon icon="solar:shop-linear" width={24} height={24} className="text-success opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-warning">Periode Operasional</p>
+            <h4 className="text-lg font-semibold text-warning mt-0.5">
+              {periods.length} Periode
+            </h4>
+          </div>
+          <Icon icon="solar:calendar-mark-linear" width={24} height={24} className="text-warning opacity-80" />
+        </div>
+      </div>
+
+      {/* UNIFIED NAVIGATION & ACTION BAR */}
+      <div className="rounded-[7px] border border-border bg-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex flex-wrap rounded-md bg-muted p-1 gap-1">
+          {[
+            { id: "pengguna", label: "Pengguna & Relawan", icon: "solar:users-group-rounded-linear" },
+            { id: "master", label: "Master", icon: "solar:buildings-2-linear" },
+            { id: "periode", label: "Daftar Periode", icon: "solar:calendar-linear" },
+            { id: "audit", label: "Audit Trail", icon: "solar:history-linear" },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setMainTab(t.id as typeof mainTab)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+                mainTab === t.id
+                  ? "bg-primary text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon icon={t.icon} width={15} height={15} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          disabled={syncingDapur}
+          onClick={handleSyncDapurOnline}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-lightprimary hover:bg-primary hover:text-white px-3 text-xs font-medium text-primary whitespace-nowrap transition-colors disabled:opacity-50 ml-auto"
+        >
+          <Icon
+            icon="solar:refresh-linear"
+            width={14}
+            height={14}
+            className={syncingDapur ? "animate-spin" : ""}
+          />
+          <span>{syncingDapur ? "Mengimpor..." : "Import Dapur Online"}</span>
+        </button>
       </div>
 
       {/* ════════════════════════════════════════════════════════════════ */}
@@ -634,14 +668,14 @@ export default function ManajemenSistemTab({
             </div>
           }
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
-            <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+            <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setPenggunaSubTab("staf")}
                 className={`px-3 py-1.5 rounded-md ${
                   penggunaSubTab === "staf"
-                    ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                    ? "bg-primary text-white"
                     : "text-gray-500"
                 }`}
               >
@@ -652,7 +686,7 @@ export default function ManajemenSistemTab({
                 onClick={() => setPenggunaSubTab("relawan")}
                 className={`px-3 py-1.5 rounded-md ${
                   penggunaSubTab === "relawan"
-                    ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                    ? "bg-primary text-white"
                     : "text-gray-500"
                 }`}
               >
@@ -668,13 +702,13 @@ export default function ManajemenSistemTab({
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
                   placeholder="Cari nama atau email..."
-                  className="h-9 pl-8 pr-3 w-52 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                  className="h-9 pl-8 pr-3 w-52 rounded-lg border border-border bg-transparent text-xs outline-none"
                 />
               </div>
               <select
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
-                className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
               >
                 <option value="">All peran</option>
                 {roles.map((r) => (
@@ -689,14 +723,14 @@ export default function ManajemenSistemTab({
           {showUserForm && (
             <form
               onSubmit={handleSaveUser}
-              className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
+              className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
             >
               <input
                 required
                 placeholder="Nama Lengkap *"
                 value={userForm.nama_lengkap}
                 onChange={(e) => setUserForm({ ...userForm, nama_lengkap: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               />
               <input
                 required
@@ -704,7 +738,7 @@ export default function ManajemenSistemTab({
                 placeholder="Alamat Email *"
                 value={userForm.email}
                 onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               />
               <input
                 required
@@ -712,12 +746,12 @@ export default function ManajemenSistemTab({
                 placeholder="Kata Sandi *"
                 value={userForm.password}
                 onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               />
               <select
                 value={userForm.position_id}
                 onChange={(e) => setUserForm({ ...userForm, position_id: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               >
                 <option value="">-- Posisi / Jabatan (Opsional) --</option>
                 {positions.map((p) => (
@@ -729,7 +763,7 @@ export default function ManajemenSistemTab({
               <select
                 value={userForm.role_name}
                 onChange={(e) => setUserForm({ ...userForm, role_name: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               >
                 {roles.map((r) => (
                   <option key={r.id} value={r.nama_role}>
@@ -748,10 +782,10 @@ export default function ManajemenSistemTab({
             </form>
           )}
 
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+          <div className="overflow-x-auto rounded-[7px] border border-border">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                   <th className="px-4 py-3">Nama Lengkap</th>
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">
@@ -761,15 +795,15 @@ export default function ManajemenSistemTab({
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-border">
                 {displayedUsers.map((u) => {
                   const pos = u.position_id ? posMap.get(u.position_id) : null;
                   return (
-                    <tr key={u.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
-                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                    <tr key={u.id} className="hover:bg-lightprimary/40">
+                      <td className="px-4 py-3 font-semibold text-foreground">
                         {u.nama_lengkap}
                       </td>
-                      <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-300">
+                      <td className="px-4 py-3 font-mono text-muted-foreground">
                         {u.email}
                       </td>
                       <td className="px-4 py-3">
@@ -777,7 +811,7 @@ export default function ManajemenSistemTab({
                           <Badge color="primary">{u.role_name}</Badge>
                         ) : pos ? (
                           <div>
-                            <span className="font-semibold text-gray-800 dark:text-white">
+                            <span className="font-semibold text-foreground">
                               {pos.nama_jabatan}
                             </span>
                             <span className="block text-[11px] text-gray-500 font-mono">
@@ -797,7 +831,7 @@ export default function ManajemenSistemTab({
                         <button
                           type="button"
                           onClick={() => handleDeleteUser(u.id)}
-                          className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                          className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
                           title="Hapus"
                         >
                           <Trash2 size={13} />
@@ -836,10 +870,10 @@ export default function ManajemenSistemTab({
                 key={m.id}
                 type="button"
                 onClick={() => setMasterSubTab(m.id as typeof masterSubTab)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] text-xs font-semibold border transition-colors ${
                   masterSubTab === m.id
-                    ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
+                    ? "bg-primary text-white border-primary dark:border-brand-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-muted dark:text-gray-300 dark:border-gray-800"
                 }`}
               >
                 {m.icon}
@@ -853,7 +887,7 @@ export default function ManajemenSistemTab({
               title="Profil SPPG"
               desc="Identitas yayasan, struktur pejabat SPPG, dan alamat geofencing absensi."
               actions={
-                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                   {[
                     { id: "identitas", label: "Identitas" },
                     { id: "struktur", label: "Struktur" },
@@ -865,7 +899,7 @@ export default function ManajemenSistemTab({
                       onClick={() => setSppgSubTab(s.id as typeof sppgSubTab)}
                       className={`px-3 py-1.5 rounded-md ${
                         sppgSubTab === s.id
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -885,7 +919,7 @@ export default function ManajemenSistemTab({
                       <input
                         value={currentSppg.sppg_code || ""}
                         onChange={(e) => updateSppgField({ sppg_code: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-bold"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono font-bold"
                       />
                     </div>
                     <div>
@@ -896,7 +930,7 @@ export default function ManajemenSistemTab({
                         required
                         value={currentSppg.nama_sppg}
                         onChange={(e) => updateSppgField({ nama_sppg: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-semibold"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-semibold"
                       />
                     </div>
                     <div>
@@ -906,7 +940,7 @@ export default function ManajemenSistemTab({
                       <input
                         value={currentSppg.yayasan_name || ""}
                         onChange={(e) => updateSppgField({ yayasan_name: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
@@ -916,7 +950,7 @@ export default function ManajemenSistemTab({
                       <input
                         value={currentSppg.yayasan_leader || ""}
                         onChange={(e) => updateSppgField({ yayasan_leader: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
@@ -926,7 +960,7 @@ export default function ManajemenSistemTab({
                       <input
                         value={currentSppg.bank_account_no || ""}
                         onChange={(e) => updateSppgField({ bank_account_no: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
                       />
                     </div>
                   </div>
@@ -941,7 +975,7 @@ export default function ManajemenSistemTab({
                       <input
                         value={currentSppg.kepala_sppg}
                         onChange={(e) => updateSppgField({ kepala_sppg: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
@@ -951,7 +985,7 @@ export default function ManajemenSistemTab({
                       <input
                         value={currentSppg.akuntan || ""}
                         onChange={(e) => updateSppgField({ akuntan: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
@@ -966,7 +1000,7 @@ export default function ManajemenSistemTab({
                             pengawas_gizi: e.target.value,
                           })
                         }
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                     </div>
                   </div>
@@ -982,7 +1016,7 @@ export default function ManajemenSistemTab({
                         rows={2}
                         value={currentSppg.address_street || ""}
                         onChange={(e) => updateSppgField({ address_street: e.target.value })}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -990,31 +1024,31 @@ export default function ManajemenSistemTab({
                         placeholder="Provinsi"
                         value={currentSppg.address_province || ""}
                         onChange={(e) => updateSppgField({ address_province: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                       <input
                         placeholder="Kabupaten / Kota"
                         value={currentSppg.address_city || ""}
                         onChange={(e) => updateSppgField({ address_city: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                       <input
                         placeholder="Kecamatan"
                         value={currentSppg.address_district || ""}
                         onChange={(e) => updateSppgField({ address_district: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                       <input
                         placeholder="Desa / Kelurahan"
                         value={currentSppg.address_village || ""}
                         onChange={(e) => updateSppgField({ address_village: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                       <input
                         placeholder="Kode Pos"
                         value={currentSppg.address_postal_code || ""}
                         onChange={(e) => updateSppgField({ address_postal_code: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
                       />
                       <input
                         type="number"
@@ -1022,7 +1056,7 @@ export default function ManajemenSistemTab({
                         placeholder="Latitude"
                         value={currentSppg.latitude ?? ""}
                         onChange={(e) => updateSppgField({ latitude: Number(e.target.value) })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
                       />
                       <input
                         type="number"
@@ -1030,14 +1064,14 @@ export default function ManajemenSistemTab({
                         placeholder="Longitude"
                         value={currentSppg.longitude ?? ""}
                         onChange={(e) => updateSppgField({ longitude: Number(e.target.value) })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
                       />
                       <input
                         type="number"
                         placeholder="Radius Absensi (Meter)"
                         value={currentSppg.geofence_radius ?? 40}
                         onChange={(e) => updateSppgField({ geofence_radius: Number(e.target.value) })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono"
+                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
                       />
                     </div>
 
@@ -1056,7 +1090,7 @@ export default function ManajemenSistemTab({
                           href={`https://maps.google.com/?q=${currentSppg.latitude},${currentSppg.longitude}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-bgn-gold hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span>Buka Google Maps</span>
@@ -1066,7 +1100,7 @@ export default function ManajemenSistemTab({
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-gray-100 dark:border-gray-800">
+                <div className="pt-3 border-t border-border">
                   <Button
                     type="submit"
                     variant="primary"
@@ -1086,7 +1120,7 @@ export default function ManajemenSistemTab({
               title={`Master Stok (${masterTotal.toLocaleString("id-ID")} Item)`}
               desc="Katalog lengkap Bahan Baku (SIPGN) dan Barang Operasional sesuai Dapur Online."
               actions={
-                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => {
@@ -1095,7 +1129,7 @@ export default function ManajemenSistemTab({
                     }}
                     className={`px-3 py-1.5 rounded-md ${
                       masterStokType === "bahan_baku"
-                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        ? "bg-primary text-white"
                         : "text-gray-500"
                     }`}
                   >
@@ -1109,7 +1143,7 @@ export default function ManajemenSistemTab({
                     }}
                     className={`px-3 py-1.5 rounded-md ${
                       masterStokType === "operasional"
-                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        ? "bg-primary text-white"
                         : "text-gray-500"
                     }`}
                   >
@@ -1129,7 +1163,7 @@ export default function ManajemenSistemTab({
                       setMasterPage(1);
                     }}
                     placeholder="Cari kode atau nama item..."
-                    className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                    className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                   />
                 </div>
 
@@ -1142,7 +1176,7 @@ export default function ManajemenSistemTab({
                         setMasterSubKelompok("");
                         setMasterPage(1);
                       }}
-                      className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                     >
                       <option value="">Semua kelompok</option>
                       {(masterFilters.kelompokList || []).map((k) => (
@@ -1157,7 +1191,7 @@ export default function ManajemenSistemTab({
                         setMasterSubKelompok(e.target.value);
                         setMasterPage(1);
                       }}
-                      className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                      className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                     >
                       <option value="">Semua subkelompok</option>
                       {(masterFilters.subKelompokList || []).map((sk) => (
@@ -1174,7 +1208,7 @@ export default function ManajemenSistemTab({
                       setMasterKategori(e.target.value);
                       setMasterPage(1);
                     }}
-                    className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                    className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                   >
                     <option value="">Semua Kategori</option>
                     {(masterFilters.kategoriList || []).map((kat) => (
@@ -1186,10 +1220,10 @@ export default function ManajemenSistemTab({
                 )}
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                       <th className="px-4 py-3">Kode</th>
                       <th className="px-4 py-3">
                         {masterStokType === "bahan_baku" ? "Nama Bahan Baku" : "Nama Barang"}
@@ -1210,13 +1244,13 @@ export default function ManajemenSistemTab({
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {stockItems.map((s) => (
-                      <tr key={s.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                      <tr key={s.id} className="hover:bg-lightprimary/40">
                         <td className="px-4 py-2.5 font-mono text-gray-500 whitespace-nowrap">
                           {s.kode}
                         </td>
-                        <td className="px-4 py-2.5 font-semibold text-gray-800 dark:text-white">
+                        <td className="px-4 py-2.5 font-semibold text-foreground">
                           {s.nama || s.nama_barang || "-"}
                         </td>
                         <td className="px-4 py-2.5 uppercase">{s.satuan}</td>
@@ -1270,7 +1304,7 @@ export default function ManajemenSistemTab({
                       setMasterLimit(Number(e.target.value));
                       setMasterPage(1);
                     }}
-                    className="h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs"
+                    className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
                   >
                     {[15, 25, 50, 100].map((n) => (
                       <option key={n} value={n}>
@@ -1329,14 +1363,14 @@ export default function ManajemenSistemTab({
                   value={roleSearch}
                   onChange={(e) => setRoleSearch(e.target.value)}
                   placeholder="Cari peran..."
-                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                 />
               </div>
 
               {showRoleForm && (
                 <form
                   onSubmit={handleSaveRole}
-                  className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 space-y-3"
+                  className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 space-y-3"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
@@ -1344,13 +1378,13 @@ export default function ManajemenSistemTab({
                       placeholder="Nama Peran *"
                       value={roleForm.nama_role}
                       onChange={(e) => setRoleForm({ ...roleForm, nama_role: e.target.value })}
-                      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                      className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                     />
                     <input
                       placeholder="Deskripsi Peran"
                       value={roleForm.deskripsi}
                       onChange={(e) => setRoleForm({ ...roleForm, deskripsi: e.target.value })}
-                      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                      className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1381,16 +1415,16 @@ export default function ManajemenSistemTab({
                 </form>
               )}
 
-              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                       <th className="px-4 py-3">Nama Peran</th>
                       <th className="px-4 py-3">Deskripsi</th>
                       <th className="px-4 py-3">Hak Akses Halaman</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {roles
                       .filter((r) =>
                         !roleSearch.trim()
@@ -1399,7 +1433,7 @@ export default function ManajemenSistemTab({
                       )
                       .map((r) => (
                         <tr key={r.id}>
-                          <td className="px-4 py-3 font-bold text-gray-800 dark:text-white">
+                          <td className="px-4 py-3 font-bold text-foreground">
                             {r.nama_role}
                           </td>
                           <td className="px-4 py-3 text-gray-500">{r.deskripsi || "-"}</td>
@@ -1443,21 +1477,21 @@ export default function ManajemenSistemTab({
                   value={posSearch}
                   onChange={(e) => setPosSearch(e.target.value)}
                   placeholder="Cari posisi..."
-                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                 />
               </div>
 
               {showPosForm && (
                 <form
                   onSubmit={handleSavePosition}
-                  className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+                  className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
                 >
                   <input
                     required
                     placeholder="Nama Posisi *"
                     value={posForm.nama_jabatan}
                     onChange={(e) => setPosForm({ ...posForm, nama_jabatan: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <input
                     type="number"
@@ -1465,13 +1499,13 @@ export default function ManajemenSistemTab({
                     placeholder="Upah Default (Rp)"
                     value={posForm.tarif_harian}
                     onChange={(e) => setPosForm({ ...posForm, tarif_harian: Number(e.target.value) })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
                   />
                   <input
                     placeholder="Kategori (Relawan / Staf)"
                     value={posForm.kategori}
                     onChange={(e) => setPosForm({ ...posForm, kategori: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <Button type="submit" variant="primary" size="sm">
                     Simpan Posisi
@@ -1479,10 +1513,10 @@ export default function ManajemenSistemTab({
                 </form>
               )}
 
-              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                       <th className="px-4 py-3">Kode</th>
                       <th className="px-4 py-3">Nama Posisi / Jabatan</th>
                       <th className="px-4 py-3">Kategori</th>
@@ -1490,7 +1524,7 @@ export default function ManajemenSistemTab({
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {positions
                       .filter((p) =>
                         !posSearch.trim()
@@ -1502,7 +1536,7 @@ export default function ManajemenSistemTab({
                           <td className="px-4 py-3 font-mono text-gray-500">
                             POS-{String(idx + 1).padStart(3, "0")}
                           </td>
-                          <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                          <td className="px-4 py-3 font-semibold text-foreground">
                             {p.nama_jabatan}
                           </td>
                           <td className="px-4 py-3">
@@ -1515,7 +1549,7 @@ export default function ManajemenSistemTab({
                             <button
                               type="button"
                               onClick={() => handleDeletePosition(p.id)}
-                              className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                              className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -1547,26 +1581,26 @@ export default function ManajemenSistemTab({
               {showSupplierForm && (
                 <form
                   onSubmit={handleSaveSupplier}
-                  className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+                  className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
                 >
                   <input
                     required
                     placeholder="Nama Supplier *"
                     value={supForm.nama}
                     onChange={(e) => setSupForm({ ...supForm, nama: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <input
                     placeholder="Telepon"
                     value={supForm.telepon}
                     onChange={(e) => setSupForm({ ...supForm, telepon: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <input
                     placeholder="Alamat"
                     value={supForm.alamat}
                     onChange={(e) => setSupForm({ ...supForm, alamat: e.target.value })}
-                    className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                   />
                   <Button type="submit" variant="primary" size="sm">
                     Simpan Supplier
@@ -1574,10 +1608,10 @@ export default function ManajemenSistemTab({
                 </form>
               )}
 
-              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                       <th className="px-4 py-3">Nama Supplier</th>
                       <th className="px-4 py-3">Telepon</th>
                       <th className="px-4 py-3">Alamat</th>
@@ -1585,10 +1619,10 @@ export default function ManajemenSistemTab({
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {suppliers.map((s) => (
                       <tr key={s.id}>
-                        <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                        <td className="px-4 py-3 font-semibold text-foreground">
                           {s.nama}
                         </td>
                         <td className="px-4 py-3">{s.telepon || "-"}</td>
@@ -1598,7 +1632,7 @@ export default function ManajemenSistemTab({
                           <button
                             type="button"
                             onClick={() => handleDeleteSupplier(s.id)}
-                            className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                            className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -1639,35 +1673,35 @@ export default function ManajemenSistemTab({
               value={periodSearch}
               onChange={(e) => setPeriodSearch(e.target.value)}
               placeholder="Cari periode..."
-              className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+              className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
             />
           </div>
 
           {showPeriodForm && (
             <form
               onSubmit={handleSavePeriod}
-              className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+              className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
             >
               <input
                 required
                 placeholder="Nama Periode (mis. 01 Jan 2027 - 15 Jan 2027)"
                 value={periodForm.name}
                 onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               />
               <input
                 type="date"
                 required
                 value={periodForm.start_date}
                 onChange={(e) => setPeriodForm({ ...periodForm, start_date: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               />
               <input
                 type="date"
                 required
                 value={periodForm.end_date}
                 onChange={(e) => setPeriodForm({ ...periodForm, end_date: e.target.value })}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
               />
               <Button type="submit" variant="primary" size="sm">
                 Simpan Periode
@@ -1675,17 +1709,17 @@ export default function ManajemenSistemTab({
             </form>
           )}
 
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+          <div className="overflow-x-auto rounded-[7px] border border-border">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                   <th className="px-4 py-3">Rentang Periode</th>
                   <th className="px-4 py-3">Tanggal Mulai</th>
                   <th className="px-4 py-3">Tanggal Selesai</th>
                   <th className="px-4 py-3 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-border">
                 {periods
                   .filter((p) =>
                     !periodSearch.trim()
@@ -1694,7 +1728,7 @@ export default function ManajemenSistemTab({
                   )
                   .map((p) => (
                     <tr key={p.id}>
-                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                      <td className="px-4 py-3 font-semibold text-foreground">
                         {p.name}
                       </td>
                       <td className="px-4 py-3">{formatDateShort(p.start_date)}</td>
@@ -1738,14 +1772,14 @@ export default function ManajemenSistemTab({
               value={auditSearch}
               onChange={(e) => setAuditSearch(e.target.value)}
               placeholder="Cari pengguna, aksi, atau keterangan..."
-              className="h-9 w-full pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+              className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
             />
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+          <div className="overflow-x-auto rounded-[7px] border border-border">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                   <th className="px-4 py-3">Waktu</th>
                   <th className="px-4 py-3">Pengguna</th>
                   <th className="px-4 py-3">Aksi</th>
@@ -1753,7 +1787,7 @@ export default function ManajemenSistemTab({
                   <th className="px-4 py-3">Keterangan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-border">
                 {auditLogs
                   .filter((a) =>
                     !auditSearch.trim()
@@ -1772,7 +1806,7 @@ export default function ManajemenSistemTab({
                         <Badge color="primary">{a.action}</Badge>
                       </td>
                       <td className="px-4 py-3 uppercase text-gray-500">{a.module}</td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{a.detail}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{a.detail}</td>
                     </tr>
                   ))}
                 {auditLogs.length === 0 && (

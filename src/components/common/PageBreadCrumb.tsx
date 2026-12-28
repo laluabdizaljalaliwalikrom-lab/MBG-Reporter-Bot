@@ -1,43 +1,26 @@
-import Link from "next/link";
+"use client";
+
 import React from "react";
+import { Icon } from "@iconify/react";
 
 interface BreadcrumbProps {
   pageTitle: string;
 }
 
-const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
+const PageBreadCrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-        {pageTitle}
-      </h2>
-      <nav>
-        <ol className="flex items-center gap-1.5">
-          <li>
-            <Link
-              className="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400"
-              href="/"
-            >
-              Home
-              <svg
-                className="stroke-current rtl:rotate-180"
-                width="17"
-                height="16"
-                viewBox="0 0 17 16"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  d="M6.0765 12.667L10.2432 8.50033L6.0765 4.33366"
-                  stroke=""
-                  strokeWidth="1.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </Link>
+    <div className="mb-1 rounded-[7px] bg-lightsecondary px-6 py-5 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-semibold text-foreground">{pageTitle}</h2>
+      <nav aria-label="Breadcrumb">
+        <ol className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+          <li className="inline-flex items-center gap-1.5">
+            <Icon icon="solar:home-2-linear" className="w-4 h-4" />
+            <span>Dashboard</span>
           </li>
-          <li className="text-sm text-gray-800 dark:text-white/90">
+          <li>
+            <Icon icon="solar:alt-arrow-right-linear" className="w-3.5 h-3.5" />
+          </li>
+          <li className="rounded-md bg-lightprimary px-2.5 py-0.5 text-xs text-primary font-semibold">
             {pageTitle}
           </li>
         </ol>
@@ -46,4 +29,4 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
   );
 };
 
-export default PageBreadcrumb;
+export default PageBreadCrumb;

@@ -15,6 +15,7 @@ import {
   Sun,
   XCircle,
 } from "lucide-react";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import SbCard from "@/components/ui/SbCard";
 import {
   GEMINI_MODEL_SUGGESTIONS,
@@ -105,23 +106,24 @@ export default function SettingsTab({
     text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <PageBreadCrumb pageTitle="Pengaturan" />
       <SbCard
         title="Sistem & Sinkronisasi"
         subtitle="Pengaturan tema tampilan dan sinkronisasi data"
       >
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-muted/40 rounded-[7px] border border-border gap-3">
             <div className="space-y-1 pr-4">
-              <h6 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
+              <h6 className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 {theme === "dark" ? (
-                  <Moon size={14} className="text-[#0e357a]" />
+                  <Moon size={14} className="text-primary" />
                 ) : (
                   <Sun size={14} className="text-amber-500" />
                 )}
                 Tema Tampilan Antarmuka
               </h6>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              <p className="text-[11px] text-muted-foreground">
                 Pilih antara Mode Gelap (Dark Mode) atau Mode Terang (Light
                 Mode) sesuai kenyamanan visual Anda.
               </p>
@@ -134,8 +136,8 @@ export default function SettingsTab({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-all ${
                   theme === "dark"
-                    ? "bg-[#0e357a] text-white shadow-sm"
-                    : "bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border border-[#d0d5dd] dark:border-gray-600 hover:text-gray-900"
+                    ? "bg-primary text-white shadow-sm"
+                    : "bg-card text-muted-foreground border border-border hover:text-gray-900"
                 }`}
               >
                 <Moon size={13} />
@@ -148,8 +150,8 @@ export default function SettingsTab({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-all ${
                   theme === "light"
-                    ? "bg-[#0e357a] text-white shadow-sm"
-                    : "bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border border-[#d0d5dd] dark:border-gray-600 hover:text-gray-900"
+                    ? "bg-primary text-white shadow-sm"
+                    : "bg-card text-muted-foreground border border-border hover:text-gray-900"
                 }`}
               >
                 <Sun size={13} />
@@ -158,13 +160,13 @@ export default function SettingsTab({
             </div>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700">
+          <div className="flex items-center justify-between p-4 bg-muted/40 rounded-[7px] border border-border">
             <div className="space-y-1 pr-4">
-              <h6 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
-                <Bell size={14} className="text-[#0e357a]" />
+              <h6 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Bell size={14} className="text-primary" />
                 Notifikasi Alert Laporan Harian
               </h6>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              <p className="text-[11px] text-muted-foreground">
                 Kirim notifikasi peringatan ketika ada laporan SPPG yang terlambat terkirim.
               </p>
             </div>
@@ -172,7 +174,7 @@ export default function SettingsTab({
               onClick={() => setNotificationsEnabled(!notificationsEnabled)}
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-all duration-200 ${
                 notificationsEnabled
-                  ? "bg-[#0e357a] justify-end"
+                  ? "bg-primary justify-end"
                   : "bg-gray-300 dark:bg-gray-700 justify-start"
               }`}
             >
@@ -180,20 +182,20 @@ export default function SettingsTab({
             </button>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700">
+          <div className="flex items-center justify-between p-4 bg-muted/40 rounded-[7px] border border-border">
             <div className="space-y-1 pr-4">
-              <h6 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
-                <Clock size={14} className="text-[#0e357a]" />
+              <h6 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Clock size={14} className="text-primary" />
                 Sinkronisasi Otomatis Supabase
               </h6>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              <p className="text-[11px] text-muted-foreground">
                 Sinkronisasikan draft laporan secara otomatis ke database cloud setiap 5 menit sekali.
               </p>
             </div>
             <button
               onClick={() => setAutoSync(!autoSync)}
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-all duration-200 ${
-                autoSync ? "bg-[#0e357a] justify-end" : "bg-gray-300 dark:bg-gray-700 justify-start"
+                autoSync ? "bg-primary justify-end" : "bg-gray-300 dark:bg-gray-700 justify-start"
               }`}
             >
               <span className="w-4 h-4 bg-white rounded-full shadow-sm" />
@@ -209,7 +211,7 @@ export default function SettingsTab({
         <div className="space-y-4">
           <form onSubmit={handleSaveGeminiKey} className="space-y-3">
             <div>
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center justify-between">
+              <label className="text-xs font-semibold text-foreground flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Key size={13} className="text-amber-500" />
                   <span>Gemini API Key</span>
@@ -217,7 +219,7 @@ export default function SettingsTab({
                 <button
                   type="button"
                   onClick={() => setShowGeminiKeySecret(!showGeminiKeySecret)}
-                  className="text-[11px] text-[#0e357a] hover:underline transition-colors"
+                  className="text-[11px] text-primary hover:underline transition-colors"
                 >
                   {showGeminiKeySecret ? "Sembunyikan" : "Tampilkan"}
                 </button>
@@ -228,16 +230,16 @@ export default function SettingsTab({
                   value={geminiApiKeyInput}
                   onChange={(e) => setGeminiApiKeyInput(e.target.value)}
                   placeholder="AIzaSy..."
-                  className="w-full bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded px-3 py-2 text-xs text-gray-700 dark:text-gray-200 outline-none font-mono"
+                  className="w-full bg-card border border-border focus:border-primary rounded px-3 py-2 text-xs text-foreground outline-none font-mono"
                 />
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
+              <p className="text-[11px] text-muted-foreground mt-1.5">
                 Dapatkan kunci API gratis di{" "}
                 <a
                   href="https://aistudio.google.com/app/apikey"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[#0e357a] hover:underline"
+                  className="text-primary hover:underline"
                 >
                   Google AI Studio
                 </a>
@@ -258,7 +260,7 @@ export default function SettingsTab({
               <button
                 type="submit"
                 disabled={isSavingGeminiKey}
-                className="flex items-center gap-1.5 px-4 py-2 bg-[#0e357a] hover:bg-[#071e49] text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primaryemphasis text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
               >
                 {isSavingGeminiKey ? (
                   <RefreshCw size={13} className="animate-spin" />
@@ -273,10 +275,10 @@ export default function SettingsTab({
           </form>
 
           {/* ── Model Gemini (chain fallback) ─────────────────────────── */}
-          <form onSubmit={handleSaveGeminiModels} className="space-y-3 pt-3 border-t border-[#e4e7ec] dark:border-gray-700">
+          <form onSubmit={handleSaveGeminiModels} className="space-y-3 pt-3 border-t border-border">
             <div>
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
-                <Sparkles size={13} className="text-[#0e357a]" />
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <Sparkles size={13} className="text-primary" />
                 <span>Model Gemini (urutan fallback)</span>
               </label>
               <input
@@ -284,9 +286,9 @@ export default function SettingsTab({
                 value={geminiModelsInput}
                 onChange={(e) => setGeminiModelsInput(e.target.value)}
                 placeholder="gemini-3.8-flash, gemini-3.5-flash-lite, gemini-3.6-flash"
-                className="w-full mt-1.5 bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 focus:border-[#0e357a] focus:ring-1 focus:ring-[#0e357a] rounded px-3 py-2 text-xs text-gray-700 dark:text-gray-200 outline-none font-mono"
+                className="w-full mt-1.5 bg-card border border-border focus:border-primary rounded px-3 py-2 text-xs text-foreground outline-none font-mono"
               />
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
+              <p className="text-[11px] text-muted-foreground mt-1.5">
                 Pisahkan dengan koma. Model pertama dipakai sebagai utama; bila gagal (429/503/model tidak tersedia), sistem otomatis mencoba model berikutnya. Maksimal 5 model.
               </p>
             </div>
@@ -296,7 +298,7 @@ export default function SettingsTab({
                 type="button"
                 onClick={handleDetectModels}
                 disabled={isDetectingModels}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded text-[11px] font-semibold border border-[#d0d5dd] dark:border-gray-600 hover:border-[#0e357a] hover:text-[#0e357a] transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-card text-muted-foreground rounded text-[11px] font-semibold border border-border hover:border-[#0e357a] hover:text-primary transition-colors disabled:opacity-50"
               >
                 {isDetectingModels ? (
                   <RefreshCw size={12} className="animate-spin" />
@@ -310,7 +312,7 @@ export default function SettingsTab({
                 </span>
               </button>
               {availableModels.length > 0 && (
-                <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                <span className="text-[11px] text-muted-foreground">
                   {availableModels.length} model terdeteksi untuk API key ini
                 </span>
               )}
@@ -327,8 +329,8 @@ export default function SettingsTab({
                     key={id}
                     className={`flex items-center gap-1 rounded border pr-1 transition-colors ${
                       active
-                        ? "bg-[#0e357a] text-white border-[#0e357a]"
-                        : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-[#d0d5dd] dark:border-gray-600"
+                        ? "bg-primary text-white border-[#0e357a]"
+                        : "bg-card text-muted-foreground border-border"
                     }`}
                     title={
                       suggestion?.note ||
@@ -352,7 +354,7 @@ export default function SettingsTab({
                       className={`p-1 rounded transition-colors ${
                         active
                           ? "hover:bg-white/20 text-white"
-                          : "hover:bg-[#0e357a]/10 text-gray-400 hover:text-[#0e357a]"
+                          : "hover:bg-primary/10 text-gray-400 hover:text-primary"
                       }`}
                     >
                       {isTestingModel === id ? (
@@ -386,8 +388,8 @@ export default function SettingsTab({
             )}
 
             {testedModels.length > 0 && (
-              <div className="p-3 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700 space-y-1.5">
-                <h6 className="text-[11px] font-bold text-gray-700 dark:text-gray-200">
+              <div className="p-3 bg-muted/40 rounded-[7px] border border-border space-y-1.5">
+                <h6 className="text-[11px] font-bold text-foreground">
                   Hasil Uji Model
                 </h6>
                 {testedModels.map((result) => (
@@ -395,7 +397,7 @@ export default function SettingsTab({
                     key={result.model}
                     className="flex items-start justify-between gap-3 text-[11px]"
                   >
-                    <span className="font-mono text-gray-600 dark:text-gray-300">
+                    <span className="font-mono text-muted-foreground">
                       {result.model}
                     </span>
                     <span className="flex items-center gap-1.5 text-right">
@@ -442,14 +444,14 @@ export default function SettingsTab({
                 <button
                   type="button"
                   onClick={handleResetGeminiModels}
-                  className="px-3 py-2 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded text-xs font-semibold border border-[#d0d5dd] dark:border-gray-600 hover:border-[#0e357a] transition-colors"
+                  className="px-3 py-2 bg-card text-muted-foreground rounded text-xs font-semibold border border-border hover:border-[#0e357a] transition-colors"
                 >
                   Reset Default
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingGeminiModels}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#0e357a] hover:bg-[#071e49] text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primaryemphasis text-white rounded text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
                 >
                   {isSavingGeminiModels ? (
                     <RefreshCw size={13} className="animate-spin" />
@@ -468,24 +470,24 @@ export default function SettingsTab({
         title="Pengiriman Laporan"
         subtitle="Alur pengiriman laporan harian SPPG"
       >
-        <div className="p-4 bg-[#f9fafb] dark:bg-gray-800/60 rounded border border-[#e4e7ec] dark:border-gray-700 space-y-3">
-          <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
-            Laporan dikirim <span className="font-bold text-gray-900 dark:text-white">manual</span>{" "}
+        <div className="p-4 bg-muted/40 rounded-[7px] border border-border space-y-3">
+          <p className="text-xs text-foreground leading-relaxed">
+            Laporan dikirim <span className="font-bold text-foreground">manual</span>{" "}
             ke grup WhatsApp melalui halaman Dashboard.
           </p>
-          <ol className="list-decimal list-inside text-xs text-gray-600 dark:text-gray-400 space-y-1.5">
+          <ol className="list-decimal list-inside text-xs text-muted-foreground space-y-1.5">
             <li>
-              Buka tab <span className="font-semibold text-gray-800 dark:text-gray-200">Laporan Harian</span>, isi
+              Buka tab <span className="font-semibold text-foreground">Laporan Harian</span>, isi
               form, klik{" "}
-              <span className="font-semibold text-gray-800 dark:text-gray-200">Buat Pratinjau</span>.
+              <span className="font-semibold text-foreground">Buat Pratinjau</span>.
             </li>
             <li>
               Di modal pratinjau, klik{" "}
-              <span className="font-semibold text-gray-800 dark:text-gray-200">Download Poster</span>{" "}
+              <span className="font-semibold text-foreground">Download Poster</span>{" "}
               untuk menyimpan gambar poster.
             </li>
             <li>
-              Klik <span className="font-semibold text-gray-800 dark:text-gray-200">Copy Caption</span>{" "}
+              Klik <span className="font-semibold text-foreground">Copy Caption</span>{" "}
               untuk menyalin teks laporan.
             </li>
             <li>

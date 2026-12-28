@@ -1,19 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Icon } from "@iconify/react";
 import {
-  AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
-  Boxes,
   Calendar,
   CheckCircle2,
   ChefHat,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
   Database,
-  Package,
   Printer,
   RefreshCw,
   Save,
@@ -605,57 +600,94 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
   const lowStockCount = balances.filter((b) => Number(b.qty_saldo) <= Number(b.min_stok || 5)).length;
 
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
+    <div className="space-y-4">
+      <div className="print:hidden space-y-4">
         <PageBreadCrumb pageTitle="Manajemen Stok Gudang" />
 
         {needsMigration && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30 p-4 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-900 dark:text-amber-200">
-              <p className="font-bold">Tabel Manajemen Stok Belum Dimigrasi di Supabase</p>
-              <p className="mt-0.5">
+          <div className="rounded-[7px] border border-warning/30 bg-lightwarning p-3.5 flex items-start gap-3">
+            <Icon icon="solar:danger-triangle-linear" width={20} height={20} className="text-warning shrink-0 mt-0.5" />
+            <div className="text-xs text-foreground">
+              <p className="font-semibold text-warning">Tabel Manajemen Stok Belum Dimigrasi di Supabase</p>
+              <p className="mt-0.5 text-muted-foreground">
                 Jalankan blok SQL <code>mbg_stock_balances</code> &amp; <code>mbg_stock_ledger</code> di <code>schema.sql</code> pada Supabase SQL Editor.
               </p>
             </div>
           </div>
         )}
 
-        {/* HEADER + 2 MAIN TABS (BAHAN BAKU | OPERASIONAL) */}
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold text-gray-800 dark:text-white">
-              Manajemen Stok Gudang
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              Pantau ketersediaan saldo gudang fisik, konfirmasi penerimaan dari supplier, dan kelola sirkulasi bahan logistik.
-            </p>
+        {/* 3 COMPACT PASTEL KPI CARDS (TailwindAdmin style) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-medium text-primary">
+                Total Item ({itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})
+              </p>
+              <h4 className="text-lg font-semibold text-primary mt-0.5">
+                {balances.length.toLocaleString("id-ID")}
+              </h4>
+            </div>
+            <Icon icon="solar:box-linear" width={26} height={26} className="text-primary opacity-80 shrink-0" />
           </div>
 
+          <div
+            className={`rounded-[7px] px-4 py-3 flex items-center justify-between ${
+              lowStockCount > 0 ? "bg-lighterror" : "bg-lightsuccess"
+            }`}
+          >
+            <div>
+              <p className={`text-[11px] font-medium ${lowStockCount > 0 ? "text-error" : "text-success"}`}>
+                Stok Kosong / Kritis
+              </p>
+              <h4 className={`text-lg font-semibold mt-0.5 ${lowStockCount > 0 ? "text-error" : "text-success"}`}>
+                {lowStockCount} Item
+              </h4>
+            </div>
+            <Icon
+              icon={lowStockCount > 0 ? "solar:danger-triangle-linear" : "solar:check-circle-linear"}
+              width={26}
+              height={26}
+              className={`opacity-80 shrink-0 ${lowStockCount > 0 ? "text-error" : "text-success"}`}
+            />
+          </div>
+
+          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-medium text-secondary">Riwayat Mutasi Tercatat</p>
+              <h4 className="text-lg font-semibold text-secondary mt-0.5">
+                {filteredLedgerByType.length.toLocaleString("id-ID")}
+              </h4>
+            </div>
+            <Icon icon="solar:clipboard-list-linear" width={26} height={26} className="text-secondary opacity-80 shrink-0" />
+          </div>
+        </div>
+
+        {/* UNIFIED NAVIGATION BAR: CATEGORY (LEFT) + SUBTABS (RIGHT) */}
+        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
+            <div className="inline-flex rounded-md bg-muted p-1">
               <button
                 type="button"
                 onClick={() => setItemType("bahan_baku")}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
                   itemType === "bahan_baku"
-                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
-                    : "text-gray-600 dark:text-gray-300"
+                    ? "bg-primary text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Package className="w-4 h-4" />
+                <Icon icon="solar:box-linear" width={15} height={15} />
                 <span>Bahan Baku</span>
               </button>
               <button
                 type="button"
                 onClick={() => setItemType("operasional")}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
                   itemType === "operasional"
-                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
-                    : "text-gray-600 dark:text-gray-300"
+                    ? "bg-primary text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Boxes className="w-4 h-4" />
+                <Icon icon="solar:layers-linear" width={15} height={15} />
                 <span>Operasional</span>
               </button>
             </div>
@@ -673,84 +705,28 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
               </Button>
             )}
           </div>
-        </div>
 
-        {/* 3 SUMMARY KPI MINI-CARDS */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-              <Boxes className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-                Total Item ({itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})
-              </span>
-              <span className="text-lg font-bold text-gray-800 dark:text-white">
-                {balances.length.toLocaleString("id-ID")}
-              </span>
-            </div>
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "saldo", label: "Saldo Aktif", icon: "solar:layers-minimalistic-linear" },
+              { id: "masuk", label: "Stok Masuk", icon: "solar:arrow-left-down-linear" },
+              { id: "keluar", label: "Stok Keluar", icon: "solar:arrow-right-up-linear" },
+            ].map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setMainSubTab(st.id as typeof mainSubTab)}
+                className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                  mainSubTab === st.id
+                    ? "bg-lightprimary text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Icon icon={st.icon} width={15} height={15} />
+                <span>{st.label}</span>
+              </button>
+            ))}
           </div>
-
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-            <div
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                lowStockCount > 0
-                  ? "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400"
-                  : "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-bgn-green"
-              }`}
-            >
-              {lowStockCount > 0 ? (
-                <AlertTriangle className="w-5 h-5" />
-              ) : (
-                <CheckCircle2 className="w-5 h-5" />
-              )}
-            </div>
-            <div>
-              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-                Stok Kosong / Kritis
-              </span>
-              <span className="text-lg font-bold text-gray-800 dark:text-white">
-                {lowStockCount} Item
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-4 flex items-center gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-bgn-sky">
-              <ClipboardCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
-                Riwayat Mutasi Tercatat
-              </span>
-              <span className="text-lg font-bold text-gray-800 dark:text-white">
-                {filteredLedgerByType.length.toLocaleString("id-ID")}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3 SUBTABS: SALDO AKTIF | STOK MASUK | STOK KELUAR */}
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { id: "saldo", label: "Saldo Aktif", icon: <Boxes className="w-4 h-4" /> },
-            { id: "masuk", label: "Stok Masuk", icon: <ArrowDownLeft className="w-4 h-4" /> },
-            { id: "keluar", label: "Stok Keluar", icon: <ArrowUpRight className="w-4 h-4" /> },
-          ].map((st) => (
-            <button
-              key={st.id}
-              type="button"
-              onClick={() => setMainSubTab(st.id as typeof mainSubTab)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                mainSubTab === st.id
-                  ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-600"
-                  : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800"
-              }`}
-            >
-              {st.icon}
-              <span>{st.label}</span>
-            </button>
-          ))}
         </div>
 
         {/* ════════════════════════════════════════════════════════════════ */}
@@ -761,7 +737,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
             title={`Saldo Aktif (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
             desc="Pantau stok tersedia, catat penyesuaian fisik (opname), atau cetak kartu stok."
             actions={
-              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                 {[
                   { id: "tersedia", label: "Stok Tersedia" },
                   { id: "opname", label: "Penyesuaian Fisik (Opname)" },
@@ -773,7 +749,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                     onClick={() => setSaldoSubTab(s.id as typeof saldoSubTab)}
                     className={`px-3 py-1.5 rounded-md transition-colors ${
                       saldoSubTab === s.id
-                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        ? "bg-primary text-white"
                         : "text-gray-500"
                     }`}
                   >
@@ -797,7 +773,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                           ? "Cari nama atau kode bahan baku..."
                           : "Cari nama barang..."
                       }
-                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none focus:border-brand-400"
+                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none focus:border-primary"
                     />
                   </div>
                   <Button
@@ -811,10 +787,10 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                   </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                         <th className="px-4 py-3">Kode</th>
                         <th className="px-4 py-3">
                           {itemType === "bahan_baku" ? "Nama Bahan Baku" : "Nama Barang"}
@@ -828,7 +804,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         <th className="px-4 py-3 text-right">Pembaruan Terakhir</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody className="divide-y divide-border">
                       {filteredBalances.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="py-10 text-center text-gray-500">
@@ -843,11 +819,11 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                             keluar: 0,
                           };
                           return (
-                            <tr key={b.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                            <tr key={b.id} className="hover:bg-lightprimary/40">
                               <td className="px-4 py-3 font-mono text-gray-500">
                                 {b.item_code || `STK-${String(idx + 1).padStart(3, "0")}`}
                               </td>
-                              <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                              <td className="px-4 py-3 font-semibold text-foreground">
                                 {b.nama_barang}
                               </td>
                               {itemType === "operasional" && (
@@ -857,12 +833,12 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                   <span className="text-error-600">-{io.keluar}</span>
                                 </td>
                               )}
-                              <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">
+                              <td className="px-4 py-3 text-right font-mono font-bold text-foreground">
                                 {Number(b.qty_saldo).toLocaleString("id-ID")}
                                 {itemType === "operasional" ? ` ${b.satuan}` : ""}
                               </td>
                               {itemType === "bahan_baku" && (
-                                <td className="px-4 py-3 uppercase text-gray-600 dark:text-gray-300">
+                                <td className="px-4 py-3 uppercase text-muted-foreground">
                                   {b.satuan}
                                 </td>
                               )}
@@ -890,20 +866,20 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
               <div className="space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h4 className="text-sm font-bold text-gray-800 dark:text-white">
+                    <h4 className="text-sm font-bold text-foreground">
                       Catat Penyesuaian Fisik (Stock Opname)
                     </h4>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-muted-foreground">
                       Sesuaikan saldo buku sistem dengan hasil perhitungan fisik barang aktual di gudang.
                     </p>
                   </div>
-                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                  <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setOpnameMode("manual")}
                       className={`px-3 py-1.5 rounded-md ${
                         opnameMode === "manual"
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -914,7 +890,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       onClick={() => setOpnameMode("massal")}
                       className={`px-3 py-1.5 rounded-md ${
                         opnameMode === "massal"
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -934,7 +910,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                 {opnameMode === "manual" ? (
                   <form onSubmit={handleSaveManualOpname} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         {itemType === "bahan_baku" ? "Bahan Baku" : "Barang Operasional"}
                       </label>
                       <input
@@ -942,24 +918,24 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         value={opnameItemName}
                         onChange={(e) => setOpnameItemName(e.target.value)}
                         placeholder="Pilih / Cari Item..."
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs outline-none focus:border-primary"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Saldo Buku Sistem
                       </label>
                       <input
                         type="text"
                         readOnly
                         value={`Saldo saat ini: ${Number(selectedOpnameItem?.qty_saldo || 0).toLocaleString("id-ID")} ${selectedOpnameItem?.satuan || ""}`}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800/60 px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                        className="w-full rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs font-semibold text-muted-foreground"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Kuantitas Saldo Fisik Riil Gudang
                       </label>
                       <input
@@ -969,19 +945,19 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         required
                         value={opnameFisikQty}
                         onChange={(e) => setOpnameFisikQty(Number(e.target.value))}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-bold outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono font-bold outline-none focus:border-primary"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Keterangan / Catatan Penyesuaian
                       </label>
                       <input
                         type="text"
                         value={opnameNote}
                         onChange={(e) => setOpnameNote(e.target.value)}
-                        className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs outline-none focus:border-primary"
                       />
                     </div>
 
@@ -1007,7 +983,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                           value={opnameSearch}
                           onChange={(e) => setOpnameSearch(e.target.value)}
                           placeholder="Cari kode atau nama barang..."
-                          className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                          className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                         />
                       </div>
                       <div className="flex items-center gap-2">
@@ -1033,10 +1009,10 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <div className="overflow-x-auto rounded-[7px] border border-border">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                          <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                             <th className="px-3 py-2.5 w-10">No</th>
                             <th className="px-3 py-2.5">Kode</th>
                             <th className="px-3 py-2.5">Nama</th>
@@ -1047,7 +1023,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                             <th className="px-3 py-2.5">Keterangan</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        <tbody className="divide-y divide-border">
                           {balances
                             .filter((b) =>
                               !opnameSearch.trim()
@@ -1079,7 +1055,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                           [b.id]: Number(e.target.value),
                                         }))
                                       }
-                                      className="w-24 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-right font-mono"
+                                      className="w-24 rounded-lg border border-border bg-card px-2 py-1 text-right font-mono"
                                     />
                                   </td>
                                   <td
@@ -1112,13 +1088,13 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
             {saldoSubTab === "kartu" && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                  <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setKartuMode("histori")}
                       className={`px-3 py-1.5 rounded-md ${
                         kartuMode === "histori"
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -1129,7 +1105,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       onClick={() => setKartuMode("pratinjau")}
                       className={`px-3 py-1.5 rounded-md ${
                         kartuMode === "pratinjau"
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -1142,7 +1118,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       <select
                         value={ledgerItemFilter}
                         onChange={(e) => setLedgerItemFilter(e.target.value)}
-                        className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                        className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                       >
                         <option value="">Semua Item</option>
                         {balances.map((b) => (
@@ -1156,7 +1132,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         value={ledgerSearch}
                         onChange={(e) => setLedgerSearch(e.target.value)}
                         placeholder="Cari riwayat mutasi..."
-                        className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                        className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                       />
                     </div>
                   ) : (
@@ -1164,7 +1140,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       <select
                         value={kartuItemName}
                         onChange={(e) => setKartuItemName(e.target.value)}
-                        className="h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                        className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                       >
                         <option value="">Pilih Item untuk Kartu Stok...</option>
                         {balances.map((b) => (
@@ -1188,10 +1164,10 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                 </div>
 
                 {kartuMode === "histori" && (
-                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">
+                        <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                           <th className="px-4 py-3">Waktu</th>
                           <th className="px-4 py-3">Nama Item</th>
                           <th className="px-4 py-3">Tipe</th>
@@ -1200,7 +1176,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                           <th className="px-4 py-3">Referensi</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      <tbody className="divide-y divide-border">
                         {filteredLedgerByType
                           .filter((l) =>
                             !ledgerItemFilter
@@ -1216,9 +1192,9 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                 (l.referensi || "").toLowerCase().includes(ledgerSearch.toLowerCase())
                           )
                           .map((l) => (
-                            <tr key={l.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                            <tr key={l.id} className="hover:bg-lightprimary/40">
                               <td className="px-4 py-3 whitespace-nowrap">{l.tanggal}</td>
-                              <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                              <td className="px-4 py-3 font-semibold text-foreground">
                                 {l.mbg_stock_balances?.nama_barang || "-"}
                               </td>
                               <td className="px-4 py-3">
@@ -1257,13 +1233,13 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
             title={`Stok Masuk (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
             desc="Konfirmasi penerimaan barang dari PO supplier atau cetak Checklist Penerimaan."
             actions={
-              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setMasukSubTab("konfirmasi")}
                   className={`px-3 py-1.5 rounded-md ${
                     masukSubTab === "konfirmasi"
-                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      ? "bg-primary text-white"
                       : "text-gray-500"
                   }`}
                 >
@@ -1274,7 +1250,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                   onClick={() => setMasukSubTab("laporan")}
                   className={`px-3 py-1.5 rounded-md ${
                     masukSubTab === "laporan"
-                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      ? "bg-primary text-white"
                       : "text-gray-500"
                   }`}
                 >
@@ -1285,24 +1261,24 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
           >
             {/* WEEKLY DATE STRIP FOR BAHAN BAKU */}
             {itemType === "bahan_baku" && (
-              <div className="space-y-2 pb-4 border-b border-gray-100 dark:border-gray-800">
+              <div className="space-y-2 pb-4 border-b border-border">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-brand-700 dark:text-bgn-gold" />
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-primary" />
                     Daftar Tanggal (Mingguan)
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setWeekOffset((w) => w - 1)}
-                      className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                      className="p-1.5 rounded-lg border border-border hover:bg-lightprimary/40"
                     >
                       <ChevronLeft size={14} />
                     </button>
                     <button
                       type="button"
                       onClick={() => setWeekOffset((w) => w + 1)}
-                      className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                      className="p-1.5 rounded-lg border border-border hover:bg-lightprimary/40"
                     >
                       <ChevronRight size={14} />
                     </button>
@@ -1319,17 +1295,17 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         key={iso}
                         type="button"
                         onClick={() => setSelectedDate(iso)}
-                        className={`p-2 rounded-xl border text-left transition-all ${
+                        className={`p-2 rounded-[7px] border text-left transition-all ${
                           active
-                            ? "bg-brand-50 border-brand-400 text-brand-800 dark:bg-brand-500/20 dark:border-brand-500 dark:text-white"
-                            : "bg-gray-50/70 border-gray-200 text-gray-700 hover:bg-gray-100 dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300"
+                            ? "bg-brand-50 border-primary text-brand-800 dark:bg-primary/20 dark:border-primary dark:text-white"
+                            : "bg-gray-50/70 border-border text-gray-700 hover:bg-muted/50 dark:border-gray-700 dark:text-gray-300"
                         }`}
                       >
                         <span className="block text-[11px] font-bold truncate">
                           {formatDayPill(d)}
                         </span>
                         {isWeekend && (
-                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-[9px] font-bold uppercase">
+                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-muted text-[9px] font-bold uppercase">
                             LIBUR
                           </span>
                         )}
@@ -1351,13 +1327,13 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         value={opsPoSearch}
                         onChange={(e) => setOpsPoSearch(e.target.value)}
                         placeholder="Cari nomor bukti..."
-                        className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                        className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                       />
                     </div>
-                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <div className="overflow-x-auto rounded-[7px] border border-border">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                          <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                             <th className="px-4 py-3">Tanggal PO</th>
                             <th className="px-4 py-3">Nomor Bukti</th>
                             <th className="px-4 py-3">Supplier</th>
@@ -1365,7 +1341,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                             <th className="px-4 py-3 text-right">Aksi</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        <tbody className="divide-y divide-border">
                           {relevantPos
                             .filter((p) =>
                               !opsPoSearch.trim()
@@ -1384,7 +1360,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                   <button
                                     type="button"
                                     onClick={() => handleSelectPo(po.id)}
-                                    className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                                    className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primaryemphasis text-white text-[11px] font-semibold"
                                   >
                                     Pilih &amp; Terima
                                   </button>
@@ -1400,13 +1376,13 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                 {itemType === "bahan_baku" && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Pilih Nota Pesanan (PO) Tanggal {selectedDate}
                       </label>
                       <select
                         value={selectedPoId}
                         onChange={(e) => handleSelectPo(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                        className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                       >
                         <option value="">
                           -- Pilih PO ({posOnSelectedDate.length} pada tanggal ini / {relevantPos.length} total) --
@@ -1419,14 +1395,14 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                         Petugas Penerima Gudang
                       </label>
                       <input
                         type="text"
                         value={receivePetugas}
                         onChange={(e) => setReceivePetugas(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-xs outline-none"
+                        className="w-full h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
                       />
                     </div>
                   </div>
@@ -1434,10 +1410,10 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
 
                 {receiveRows.length > 0 && (
                   <form onSubmit={handleConfirmReceivePo} className="space-y-3">
-                    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <div className="overflow-x-auto rounded-[7px] border border-border">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                          <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                             <th className="px-3 py-2.5">Nama Barang</th>
                             <th className="px-3 py-2.5 text-right">Qty PO</th>
                             <th className="px-3 py-2.5 text-right w-28">Qty Datang</th>
@@ -1446,7 +1422,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                             <th className="px-3 py-2.5">Keterangan</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        <tbody className="divide-y divide-border">
                           {receiveRows.map((row, idx) => (
                             <tr key={idx}>
                               <td className="px-3 py-2 font-semibold">{row.uraian}</td>
@@ -1464,7 +1440,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                       )
                                     )
                                   }
-                                  className="w-24 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-right font-mono"
+                                  className="w-24 rounded-lg border border-border bg-card px-2 py-1 text-right font-mono"
                                 />
                               </td>
                               <td className="px-3 py-2 uppercase">{row.satuan}</td>
@@ -1478,7 +1454,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                       )
                                     )
                                   }
-                                  className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-xs"
+                                  className="rounded-lg border border-border bg-card px-2 py-1 text-xs"
                                 >
                                   <option value="Bagus">Bagus</option>
                                   <option value="Rusak / Kurang">Rusak / Kurang</option>
@@ -1496,7 +1472,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                                     )
                                   }
                                   placeholder="Catatan..."
-                                  className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-xs"
+                                  className="w-full rounded-lg border border-border bg-card px-2 py-1 text-xs"
                                 />
                               </td>
                             </tr>
@@ -1519,13 +1495,13 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {itemType === "bahan_baku" && (
-                  <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                  <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setLaporanScope("hari")}
                       className={`px-3 py-1.5 rounded-md ${
                         laporanScope === "hari"
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -1536,7 +1512,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                       onClick={() => setLaporanScope("periode")}
                       className={`px-3 py-1.5 rounded-md ${
                         laporanScope === "periode"
-                          ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                          ? "bg-primary text-white"
                           : "text-gray-500"
                       }`}
                     >
@@ -1566,13 +1542,13 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
             title={`Stok Keluar (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
             desc="Catat pengeluaran bahan manual atau otomatis dari PO / Menu Harian."
             actions={
-              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setKeluarSubTab("manual")}
                   className={`px-3 py-1.5 rounded-md ${
                     keluarSubTab === "manual"
-                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      ? "bg-primary text-white"
                       : "text-gray-500"
                   }`}
                 >
@@ -1583,7 +1559,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                   onClick={() => setKeluarSubTab("otomatis")}
                   className={`px-3 py-1.5 rounded-md ${
                     keluarSubTab === "otomatis"
-                      ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                      ? "bg-primary text-white"
                       : "text-gray-500"
                   }`}
                 >
@@ -1603,7 +1579,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                 </datalist>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                     {itemType === "bahan_baku" ? "Bahan Baku" : "Barang Operasional"}
                   </label>
                   <input
@@ -1611,24 +1587,24 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                     value={outItemName}
                     onChange={(e) => setOutItemName(e.target.value)}
                     placeholder="Pilih / Cari Item..."
-                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                    className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs outline-none focus:border-primary"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                     Saldo Sistem Saat Ini
                   </label>
                   <input
                     type="text"
                     readOnly
                     value={`Stok tersedia: ${Number(selectedOutItem?.qty_saldo || 0).toLocaleString("id-ID")} ${selectedOutItem?.satuan || ""}`}
-                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800/60 px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                    className="w-full rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs font-semibold text-muted-foreground"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                     Jumlah Pengambilan (Keluar)
                   </label>
                   <input
@@ -1638,12 +1614,12 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                     required
                     value={outQty}
                     onChange={(e) => setOutQty(Number(e.target.value))}
-                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs font-mono font-bold outline-none focus:border-brand-400"
+                    className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono font-bold outline-none focus:border-primary"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
                     Keterangan / Alasan Pengeluaran
                   </label>
                   <input
@@ -1651,7 +1627,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                     required
                     value={outNote}
                     onChange={(e) => setOutNote(e.target.value)}
-                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                    className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs outline-none focus:border-primary"
                   />
                 </div>
 
@@ -1678,10 +1654,10 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         key={iso}
                         type="button"
                         onClick={() => setSelectedDate(iso)}
-                        className={`p-2 rounded-xl border text-left transition-all ${
+                        className={`p-2 rounded-[7px] border text-left transition-all ${
                           active
-                            ? "bg-brand-50 border-brand-400 text-brand-800 dark:bg-brand-500/20 dark:border-brand-500 dark:text-white"
-                            : "bg-gray-50/70 border-gray-200 text-gray-700 dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300"
+                            ? "bg-brand-50 border-primary text-brand-800 dark:bg-primary/20 dark:border-primary dark:text-white"
+                            : "bg-gray-50/70 border-border text-gray-700 dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300"
                         }`}
                       >
                         <span className="block text-[11px] font-bold truncate">
@@ -1693,12 +1669,12 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                 </div>
 
                 {itemType === "bahan_baku" && menus.length > 0 && (
-                  <div className="rounded-xl border border-brand-100 dark:border-brand-500/20 bg-brand-25/50 dark:bg-brand-500/10 p-3.5 flex flex-wrap items-center gap-3">
-                    <ChefHat className="w-4 h-4 text-brand-700 dark:text-bgn-gold shrink-0" />
+                  <div className="rounded-[7px] border border-brand-100 dark:border-primary/20 bg-brand-25/50 dark:bg-primary/10 p-3.5 flex flex-wrap items-center gap-3">
+                    <ChefHat className="w-4 h-4 text-primary shrink-0" />
                     <select
                       value={selectedMenuId}
                       onChange={(e) => setSelectedMenuId(e.target.value)}
-                      className="flex-1 min-w-[200px] h-9 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-xs"
+                      className="flex-1 min-w-[200px] h-9 rounded-lg border border-border bg-card px-3 text-xs"
                     >
                       <option value="">Potong Otomatis dari Menu Planner...</option>
                       {menus.map((m) => (
@@ -1719,10 +1695,10 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                   </div>
                 )}
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                         <th className="px-4 py-3">Nomor PO</th>
                         <th className="px-4 py-3">Tanggal</th>
                         <th className="px-4 py-3">Supplier</th>
@@ -1730,7 +1706,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                         <th className="px-4 py-3 text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody className="divide-y divide-border">
                       {(posOnSelectedDate.length > 0 ? posOnSelectedDate : relevantPos).map((po) => (
                         <tr key={po.id}>
                           <td className="px-4 py-3 font-mono font-semibold">{po.nomor_po}</td>
@@ -1742,7 +1718,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                               type="button"
                               disabled={deducting}
                               onClick={() => handleDeductFromPo(po)}
-                              className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primaryemphasis text-white text-[11px] font-semibold"
                             >
                               Proses Stok Keluar
                             </button>
@@ -1762,8 +1738,8 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
       {/* PRINTABLE PREVIEWS: CHECKLIST PENERIMAAN & KARTU STOK           */}
       {/* ════════════════════════════════════════════════════════════════ */}
       {mainSubTab === "masuk" && masukSubTab === "laporan" && (
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
-          <div className="print-only-document mx-auto max-w-[960px] bg-white text-slate-900 rounded-xl p-8 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+        <div className="rounded-[7px] border border-border bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[960px] bg-white text-slate-900 rounded-[7px] p-8 shadow-sm border border-border overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
             <div className="text-center mb-6 font-serif">
               <h1 className="text-base md:text-lg font-bold text-black uppercase">
                 {itemType === "bahan_baku"
@@ -1845,8 +1821,8 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
       )}
 
       {mainSubTab === "saldo" && saldoSubTab === "kartu" && kartuMode === "pratinjau" && kartuItemName && (
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
-          <div className="print-only-document mx-auto max-w-[900px] bg-white text-slate-900 rounded-xl p-8 shadow-sm border border-gray-200 overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
+        <div className="rounded-[7px] border border-border bg-gray-100/70 dark:bg-gray-900/40 p-3 sm:p-6 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[900px] bg-white text-slate-900 rounded-[7px] p-8 shadow-sm border border-border overflow-x-auto print:max-w-none print:shadow-none print:border-none print:p-0">
             <div className="text-center mb-5 font-serif">
               <h1 className="text-base font-bold text-black uppercase">KARTU STOK GUDANG</h1>
               <h2 className="text-sm font-bold text-black mt-0.5">

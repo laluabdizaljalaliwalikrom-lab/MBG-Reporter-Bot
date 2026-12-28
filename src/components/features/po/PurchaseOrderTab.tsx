@@ -654,19 +654,57 @@ export default function PurchaseOrderTab({
   // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageBreadcrumb pageTitle="Preorder Bahan (PO)" />
 
-      {/* Toolbar & Navigasi Ringkas */}
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
+      {/* Compact Pastel KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-primary">Total Nota PO</p>
+            <h4 className="text-lg font-semibold text-primary mt-0.5">{periodOrders.length}</h4>
+          </div>
+          <ClipboardCheck className="w-5 h-5 text-primary opacity-75" />
+        </div>
+        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-secondary">Total Belanja</p>
+            <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
+              {formatRupiah(totalNilaiOrders)}
+            </h4>
+          </div>
+          <Sparkles className="w-5 h-5 text-secondary opacity-75 shrink-0" />
+        </div>
+        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-success">Ordered / Diterima</p>
+            <h4 className="text-lg font-semibold text-success mt-0.5">
+              {periodOrders.filter((p) => p.status === "ORDERED" || p.status === "RECEIVED").length}
+            </h4>
+          </div>
+          <Printer className="w-5 h-5 text-success opacity-75" />
+        </div>
+        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-warning">Draft PO</p>
+            <h4 className="text-lg font-semibold text-warning mt-0.5">
+              {periodOrders.filter((p) => !p.status || p.status === "DRAFT").length}
+            </h4>
+          </div>
+          <Edit className="w-5 h-5 text-warning opacity-75" />
+        </div>
+      </div>
+
+      {/* Unified Toolbar & Navigation */}
+      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex rounded-md bg-muted p-1">
           <button
             type="button"
             onClick={() => setActiveView("list")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
               activeView === "list"
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "text-gray-600 dark:text-gray-300"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             Daftar PO ({periodOrders.length})
@@ -674,10 +712,10 @@ export default function PurchaseOrderTab({
           <button
             type="button"
             onClick={() => setActiveView("editor")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
               activeView === "editor"
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "text-gray-600 dark:text-gray-300"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {editingPoId ? "Edit PO" : "Buat PO Baru"}
@@ -685,8 +723,11 @@ export default function PurchaseOrderTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {activePeriod && <Badge color="primary">Periode: {activePeriod.name}</Badge>}
-          <Badge color="info">Total Belanja: {formatRupiah(totalNilaiOrders)}</Badge>
+          {activePeriod && (
+            <span className="hidden sm:inline-flex items-center rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
+              {activePeriod.name}
+            </span>
+          )}
           {activeView === "list" ? (
             <Button variant="primary" size="sm" startIcon={<Plus size={14} />} onClick={handleOpenNewPo}>
               Buat PO Baru
@@ -727,13 +768,13 @@ export default function PurchaseOrderTab({
                   value={searchPoQuery}
                   onChange={(e) => setSearchPoQuery(e.target.value)}
                   placeholder="Cari nomor PO / supplier..."
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-xs"
+                  className="pl-8 pr-3 py-1.5 rounded-lg border border-border text-xs"
                 />
               </div>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-xs"
+                className="px-2.5 py-1.5 rounded-lg border border-border text-xs"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="DRAFT">DRAFT</option>
@@ -747,47 +788,49 @@ export default function PurchaseOrderTab({
             </div>
           }
         >
-          <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/[0.05]">
+          <div className="overflow-hidden rounded-[7px] border border-border">
             <div className="max-w-full overflow-x-auto">
               <Table className="text-xs text-left">
-                <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+                <TableHeader className="border-b border-border bg-muted/40">
                   <TableRow>
-                    <TableCell isHeader className="px-4 py-3 font-medium text-gray-500">Nomor PO</TableCell>
-                    <TableCell isHeader className="px-3 py-3 font-medium text-gray-500">Tanggal</TableCell>
-                    <TableCell isHeader className="px-3 py-3 font-medium text-gray-500">Supplier</TableCell>
-                    <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 text-right">Item</TableCell>
-                    <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 text-right">Total Nilai</TableCell>
-                    <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 text-center">Status</TableCell>
-                    <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-right">Aksi</TableCell>
+                    <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground">Nomor PO</TableCell>
+                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground">Tanggal</TableCell>
+                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground">Supplier</TableCell>
+                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground text-right">Item</TableCell>
+                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground text-right">Total Nilai</TableCell>
+                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground text-center">Status</TableCell>
+                    <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Aksi</TableCell>
                   </TableRow>
                 </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+                <TableBody className="divide-y divide-border">
                   {filteredOrders.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="px-4 py-8 text-center text-gray-400">
+                      <TableCell colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                         Belum ada Nota Pesanan. Klik &quot;Buat PO Baru&quot; atau tarik dari Menu Planner.
                       </TableCell>
                     </TableRow>
                   ) : (
                     filteredOrders.map((po) => (
-                      <TableRow key={po.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                        <TableCell className="px-4 py-3 font-bold text-gray-900 dark:text-white/90">{po.nomor_po}</TableCell>
-                        <TableCell className="px-3 py-3 font-mono">{po.tanggal_po}</TableCell>
-                        <TableCell className="px-3 py-3 font-medium">{po.kepada}</TableCell>
+                      <TableRow key={po.id} className="hover:bg-lightprimary/40 transition-colors">
+                        <TableCell className="px-4 py-3 font-semibold text-foreground">{po.nomor_po}</TableCell>
+                        <TableCell className="px-3 py-3 font-mono text-muted-foreground">{po.tanggal_po}</TableCell>
+                        <TableCell className="px-3 py-3 font-medium text-foreground">{po.kepada}</TableCell>
                         <TableCell className="px-3 py-3 text-right font-mono">{po.items?.length || 0}</TableCell>
-                        <TableCell className="px-3 py-3 text-right font-bold font-mono">{formatRupiah(po.total || 0)}</TableCell>
+                        <TableCell className="px-3 py-3 text-right font-semibold font-mono text-foreground">{formatRupiah(po.total || 0)}</TableCell>
                         <TableCell className="px-3 py-3 text-center">
-                          <Badge color={STATUS_BADGE[po.status || "DRAFT"] || "warning"}>{po.status || "DRAFT"}</Badge>
+                          <Badge variant="solid" color={STATUS_BADGE[po.status || "DRAFT"] || "warning"} className="text-[11px] px-2.5 py-0.5">
+                            {po.status || "DRAFT"}
+                          </Badge>
                         </TableCell>
                         <TableCell className="px-4 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                          <div className="inline-flex items-center justify-end gap-1">
                             <button
                               type="button"
                               onClick={() => handleEditPo(po)}
                               title="Edit PO"
-                              className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-500/15 transition-colors"
+                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lightprimary text-primary hover:bg-primary hover:text-white transition-colors"
                             >
-                              <Edit size={14} />
+                              <Edit size={13} />
                             </button>
                             <button
                               type="button"
@@ -796,9 +839,9 @@ export default function PurchaseOrderTab({
                                 setShowPreviewModal(true);
                               }}
                               title="Cetak Nota PO"
-                              className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 transition-colors"
+                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lightsuccess text-success hover:bg-success hover:text-white transition-colors"
                             >
-                              <Printer size={14} />
+                              <Printer size={13} />
                             </button>
                             <button
                               type="button"
@@ -807,17 +850,17 @@ export default function PurchaseOrderTab({
                                 setShowReceiptModal(true);
                               }}
                               title="Cetak Form Penerimaan (LPBP)"
-                              className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/15 transition-colors"
+                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lightwarning text-warning hover:bg-warning hover:text-white transition-colors"
                             >
-                              <ClipboardCheck size={14} />
+                              <ClipboardCheck size={13} />
                             </button>
                             <button
                               type="button"
                               onClick={() => po.id && handleDeletePO(po.id)}
                               title="Hapus PO"
-                              className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/15 transition-colors"
+                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error hover:bg-error hover:text-white transition-colors"
                             >
-                              <Trash2 size={14} />
+                              <Trash2 size={13} />
                             </button>
                           </div>
                         </TableCell>
@@ -845,15 +888,15 @@ export default function PurchaseOrderTab({
             }
           >
             {/* Tarik dari Menu Planner */}
-            <div className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/50 dark:bg-brand-500/10 p-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="rounded-[7px] bg-lightprimary p-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex-1">
-                <label className="text-[11px] font-bold text-brand-700 dark:text-brand-300 flex items-center gap-1 mb-1">
+                <label className="text-[11px] font-bold text-primary flex items-center gap-1 mb-1">
                   <Sparkles size={12} /> Tarik Kebutuhan Bahan dari Menu Harian
                 </label>
                 <select
                   value={selectedMenuId}
                   onChange={(e) => handleGenerateFromMenu(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-semibold"
+                  className="w-full px-3 py-2 rounded-lg border border-border text-xs font-semibold"
                 >
                   <option value="">-- Pilih Menu Harian untuk Tarik Bahan --</option>
                   {periodMenus.map((m) => (
@@ -877,16 +920,16 @@ export default function PurchaseOrderTab({
             {/* 5 Field Utama */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
               <div>
-                <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Nomor PO</label>
+                <label className="font-semibold text-muted-foreground block mb-1">Nomor PO</label>
                 <input
                   type="text"
                   value={nomorPo}
                   onChange={(e) => setNomorPo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-lg border border-border font-bold"
                 />
               </div>
               <div>
-                <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Tanggal PO / Menu</label>
+                <label className="font-semibold text-muted-foreground block mb-1">Tanggal PO / Menu</label>
                 <input
                   type="date"
                   value={tanggalPo}
@@ -898,11 +941,11 @@ export default function PurchaseOrderTab({
                     setDropDate(hMinus1);
                     setWaktuDrop(formatDropDisplay(hMinus1, dropJam));
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700"
+                  className="w-full px-3 py-2 rounded-lg border border-border"
                 />
               </div>
               <div>
-                <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">
+                <label className="font-semibold text-muted-foreground block mb-1">
                   Tanggal Drop (Maks H-1)
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -914,7 +957,7 @@ export default function PurchaseOrderTab({
                       setDropDate(nextDrop);
                       setWaktuDrop(formatDropDisplay(nextDrop, dropJam));
                     }}
-                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700"
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-border"
                   />
                   <input
                     type="time"
@@ -924,17 +967,17 @@ export default function PurchaseOrderTab({
                       setDropJam(nextJam);
                       setWaktuDrop(formatDropDisplay(dropDate, nextJam));
                     }}
-                    className="w-20 px-1.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-center"
+                    className="w-20 px-1.5 py-2 rounded-lg border border-border text-center"
                     title="Jam Drop / Kirim"
                   />
                 </div>
               </div>
               <div>
-                <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Kepada (Supplier)</label>
+                <label className="font-semibold text-muted-foreground block mb-1">Kepada (Supplier)</label>
                 <select
                   value={kepada}
                   onChange={(e) => setKepada(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 font-semibold"
+                  className="w-full px-3 py-2 rounded-lg border border-border font-semibold"
                 >
                   <option value="">-- Pilih Supplier --</option>
                   {kepada && !suppliers.some((s) => s.nama === kepada) && (
@@ -946,11 +989,11 @@ export default function PurchaseOrderTab({
                 </select>
               </div>
               <div>
-                <label className="font-semibold text-gray-600 dark:text-gray-300 block mb-1">Status PO</label>
+                <label className="font-semibold text-muted-foreground block mb-1">Status PO</label>
                 <select
                   value={statusPo}
                   onChange={(e) => setStatusPo(e.target.value as typeof statusPo)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-lg border border-border font-bold"
                 >
                   <option value="DRAFT">DRAFT</option>
                   <option value="ORDERED">ORDERED</option>
@@ -965,33 +1008,33 @@ export default function PurchaseOrderTab({
               <button
                 type="button"
                 onClick={() => setShowKopDetails((v) => !v)}
-                className="text-xs font-semibold text-brand-600 dark:text-brand-400 flex items-center gap-1 hover:underline"
+                className="text-xs font-semibold text-primary flex items-center gap-1 hover:underline"
               >
                 <span>{showKopDetails ? "Sembunyikan Detail Kop & Tanda Tangan" : "Sesuaikan Kop Surat, Waktu Drop & Tanda Tangan"}</span>
                 <ChevronDown size={14} className={`transition-transform ${showKopDetails ? "rotate-180" : ""}`} />
               </button>
 
               {showKopDetails && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-gray-800 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3 pt-3 border-t border-border text-xs">
                   <div>
                     <label className="font-semibold text-gray-500 block mb-1">Waktu Drop / Kirim</label>
-                    <input type="text" value={waktuDrop} onChange={(e) => setWaktuDrop(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700" />
+                    <input type="text" value={waktuDrop} onChange={(e) => setWaktuDrop(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border" />
                   </div>
                   <div>
                     <label className="font-semibold text-gray-500 block mb-1">Nama Yayasan</label>
-                    <input type="text" value={namaYayasan} onChange={(e) => setNamaYayasan(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700" />
+                    <input type="text" value={namaYayasan} onChange={(e) => setNamaYayasan(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border" />
                   </div>
                   <div>
                     <label className="font-semibold text-gray-500 block mb-1">Penanda Tangan</label>
-                    <input type="text" value={namaPenandatangan} onChange={(e) => setNamaPenandatangan(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700" />
+                    <input type="text" value={namaPenandatangan} onChange={(e) => setNamaPenandatangan(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border" />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="font-semibold text-gray-500 block mb-1">Alamat Kop SPPG</label>
-                    <input type="text" value={alamatSppg} onChange={(e) => setAlamatSppg(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700" />
+                    <input type="text" value={alamatSppg} onChange={(e) => setAlamatSppg(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border" />
                   </div>
                   <div>
                     <label className="font-semibold text-gray-500 block mb-1">Catatan PO</label>
-                    <input type="text" value={catatanPo} onChange={(e) => setCatatanPo(e.target.value)} placeholder="Catatan tambahan..." className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700" />
+                    <input type="text" value={catatanPo} onChange={(e) => setCatatanPo(e.target.value)} placeholder="Catatan tambahan..." className="w-full px-3 py-2 rounded-lg border border-border" />
                   </div>
                 </div>
               )}
@@ -1008,10 +1051,10 @@ export default function PurchaseOrderTab({
               </Button>
             }
           >
-            <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/[0.05]">
+            <div className="overflow-hidden rounded-[7px] border border-border">
               <div className="max-w-full overflow-x-auto">
                 <Table className="text-xs text-left">
-                  <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+                  <TableHeader className="border-b border-border bg-muted/40">
                     <TableRow>
                       <TableCell isHeader className="px-3 py-3 font-medium text-gray-500 w-10">No</TableCell>
                       <TableCell isHeader className="px-3 py-3 font-medium text-gray-500">Uraian Bahan</TableCell>
@@ -1039,7 +1082,7 @@ export default function PurchaseOrderTab({
                               value={item.uraian}
                               onChange={(e) => handleItemChange(idx, "uraian", e.target.value)}
                               placeholder="Nama bahan..."
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 font-medium"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-border font-medium"
                             />
                           </TableCell>
                           <TableCell className="px-3 py-2">
@@ -1049,14 +1092,14 @@ export default function PurchaseOrderTab({
                               min={0}
                               value={item.banyaknya}
                               onChange={(e) => handleItemChange(idx, "banyaknya", Number(e.target.value) || 0)}
-                              className="w-full px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-right font-bold"
+                              className="w-full px-2 py-1.5 rounded-lg border border-border text-right font-bold"
                             />
                           </TableCell>
                           <TableCell className="px-3 py-2">
                             <select
                               value={item.satuan}
                               onChange={(e) => handleItemChange(idx, "satuan", e.target.value)}
-                              className="w-full px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700"
+                              className="w-full px-2 py-1.5 rounded-lg border border-border"
                             >
                               {COMMON_UNITS.map((u) => (
                                 <option key={u} value={u}>{u}</option>
@@ -1069,10 +1112,10 @@ export default function PurchaseOrderTab({
                               min={0}
                               value={item.harga_satuan}
                               onChange={(e) => handleItemChange(idx, "harga_satuan", Number(e.target.value) || 0)}
-                              className="w-full px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-right font-bold"
+                              className="w-full px-2 py-1.5 rounded-lg border border-border text-right font-bold"
                             />
                           </TableCell>
-                          <TableCell className="px-3 py-2 text-right font-bold font-mono text-gray-900 dark:text-white/90">
+                          <TableCell className="px-3 py-2 text-right font-bold font-mono text-foreground">
                             {formatRupiah(item.jumlah)}
                           </TableCell>
                           <TableCell className="px-3 py-2 text-right">
@@ -1094,10 +1137,10 @@ export default function PurchaseOrderTab({
 
             {/* Grand Total & Pengingat Pagu Harian */}
             <div
-              className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+              className={`rounded-[7px] border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
                 portionMetrics.isOverBudget
-                  ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-500/15 dark:border-red-500/30 dark:text-red-400"
-                  : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-400"
+                  ? "bg-lighterror border-error/30 text-error"
+                  : "bg-lightsuccess border-success/30 text-success"
               }`}
             >
               <div className="flex flex-wrap items-center gap-3">
@@ -1125,9 +1168,9 @@ export default function PurchaseOrderTab({
       {/* ─── MODAL: PRATINJAU & CETAK NOTA A4 ──────────────────────────────── */}
       {showPreviewModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+          <div className="bg-card rounded-[7px] border border-border max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-foreground">
                 Pratinjau Nota Pesanan ({nomorPo})
               </h3>
               <div className="flex items-center gap-2">
@@ -1151,9 +1194,9 @@ export default function PurchaseOrderTab({
       {/* ─── MODAL: FORM PENERIMAAN BAHAN (LPBP) A4 ─────────────────────────── */}
       {showReceiptModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+          <div className="bg-card rounded-[7px] border border-border max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-foreground">
                 Formulir Penerimaan Bahan Makanan ({nomorPo})
               </h3>
               <div className="flex items-center gap-2">

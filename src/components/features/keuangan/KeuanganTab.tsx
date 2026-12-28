@@ -1,20 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Icon } from "@iconify/react";
 import {
-  AlertTriangle,
-  BookOpen,
-  CalendarRange,
-  FileCheck2,
-  FileSpreadsheet,
   Plus,
   Printer,
-  Receipt,
   RefreshCw,
   Save,
   Search,
   Trash2,
-  Wallet,
 } from "lucide-react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -315,55 +309,120 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     .filter(Boolean)
     .join(", ");
 
+  const totalSaldoAwal = useMemo(
+    () => balances.reduce((s, b) => s + Number(b.saldo_awal || 0), 0),
+    [balances]
+  );
+  const totalMasuk = useMemo(
+    () =>
+      transactions
+        .filter((t) => t.tipe === "MASUK")
+        .reduce((s, t) => s + Number(t.nominal || 0), 0),
+    [transactions]
+  );
+  const totalKeluar = useMemo(
+    () =>
+      transactions
+        .filter((t) => t.tipe === "KELUAR")
+        .reduce((s, t) => s + Number(t.nominal || 0), 0),
+    [transactions]
+  );
+  const saldoKasAkhir = totalSaldoAwal + totalMasuk - totalKeluar;
+
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
+    <div className="space-y-4">
+      <div className="print:hidden space-y-4">
         <PageBreadCrumb pageTitle="Keuangan & Pelaporan SPPG" />
 
         {needsMigration && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 p-4 flex items-start gap-3 text-xs">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+          <div className="rounded-[7px] border border-warning/30 bg-lightwarning p-3.5 flex items-start gap-3 text-xs">
+            <Icon icon="solar:danger-triangle-linear" width={20} height={20} className="text-warning shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold">Tabel Keuangan Belum Dimigrasi</p>
-              <p>Jalankan SQL modul Keuangan di <code>schema.sql</code> pada Supabase SQL Editor.</p>
+              <p className="font-semibold text-warning">Tabel Keuangan Belum Dimigrasi</p>
+              <p className="text-muted-foreground mt-0.5">
+                Jalankan SQL modul Keuangan di <code>schema.sql</code> pada Supabase SQL Editor.
+              </p>
             </div>
           </div>
         )}
 
-        {/* HEADER + 6 MAIN TABS (DAPUR ONLINE /finance PARITY) */}
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold text-gray-800 dark:text-white">
-              Manajemen Keuangan SPPG
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              Periode aktif: <strong>{activePeriod?.name || "Belum dipilih"}</strong>
-            </p>
+        {/* 4 COMPACT PASTEL KPI CARDS (TailwindAdmin style) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-primary">Saldo Kas &amp; Bank</p>
+              <h4 className="text-base font-semibold text-primary mt-0.5 truncate">
+                {formatRupiah(saldoKasAkhir)}
+              </h4>
+            </div>
+            <Icon icon="solar:wallet-money-linear" width={24} height={24} className="text-primary opacity-80 shrink-0" />
           </div>
 
-          <div className="inline-flex flex-wrap rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1 gap-1">
+          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-success">Total Pemasukan</p>
+              <h4 className="text-base font-semibold text-success mt-0.5 truncate">
+                {formatRupiah(totalMasuk)}
+              </h4>
+            </div>
+            <Icon icon="solar:arrow-left-down-linear" width={24} height={24} className="text-success opacity-80 shrink-0" />
+          </div>
+
+          <div className="rounded-[7px] bg-lighterror px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-error">Total Pengeluaran</p>
+              <h4 className="text-base font-semibold text-error mt-0.5 truncate">
+                {formatRupiah(totalKeluar)}
+              </h4>
+            </div>
+            <Icon icon="solar:arrow-right-up-linear" width={24} height={24} className="text-error opacity-80 shrink-0" />
+          </div>
+
+          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-secondary">Jurnal Transaksi</p>
+              <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
+                {transactions.length.toLocaleString("id-ID")} Baris
+              </h4>
+            </div>
+            <Icon icon="solar:book-2-linear" width={24} height={24} className="text-secondary opacity-80 shrink-0" />
+          </div>
+        </div>
+
+        {/* UNIFIED 6-TAB NAVIGATION BAR (DAPUR ONLINE /finance PARITY) */}
+        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap rounded-md bg-muted p-1 gap-1">
             {[
-              { id: "transaksi", label: "Transaksi", icon: <Wallet className="w-3.5 h-3.5" /> },
-              { id: "buku_pembantu", label: "Buku Pembantu", icon: <BookOpen className="w-3.5 h-3.5" /> },
-              { id: "laporan", label: "Laporan", icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
-              { id: "kuitansi", label: "Kuitansi", icon: <Receipt className="w-3.5 h-3.5" /> },
-              { id: "lpdh", label: "LPDH", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
-              { id: "triwulan", label: "Triwulan", icon: <CalendarRange className="w-3.5 h-3.5" /> },
+              { id: "transaksi", label: "Transaksi", icon: "solar:wallet-money-linear" },
+              { id: "buku_pembantu", label: "Buku Pembantu", icon: "solar:book-2-linear" },
+              { id: "laporan", label: "Laporan", icon: "solar:chart-square-linear" },
+              { id: "kuitansi", label: "Kuitansi", icon: "solar:bill-list-linear" },
+              { id: "lpdh", label: "LPDH", icon: "solar:document-text-linear" },
+              { id: "triwulan", label: "Triwulan", icon: "solar:calendar-mark-linear" },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setMainTab(t.id as typeof mainTab)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
                   mainTab === t.id
-                    ? "bg-white dark:bg-gray-900 text-brand-700 dark:text-bgn-gold shadow-xs"
-                    : "text-gray-600 dark:text-gray-300"
+                    ? "bg-primary text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t.icon}
+                <Icon icon={t.icon} width={15} height={15} />
                 <span>{t.label}</span>
               </button>
             ))}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {activePeriod && (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
+                <Icon icon="solar:calendar-linear" width={13} height={13} />
+                {activePeriod.name}
+              </span>
+            )}
           </div>
         </div>
 
@@ -375,7 +434,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
             title="Transaksi Keuangan & Jurnal BKU"
             desc="Pantau pagu anggaran, atur saldo awal, dan catat jurnal transaksi kas/bank."
             actions={
-              <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                 {[
                   { id: "anggaran", label: "Anggaran" },
                   { id: "saldo", label: "Saldo Awal" },
@@ -387,7 +446,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     onClick={() => setTrxSubTab(st.id as typeof trxSubTab)}
                     className={`px-3 py-1.5 rounded-md ${
                       trxSubTab === st.id
-                        ? "bg-white dark:bg-gray-700 text-brand-700 dark:text-white shadow-xs"
+                        ? "bg-primary text-white"
                         : "text-gray-500"
                     }`}
                   >
@@ -411,8 +470,8 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       onClick={() => setAnggaranSubTab(a.id as typeof anggaranSubTab)}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
                         anggaranSubTab === a.id
-                          ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300"
-                          : "bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-800/60 dark:text-gray-300"
+                          ? "bg-primary text-white border-primary"
+                          : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
                       }`}
                     >
                       {a.label}
@@ -421,7 +480,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                 </div>
 
                 {anggaranSubTab === "ops" && (
-                  <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 p-3 rounded-[7px] bg-muted/40 border border-border text-xs">
                     <span>
                       Total Porsi Periode: <strong>{(totalPorsiSppg * activeDaysInPeriod).toLocaleString("id-ID")}</strong> &times; Tarif/Porsi (Rp):
                     </span>
@@ -429,13 +488,13 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       type="number"
                       value={opsRatePerPorsi}
                       onChange={(e) => setOpsRatePerPorsi(Number(e.target.value))}
-                      className="w-28 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 font-mono font-bold"
+                      className="w-28 h-8 rounded-lg border border-border bg-card px-2 font-mono font-bold"
                     />
                   </div>
                 )}
 
                 {anggaranSubTab === "fasilitas" && (
-                  <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 p-3 rounded-[7px] bg-muted/40 border border-border text-xs">
                     <span>
                       Hari Aktif (Non-Libur): <strong>{activeDaysInPeriod} hari</strong> &times; Tarif Flat Harian (Rp):
                     </span>
@@ -443,7 +502,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       type="number"
                       value={fasilitasRatePerDay}
                       onChange={(e) => setFasilitasRatePerDay(Number(e.target.value))}
-                      className="w-36 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 font-mono font-bold"
+                      className="w-36 h-8 rounded-lg border border-border bg-card px-2 font-mono font-bold"
                     />
                   </div>
                 )}
@@ -470,21 +529,21 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       : "FASILITAS";
                   return (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-4">
+                      <div className="rounded-[7px] border border-border p-4">
                         <span className="text-[11px] font-bold text-gray-500 uppercase">PAGU ANGGARAN {label}</span>
-                        <span className="text-xl font-bold font-mono text-gray-900 dark:text-white mt-1 block">
+                        <span className="text-xl font-bold font-mono text-foreground mt-1 block">
                           {formatRupiah(pagu)}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-4">
+                      <div className="rounded-[7px] border border-border p-4">
                         <span className="text-[11px] font-bold text-gray-500 uppercase">REALISASI {label}</span>
                         <span className="text-xl font-bold font-mono text-error-600 mt-1 block">
                           {formatRupiah(real)}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/50 dark:bg-brand-500/10 p-4">
-                        <span className="text-[11px] font-bold text-brand-700 dark:text-bgn-gold uppercase">SISA ANGGARAN {label}</span>
-                        <span className="text-xl font-bold font-mono text-success-600 dark:text-bgn-green mt-1 block">
+                      <div className="rounded-[7px] border border-primary/30 bg-lightprimary p-4">
+                        <span className="text-[11px] font-bold text-primary uppercase">SISA ANGGARAN {label}</span>
+                        <span className="text-xl font-bold font-mono text-success mt-1 block">
                           {formatRupiah(sisa)}
                         </span>
                       </div>
@@ -513,7 +572,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         onChange={(e) =>
                           setSaldoOverrides((prev) => ({ ...prev, [f.key]: Number(e.target.value) }))
                         }
-                        className="w-full h-10 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 px-3 text-sm font-mono font-bold"
+                        className="w-full h-10 rounded-lg border border-border bg-transparent px-3 text-sm font-mono font-bold"
                       />
                     </div>
                   ))}
@@ -550,7 +609,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       value={jurnalSearch}
                       onChange={(e) => setJurnalSearch(e.target.value)}
                       placeholder="Cari uraian transaksi..."
-                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
                     />
                   </div>
                   <div className="flex items-center gap-2">
@@ -578,7 +637,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                 {showAddJurnal && (
                   <form
                     onSubmit={handleSaveJurnal}
-                    className="rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-25/50 dark:bg-brand-500/10 p-4 space-y-3"
+                    className="rounded-[7px] border border-primary/30 bg-lightprimary p-4 space-y-3"
                   >
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <select
@@ -597,7 +656,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                             buku_pembantu: po?.id_sppg === "OPERASIONAL" ? "bp_operasional" : "bp_bahan",
                           }));
                         }}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                       >
                         <option value="">Tarik dari Nota Pesanan (Pilihan)...</option>
                         {poList.map((po) => (
@@ -611,13 +670,13 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         required
                         value={jurnalForm.tanggal}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, tanggal: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                       />
                       <input
                         placeholder="Nomor Bukti"
                         value={jurnalForm.nomor_bukti}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, nomor_bukti: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -626,7 +685,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         placeholder="Uraian Transaksi *"
                         value={jurnalForm.uraian}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, uraian: e.target.value })}
-                        className="sm:col-span-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                        className="sm:col-span-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
                       />
                       <input
                         type="number"
@@ -634,7 +693,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         placeholder="Debet (Masuk)"
                         value={jurnalForm.debet}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, debet: Number(e.target.value), kredit: 0 })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
                       />
                       <input
                         type="number"
@@ -642,14 +701,14 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         placeholder="Kredit (Keluar)"
                         value={jurnalForm.kredit}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, kredit: Number(e.target.value), debet: 0 })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-mono"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <select
                         value={jurnalForm.buku_pembantu}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, buku_pembantu: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                       >
                         {BUKU_PEMBANTU_TABS.filter((b) => b.id !== "bku").map((b) => (
                           <option key={b.id} value={b.id}>
@@ -661,7 +720,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         placeholder="Penerima Dana / Supplier"
                         value={jurnalForm.penerima_dana}
                         onChange={(e) => setJurnalForm({ ...jurnalForm, penerima_dana: e.target.value })}
-                        className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-xs"
+                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
                       />
                       <div className="flex items-center gap-2">
                         <Button type="submit" variant="primary" size="sm">
@@ -675,10 +734,10 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   </form>
                 )}
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                         <th className="px-4 py-3">Tanggal</th>
                         <th className="px-4 py-3">Nomor Bukti</th>
                         <th className="px-4 py-3">Uraian Transaksi</th>
@@ -687,7 +746,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                         <th className="px-4 py-3 text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody className="divide-y divide-border">
                       {transactions
                         .filter((t) =>
                           !jurnalSearch.trim()
@@ -696,10 +755,10 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                               (t.nomor_bukti || "").toLowerCase().includes(jurnalSearch.toLowerCase())
                         )
                         .map((t) => (
-                          <tr key={t.id} className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                          <tr key={t.id} className="hover:bg-lightprimary/40">
                             <td className="px-4 py-3 whitespace-nowrap">{formatTanggalIndo(t.tanggal)}</td>
                             <td className="px-4 py-3 font-mono">{t.nomor_bukti || "-"}</td>
-                            <td className="px-4 py-3 font-semibold text-gray-800 dark:text-white">
+                            <td className="px-4 py-3 font-semibold text-foreground">
                               {t.uraian}
                             </td>
                             <td
@@ -717,7 +776,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                               <button
                                 type="button"
                                 onClick={() => handleDeleteTrx(t.id)}
-                                className="p-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-error-600 hover:bg-error-50"
+                                className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -741,12 +800,12 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
             desc={`Saldo Akhir Aktual: ${formatRupiah(bpLedgerRows.endingSaldo)}`}
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-semibold">
+                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => setBpViewMode("tabel")}
                     className={`px-3 py-1.5 rounded-md ${
-                      bpViewMode === "tabel" ? "bg-white dark:bg-gray-700 shadow-xs" : "text-gray-500"
+                      bpViewMode === "tabel" ? "bg-primary text-white" : "text-gray-500"
                     }`}
                   >
                     Tabel Data
@@ -755,7 +814,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     type="button"
                     onClick={() => setBpViewMode("cetak")}
                     className={`px-3 py-1.5 rounded-md ${
-                      bpViewMode === "cetak" ? "bg-white dark:bg-gray-700 shadow-xs" : "text-gray-500"
+                      bpViewMode === "cetak" ? "bg-primary text-white" : "text-gray-500"
                     }`}
                   >
                     Pratinjau Laporan
@@ -784,8 +843,8 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     onClick={() => setBpTab(b.id)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                       bpTab === b.id
-                        ? "bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-500/15 dark:text-brand-300"
-                        : "bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-800/60 dark:text-gray-300"
+                        ? "bg-primary text-white border-primary"
+                        : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
                     }`}
                   >
                     {b.label}
@@ -797,15 +856,15 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                 value={bpSearch}
                 onChange={(e) => setBpSearch(e.target.value)}
                 placeholder="Cari uraian..."
-                className="h-9 w-full sm:w-56 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800 text-xs outline-none"
+                className="h-9 w-full sm:w-56 px-3 rounded-lg border border-border bg-transparent text-xs outline-none"
               />
             </div>
 
             {bpViewMode === "tabel" && (
-              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase text-gray-500">
+                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                       <th className="px-3 py-3 w-10">No</th>
                       <th className="px-4 py-3">Tanggal</th>
                       <th className="px-4 py-3">Uraian</th>
@@ -814,7 +873,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       <th className="px-4 py-3 text-right">Saldo</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {bpLedgerRows.rows.map((r, i) => (
                       <tr key={r.id}>
                         <td className="px-3 py-2.5 text-center">{i + 1}</td>
@@ -876,8 +935,8 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
 
       {/* PRINTABLE BUKU PEMBANTU REPORT */}
       {mainTab === "buku_pembantu" && bpViewMode === "cetak" && (
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-100/70 dark:bg-gray-900/40 p-4 print:border-none print:bg-transparent print:p-0">
-          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-xl p-8 shadow-sm border border-gray-200">
+        <div className="rounded-[7px] border border-border bg-gray-100/70 dark:bg-gray-900/40 p-4 print:border-none print:bg-transparent print:p-0">
+          <div className="print-only-document mx-auto max-w-[920px] bg-white text-slate-900 rounded-[7px] p-8 shadow-sm border border-gray-200">
             <div className="text-center mb-6 font-serif">
               <h1 className="text-base font-bold uppercase">
                 {bpTab === "bku"

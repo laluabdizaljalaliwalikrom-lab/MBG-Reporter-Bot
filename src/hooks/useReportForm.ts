@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { cutOutOmprengObject, type CutoutProgress } from "@/lib/ompreng-cutout";
 import type { SppgData } from "@/types/sppg";
 import type { Report } from "@/types/report";
 import type { ToastCallback } from "@/types/dashboard";
-import { generatePosterApi } from "@/lib/api/reports";
 
 interface UseReportFormOptions {
   sppgList: SppgData[];
@@ -37,6 +37,13 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
   });
 
   const [formImageBase64, setFormImageBase64] = useState("");
+  const [formOriginalImageBase64, setFormOriginalImageBase64] = useState("");
+  const [formCutoutImageBase64, setFormCutoutImageBase64] = useState("");
+  const [formRawCutoutImageBase64, setFormRawCutoutImageBase64] = useState("");
+  const [autoCutoutEnabled, setAutoCutoutEnabled] = useState(true);
+  const [isCuttingOut, setIsCuttingOut] = useState(false);
+  const [cutoutProgress, setCutoutProgress] = useState<CutoutProgress | null>(null);
+  const cutoutRunIdRef = useRef(0);
   const [formIsSubmitting, setFormIsSubmitting] = useState(false);
   const [formPreviewData, setFormPreviewData] = useState<{
     reportId: string;
@@ -47,18 +54,11 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
   const [formIsConfirming, setFormIsConfirming] = useState(false);
   const [previewLoadingAction, setPreviewLoadingAction] = useState<"download" | "copy" | null>(null);
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
-  const [draftReportId, setDraftReportId] = useState<string | null>(null);
   const [editingExistingPhotoUrl, setEditingExistingPhotoUrl] = useState<string>("");
   const [selectedTemplate, setSelectedTemplate] = useState<string>("1");
   const [isGeneratingPosterTemplate, setIsGeneratingPosterTemplate] = useState<boolean>(false);
 
   const resetReportForm = useCallback(() => {
-    if (draftReportId) {
-      fetch(`/api/reports?id=${encodeURIComponent(draftReportId)}`, {
-        method: "DELETE",
-      }).catch(() => {});
-      setDraftReportId(null);
-    }
     setFormSppgName("");
     setFormTanggal(new Date().toISOString().split("T")[0]);
     setFormMenu("");
@@ -70,9 +70,80 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     setFormGiziBesar({ Energi: 0, Protein: 0, Lemak: 0, Karbohidrat: 0, Serat: 0 });
     setFormGiziKecil({ Energi: 0, Protein: 0, Lemak: 0, Karbohidrat: 0, Serat: 0 });
     setFormImageBase64("");
+    setFormOriginalImageBase64("");
+    setFormCutoutImageBase64("");
+    setFormRawCutoutImageBase64("");
+    setIsCuttingOut(false);
+    setCutoutProgress(null);
+    cutoutRunIdRef.current += 1;
     setEditingExistingPhotoUrl("");
     setEditingReportId(null);
-  }, [draftReportId]);
+  }, []);
+
+  const runOmprengCutout = useCallback(
+    async (sourceInput: string) => {
+      const runId = ++cutoutRunIdRef.current;
+      setIsCuttingOut(true);
+      setCutoutProgress({ label: "Menyiapkan AI seleksi objek...", percent: 8 });
+      try {
+        const result = await cutOutOmprengObject(sourceInput, (prog) => {
+          if (cutoutRunIdRef.current === runId) {
+            setCutoutProgress(prog);
+          }
+        });
+        if (cutoutRunIdRef.current !== runId) return;
+        setFormCutoutImageBase64(result.dataUrl);
+        setFormRawCutoutImageBase64(result.rawCutoutDataUrl);
+        setFormImageBase64(result.dataUrl);
+        const engineLabel = result.modelUsed || "BRIA RMBG-1.4";
+        showToast?.(`Objek ompreng berhasil diseleksi oleh ${engineLabel}!`, "success");
+      } catch (err) {
+        if (cutoutRunIdRef.current !== runId) return;
+        console.error("Ompreng AI cutout failed:", err);
+        showToast?.(
+          "Seleksi objek otomatis gagal, menggunakan foto asli.",
+          "error"
+        );
+      } finally {
+        if (cutoutRunIdRef.current === runId) {
+          setIsCuttingOut(false);
+          setCutoutProgress(null);
+        }
+      }
+    },
+    [showToast]
+  );
+
+  const toggleAutoCutout = useCallback(async () => {
+    const nextEnabled = !autoCutoutEnabled;
+    setAutoCutoutEnabled(nextEnabled);
+
+    if (!nextEnabled) {
+      cutoutRunIdRef.current += 1;
+      setIsCuttingOut(false);
+      setCutoutProgress(null);
+      if (formOriginalImageBase64) {
+        setFormImageBase64(formOriginalImageBase64);
+      }
+      return;
+    }
+
+    if (formCutoutImageBase64) {
+      setFormImageBase64(formCutoutImageBase64);
+      return;
+    }
+
+    const source = formOriginalImageBase64 || editingExistingPhotoUrl;
+    if (source) {
+      await runOmprengCutout(source);
+    }
+  }, [
+    autoCutoutEnabled,
+    formOriginalImageBase64,
+    formCutoutImageBase64,
+    editingExistingPhotoUrl,
+    runOmprengCutout,
+  ]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -83,7 +154,17 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
       const rawDataUrl = reader.result as string;
       if (!rawDataUrl) return;
 
-      // Normalize to JPEG via canvas so WebP/AVIF/oversized photos always render cleanly in Satori
+      const applyNormalized = (normalized: string) => {
+        setFormOriginalImageBase64(normalized);
+        setFormCutoutImageBase64("");
+        setFormRawCutoutImageBase64("");
+        setFormImageBase64(normalized);
+        if (autoCutoutEnabled) {
+          void runOmprengCutout(normalized);
+        }
+      };
+
+      // Normalize to JPEG via canvas so WebP/AVIF/oversized photos always render cleanly
       const img = new Image();
       img.onload = () => {
         try {
@@ -107,16 +188,16 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            setFormImageBase64(canvas.toDataURL("image/jpeg", 0.88));
+            applyNormalized(canvas.toDataURL("image/jpeg", 0.9));
             return;
           }
         } catch {
           // Fallback to raw data URL below
         }
-        setFormImageBase64(rawDataUrl);
+        applyNormalized(rawDataUrl);
       };
       img.onerror = () => {
-        setFormImageBase64(rawDataUrl);
+        applyNormalized(rawDataUrl);
       };
       img.src = rawDataUrl;
     };
@@ -143,7 +224,6 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
   };
 
   const loadReportIntoForm = useCallback((report: Report) => {
-    setDraftReportId(null);
     setEditingReportId(report.id);
     setFormSppgName(report.sppgName);
     setFormTanggal(report.date || new Date().toISOString().split("T")[0]);
@@ -175,6 +255,24 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     setFormImageBase64("");
   }, []);
 
+  const buildReportPayload = (templateOverride?: string) => ({
+    reportId: editingReportId || undefined,
+    sppgName: formSppgName,
+    tanggal: formTanggal,
+    menu: formMenu,
+    porsiBesar: formPorsiBesar,
+    porsiKecil: formPorsiKecil,
+    balita: formBalita,
+    bumil: formBumil,
+    busui: formBusui,
+    giziBesar: formGiziBesar,
+    giziKecil: formGiziKecil,
+    bufferImage: formImageBase64,
+    existingPhotoUrl: editingExistingPhotoUrl || undefined,
+    templateId: templateOverride ?? selectedTemplate,
+  });
+
+  // Pratinjau bersifat stateless (BELUM menyimpan ke database sampai user klik Simpan Laporan)
   const handleManualSubmit = async () => {
     if (!formSppgName) {
       alert("Nama SPPG harus dipilih atau diisi.");
@@ -191,35 +289,19 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
 
     setFormIsSubmitting(true);
     try {
-      const targetReportId = editingReportId || draftReportId;
-      const isUpdating = !!targetReportId;
       const response = await fetch("/api/reports", {
-        method: isUpdating ? "PUT" : "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: isUpdating ? "edit" : "preview",
-          reportId: targetReportId || undefined,
-          sppgName: formSppgName,
-          tanggal: formTanggal,
-          menu: formMenu,
-          porsiBesar: formPorsiBesar,
-          porsiKecil: formPorsiKecil,
-          balita: formBalita,
-          bumil: formBumil,
-          busui: formBusui,
-          giziBesar: formGiziBesar,
-          giziKecil: formGiziKecil,
-          bufferImage: formImageBase64,
+          action: "preview",
+          ...buildReportPayload(),
         }),
       });
 
       const resData = await response.json();
       if (response.ok && (resData.action === "preview_ready" || resData.status === "success")) {
-        if (!editingReportId && resData.reportId) {
-          setDraftReportId(resData.reportId);
-        }
         setFormPreviewData({
-          reportId: resData.reportId,
+          reportId: resData.reportId || editingReportId || "preview",
           posterUrl: resData.posterUrl,
           caption: resData.caption,
         });
@@ -239,6 +321,7 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     setShowPreviewModal(false);
   }, []);
 
+  // Baru menyimpan ke database ketika user menyetujui di modal pratinjau
   const handleConfirmReport = async (confirmAction: "confirm" | "cancel") => {
     if (confirmAction === "cancel") {
       handleRevisePreview();
@@ -252,14 +335,13 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "confirm",
-          reportId: formPreviewData.reportId,
+          ...buildReportPayload(),
         }),
       });
 
       const resData = await response.json();
       if (response.ok) {
-        showToast?.("Laporan berhasil disimpan! Silakan download poster & copy caption.", "success");
-        setDraftReportId(null);
+        showToast?.("Laporan berhasil disimpan ke database!", "success");
         setShowPreviewModal(false);
         setFormPreviewData(null);
         setFormSppgName("");
@@ -286,17 +368,28 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     }
   };
 
+  // Ganti template di modal pratinjau juga stateless (tanpa tulis DB)
   const handleTemplateChangeInPreview = async (templateId: string) => {
     setSelectedTemplate(templateId);
-    if (!formPreviewData?.reportId) return;
+    if (!formPreviewData) return;
     setIsGeneratingPosterTemplate(true);
     try {
-      const res = await generatePosterApi(formPreviewData.reportId, templateId);
-      if (res.status === "success" && res.data.url) {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "preview",
+          ...buildReportPayload(templateId),
+        }),
+      });
+      const resData = await response.json();
+      if (response.ok && resData.posterUrl) {
         setFormPreviewData((prev) =>
-          prev ? { ...prev, posterUrl: res.data.url as string } : null
+          prev ? { ...prev, posterUrl: resData.posterUrl as string } : null
         );
         showToast?.(`Poster berganti ke Template ${templateId}!`, "success");
+      } else {
+        showToast?.("Gagal merubah template poster.", "error");
       }
     } catch {
       showToast?.("Gagal merubah template poster.", "error");
@@ -304,6 +397,17 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
       setIsGeneratingPosterTemplate(false);
     }
   };
+
+  const applyRefinedCutout = useCallback(
+    (refined: { dataUrl: string; rawCutoutDataUrl: string }) => {
+      setFormCutoutImageBase64(refined.dataUrl);
+      setFormRawCutoutImageBase64(refined.rawCutoutDataUrl);
+      setFormImageBase64(refined.dataUrl);
+      setAutoCutoutEnabled(true);
+      showToast?.("Hasil seleksi ompreng berhasil dirapikan!", "success");
+    },
+    [showToast]
+  );
 
   return {
     formSppgName,
@@ -328,6 +432,14 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
     setFormGiziKecil,
     formImageBase64,
     setFormImageBase64,
+    formOriginalImageBase64,
+    formCutoutImageBase64,
+    formRawCutoutImageBase64,
+    autoCutoutEnabled,
+    isCuttingOut,
+    cutoutProgress,
+    toggleAutoCutout,
+    applyRefinedCutout,
     formIsSubmitting,
     formPreviewData,
     setFormPreviewData,

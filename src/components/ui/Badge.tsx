@@ -3,35 +3,48 @@ import { cn } from "@/utils/cn";
 
 type BadgeColor = "primary" | "success" | "error" | "warning" | "info" | "light" | "gold";
 
+const colorClasses: Record<BadgeColor, string> = {
+  primary: "bg-lightprimary text-primary",
+  success: "bg-lightsuccess text-success",
+  error: "bg-lighterror text-error",
+  warning: "bg-lightwarning text-warning",
+  info: "bg-lightinfo text-info",
+  light: "bg-muted text-foreground",
+  gold: "bg-lightwarning text-warning",
+};
+
+const solidColorClasses: Record<BadgeColor, string> = {
+  primary: "bg-primary text-white",
+  success: "bg-success text-white",
+  error: "bg-error text-white",
+  warning: "bg-warning text-white",
+  info: "bg-info text-white",
+  light: "bg-muted text-foreground",
+  gold: "bg-warning text-white",
+};
+
 interface BadgeProps {
   children: React.ReactNode;
   color?: BadgeColor;
+  variant?: "light" | "solid";
   size?: "sm" | "md";
   className?: string;
 }
 
-const colorClasses: Record<BadgeColor, string> = {
-  primary: "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300",
-  success: "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-bgn-green",
-  error: "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400",
-  warning: "bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-warning-400",
-  info: "bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-bgn-sky",
-  light: "bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300",
-  gold: "bg-bgn-gold-50 text-bgn-gold-600 border border-bgn-gold/30 dark:bg-bgn-gold/15 dark:text-bgn-gold",
-};
-
 export default function Badge({
   children,
   color = "primary",
+  variant = "light",
   size = "sm",
   className = "",
 }: BadgeProps) {
+  const palette = variant === "solid" ? solidColorClasses : colorClasses;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full font-semibold",
-        size === "sm" ? "px-2.5 py-0.5 text-xs" : "px-3 py-1 text-sm",
-        colorClasses[color],
+        "inline-flex items-center justify-center gap-1 rounded-full font-medium",
+        size === "sm" ? "px-3 py-0.5 text-xs" : "px-3 py-1 text-[13px]",
+        palette[color],
         className
       )}
     >

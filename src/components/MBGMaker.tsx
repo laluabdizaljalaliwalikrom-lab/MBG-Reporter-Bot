@@ -328,7 +328,7 @@ function formatTanggalPendek(dateStr: string): string {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
-  const { activePeriod, periods } = usePeriod();
+  const { activePeriod } = usePeriod();
 
   const [activeTab, setActiveTab] = useState<"calendar" | "editor" | "compliance">("calendar");
   const [menus, setMenus] = useState<SavedMenu[]>([]);
@@ -1078,48 +1078,123 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white flex items-center gap-2 ${
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-[7px] shadow-lg text-sm font-semibold text-white flex items-center gap-2 ${
             toast.type === "success"
               ? "bg-emerald-600"
               : toast.type === "error"
-                ? "bg-red-600"
-                : "bg-brand-600"
+                ? "bg-error"
+                : "bg-primary"
           }`}
         >
           {toast.msg}
         </div>
       )}
 
-      {/* TailAdmin Page Breadcrumb */}
+      {/* Breadcrumb */}
       <PageBreadcrumb pageTitle="Menu Planner" />
 
-      {/* TailAdmin Toolbar & Action Strip */}
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-gray-800 dark:text-white/90 flex items-center gap-2">
-            <ChefHat className="w-4 h-4 text-brand-500" />
-            <span>
-              {activePeriod
-                ? `Periode: ${activePeriod.name} (${activePeriod.start_date.slice(0, 10)} s/d ${activePeriod.end_date.slice(0, 10)})`
-                : `Penyusunan Menu Harian (${periods.length} periode)`}
-            </span>
-          </p>
+      {/* Compact Pastel KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-secondary">Target Porsi Kecil</p>
+            <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
+              {targetPorsiKecil.toLocaleString("id-ID")}{" "}
+              <span className="text-[11px] font-normal opacity-80">
+                / {formatRupiah(periodConfig.price_portion_kecil)}
+              </span>
+            </h4>
+          </div>
+          <Utensils size={20} className="text-secondary opacity-70 shrink-0" />
+        </div>
+        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-success">Target Porsi Besar</p>
+            <h4 className="text-base font-semibold text-success mt-0.5 truncate">
+              {targetPorsiBesar.toLocaleString("id-ID")}{" "}
+              <span className="text-[11px] font-normal opacity-80">
+                / {formatRupiah(periodConfig.price_portion_besar)}
+              </span>
+            </h4>
+          </div>
+          <ChefHat size={20} className="text-success opacity-70 shrink-0" />
+        </div>
+        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-primary">Menu Terjadwal</p>
+            <h4 className="text-base font-semibold text-primary mt-0.5">
+              {filteredMenus.length} Hari
+            </h4>
+          </div>
+          <Calendar size={20} className="text-primary opacity-70 shrink-0" />
+        </div>
+        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-warning">Template Tersimpan</p>
+            <h4 className="text-base font-semibold text-warning mt-0.5">
+              {templates.length} Menu
+            </h4>
+          </div>
+          <Bookmark size={20} className="text-warning opacity-70 shrink-0" />
+        </div>
+      </div>
+
+      {/* Unified Navigation & Action Bar */}
+      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-md bg-muted p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("calendar")}
+            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              activeTab === "calendar"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Calendar size={13} /> Kalender
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("editor")}
+            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              activeTab === "editor"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Utensils size={13} /> Penyusun Menu
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("compliance")}
+            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              activeTab === "compliance"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <FileSpreadsheet size={13} /> Rekap &amp; Template
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {activePeriod && (
+            <span className="hidden sm:inline-flex items-center rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
+              {activePeriod.name}
+            </span>
+          )}
           <Button
             variant="outline"
             size="sm"
-            startIcon={<SlidersHorizontal size={14} />}
+            startIcon={<SlidersHorizontal size={13} />}
             onClick={() => setShowConfigModal(true)}
           >
-            Target & Pagu
+            Target &amp; Pagu
           </Button>
-
           <Button
             variant="outline"
             size="sm"
-            startIcon={<ArrowLeftRight size={14} />}
+            startIcon={<ArrowLeftRight size={13} />}
             onClick={() => {
               setTransferSourceDate(calendarDates[0] || formTanggal);
               setTransferTargetDate(calendarDates[1] || formTanggal);
@@ -1128,63 +1203,14 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
           >
             Salin / Tukar
           </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
+          <button
+            type="button"
             onClick={fetchAll}
+            title="Muat Ulang"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-          </Button>
-        </div>
-      </div>
-
-      {/* TailAdmin Navigation + Target Porsi Strip */}
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/[0.03] px-4 py-3 shadow-theme-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("calendar")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              activeTab === "calendar"
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
-            }`}
-          >
-            <Calendar size={14} /> Kalender Periode
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("editor")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              activeTab === "editor"
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
-            }`}
-          >
-            <Utensils size={14} /> Penyusun Menu Harian
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("compliance")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              activeTab === "compliance"
-                ? "bg-brand-500 text-white shadow-theme-xs"
-                : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
-            }`}
-          >
-            <FileSpreadsheet size={14} /> Rekap & Template ({templates.length})
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge color="info">
-            Kecil: {targetPorsiKecil.toLocaleString("id-ID")} ({formatRupiah(periodConfig.price_portion_kecil)})
-          </Badge>
-          <Badge color="success">
-            Besar: {targetPorsiBesar.toLocaleString("id-ID")} ({formatRupiah(periodConfig.price_portion_besar)})
-          </Badge>
-          <Badge color="gold">{filteredMenus.length} menu terjadwal</Badge>
         </div>
       </div>
 
@@ -1198,7 +1224,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
             <button
               type="button"
               onClick={() => setShowWeekends((v) => !v)}
-              className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50"
+              className="px-3 py-1.5 rounded-[7px] border border-border bg-card text-xs font-bold text-muted-foreground hover:bg-lightprimary/40"
             >
               {showWeekends ? "Sembunyikan Akhir Pekan" : "Tampilkan Sabtu–Minggu"}
             </button>
@@ -1220,32 +1246,29 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                 return (
                   <div
                     key={dateStr}
-                    className={`rounded-2xl border p-3.5 space-y-2.5 transition-all ${
+                    className={`rounded-[7px] border p-3 flex flex-col gap-2.5 transition-colors ${
                       holiday
-                        ? "bg-amber-50/50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30"
+                        ? "bg-lightwarning border-warning/30"
                         : isWeekend
-                          ? "bg-gray-50/70 dark:bg-white/[0.02] border-gray-200 dark:border-gray-800"
-                          : "bg-white dark:bg-white/[0.03] border-gray-200 dark:border-gray-800 shadow-theme-xs"
+                          ? "bg-muted/40 border-border"
+                          : "bg-card border-border hover:border-primary/40"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <div>
-                        <span className="text-xs font-black text-gray-900 dark:text-white block">
-                          {formatTanggalPendek(dateStr)}
-                        </span>
-                        <span className="text-[10px] text-gray-400">{dateStr}</span>
-                      </div>
+                    <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-border/60">
+                      <span className="text-xs font-semibold text-foreground">
+                        {formatTanggalPendek(dateStr)}
+                      </span>
                       <button
                         type="button"
                         onClick={() => handleToggleHoliday(dateStr)}
-                        className={`p-1 rounded-lg border text-xs ${
+                        className={`p-1 rounded-md transition-colors ${
                           holiday
-                            ? "border-amber-300 bg-amber-100 text-amber-800"
-                            : "border-gray-200 dark:border-gray-700 text-gray-400 hover:text-amber-600"
+                            ? "bg-warning text-white"
+                            : "text-muted-foreground hover:bg-lightwarning hover:text-warning"
                         }`}
                         title={holiday ? "Ubah ke Hari Kerja" : "Tandai Hari Libur"}
                       >
-                        <CalendarOff size={12} />
+                        <CalendarOff size={13} />
                       </button>
                     </div>
 
@@ -1260,52 +1283,111 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                           const bStat = hitungStatistikVarian(dm.menu_data?.porsi_besar, targetPorsiBesar);
                           const costKecilOk = kStat.foodCost > 0 && kStat.foodCost <= periodConfig.price_portion_kecil;
                           const costBesarOk = bStat.foodCost > 0 && bStat.foodCost <= periodConfig.price_portion_besar;
+                          const dishParts = (dm.nama_menu || "")
+                            .split(/[,•\n+]+/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          const dotColors = [
+                            "bg-primary",
+                            "bg-secondary",
+                            "bg-success",
+                            "bg-warning",
+                            "bg-info",
+                          ];
 
                           return (
                             <div
                               key={dm.id}
-                              className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/70 border border-gray-100 dark:border-gray-700 space-y-2"
+                              className="group/card rounded-[7px] bg-muted/40 border border-border hover:border-primary/40 hover:bg-card p-3 flex flex-col gap-2.5 transition-colors"
                             >
+                              {/* Aesthetic Menu List */}
                               <button
                                 type="button"
                                 onClick={() => openEditorForDate(dateStr, dm)}
-                                className="text-left w-full group"
+                                className="text-left w-full space-y-1.5"
+                                title={dm.nama_menu}
                               >
-                                <span className="text-xs font-bold text-gray-900 dark:text-white group-hover:text-brand-600 line-clamp-2 block">
-                                  {dm.nama_menu}
-                                </span>
+                                <div className="flex items-center justify-between gap-1">
+                                  <span
+                                    className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                      dm.status === "FINALIZED"
+                                        ? "bg-lightsuccess text-success"
+                                        : "bg-lightwarning text-warning"
+                                    }`}
+                                  >
+                                    {dm.status === "FINALIZED" ? "Final" : "Draft"}
+                                  </span>
+                                  {dishParts.length > 1 && (
+                                    <span className="text-[10px] text-muted-foreground">
+                                      {dishParts.length} menu
+                                    </span>
+                                  )}
+                                </div>
+
+                                {dishParts.length > 1 ? (
+                                  <ul className="space-y-1 pt-0.5">
+                                    {dishParts.slice(0, 5).map((dish, dIdx) => (
+                                      <li
+                                        key={`${dm.id}-d-${dIdx}`}
+                                        className="flex items-start gap-1.5 text-[11.5px] leading-snug text-foreground group-hover/card:text-foreground"
+                                      >
+                                        <span
+                                          className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${
+                                            dotColors[dIdx % dotColors.length]
+                                          }`}
+                                        />
+                                        <span className="font-medium capitalize break-words">
+                                          {dish.toLowerCase()}
+                                        </span>
+                                      </li>
+                                    ))}
+                                    {dishParts.length > 5 && (
+                                      <li className="text-[10px] font-medium text-primary pl-3">
+                                        +{dishParts.length - 5} hidangan lainnya
+                                      </li>
+                                    )}
+                                  </ul>
+                                ) : (
+                                  <p className="text-xs font-semibold text-foreground leading-snug capitalize group-hover/card:text-primary transition-colors">
+                                    {(dm.nama_menu || "-").toLowerCase()}
+                                  </p>
+                                )}
                               </button>
 
-                              <div className="flex flex-wrap gap-1">
-                                {kStat.foodCost > 0 && (
-                                  <span
-                                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                                      costKecilOk
-                                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
-                                        : "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400"
-                                    }`}
-                                  >
-                                    K: {formatRupiah(kStat.foodCost)}
-                                  </span>
-                                )}
-                                {bStat.foodCost > 0 && (
-                                  <span
-                                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                                      costBesarOk
-                                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
-                                        : "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400"
-                                    }`}
-                                  >
-                                    B: {formatRupiah(bStat.foodCost)}
-                                  </span>
-                                )}
-                              </div>
+                              {/* Pastel Food Cost Pills */}
+                              {(kStat.foodCost > 0 || bStat.foodCost > 0) && (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {kStat.foodCost > 0 && (
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                        costKecilOk
+                                          ? "bg-lightsuccess text-success"
+                                          : "bg-lighterror text-error"
+                                      }`}
+                                    >
+                                      K: {formatRupiah(kStat.foodCost)}
+                                    </span>
+                                  )}
+                                  {bStat.foodCost > 0 && (
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                        costBesarOk
+                                          ? "bg-lightsuccess text-success"
+                                          : "bg-lighterror text-error"
+                                      }`}
+                                    >
+                                      B: {formatRupiah(bStat.foodCost)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
 
-                              <div className="flex items-center gap-1 pt-0.5 border-t border-gray-100 dark:border-gray-700/60">
+                              {/* Clean Action Bar */}
+                              <div className="flex items-center gap-1 pt-2 border-t border-border/70">
                                 <button
                                   type="button"
                                   onClick={() => openEditorForDate(dateStr, dm)}
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200"
+                                  className="px-2.5 py-1 rounded-md bg-lightprimary text-primary hover:bg-primary hover:text-white text-[10px] font-semibold transition-colors"
                                 >
                                   Edit
                                 </button>
@@ -1317,28 +1399,28 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                     setTransferAction("copy");
                                     setShowTransferModal(true);
                                   }}
-                                  className="text-[10px] font-bold p-1 rounded text-brand-600 hover:bg-brand-50"
+                                  className="p-1.5 rounded-md text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
                                   title="Salin ke Tanggal Lain"
                                 >
-                                  <Copy size={11} />
+                                  <Copy size={12} />
                                 </button>
                                 {onNavigateToPo && (
                                   <button
                                     type="button"
                                     onClick={() => onNavigateToPo(dm.id)}
-                                    className="text-[10px] font-bold p-1 rounded text-emerald-600 hover:bg-emerald-50"
+                                    className="p-1.5 rounded-md text-muted-foreground hover:bg-lightsuccess hover:text-success transition-colors"
                                     title="Buat PO Bahan Baku"
                                   >
-                                    <ShoppingCart size={11} />
+                                    <ShoppingCart size={12} />
                                   </button>
                                 )}
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteMenu(dm.id)}
-                                  className="text-[10px] font-bold p-1 rounded text-red-500 hover:bg-red-50 ml-auto"
+                                  className="p-1.5 rounded-md text-muted-foreground hover:bg-lighterror hover:text-error transition-colors ml-auto"
                                   title="Hapus Menu"
                                 >
-                                  <Trash2 size={11} />
+                                  <Trash2 size={12} />
                                 </button>
                               </div>
                             </div>
@@ -1349,7 +1431,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                       <button
                         type="button"
                         onClick={() => openEditorForDate(dateStr)}
-                        className="w-full py-5 rounded-xl border border-dashed border-gray-200 dark:border-gray-700 text-[11px] font-bold text-gray-400 hover:text-brand-600 hover:border-brand-400 transition-colors flex items-center justify-center gap-1"
+                        className="w-full py-5 rounded-[7px] border border-dashed border-border text-[11px] font-bold text-muted-foreground hover:text-primary hover:border-primary transition-colors flex items-center justify-center gap-1"
                       >
                         <Plus size={13} /> Susun Menu
                       </button>
@@ -1365,12 +1447,12 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       {activeTab === "editor" && (
         <div className="space-y-5">
           {/* Top Bar Editor */}
-          <div className="bg-white dark:bg-white/[0.03] rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-theme-xs space-y-4">
+          <div className="bg-card rounded-[7px] border border-border p-5  space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setActiveTab("calendar")}
-                className="text-xs font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 flex items-center gap-1.5"
+                className="text-xs font-bold text-muted-foreground hover:text-foreground flex items-center gap-1.5"
               >
                 <ArrowLeft size={14} /> Kembali ke Kalender
               </button>
@@ -1381,7 +1463,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                     setTemplateNameInput(formNamaMenu);
                     setShowTemplateModal(true);
                   }}
-                  className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-50 flex items-center gap-1.5"
+                  className="px-3 py-2 rounded-[7px] border border-border text-xs font-bold text-foreground hover:bg-lightprimary/40 flex items-center gap-1.5"
                 >
                   <Bookmark size={13} /> Simpan Template
                 </button>
@@ -1389,7 +1471,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   <button
                     type="button"
                     onClick={() => onNavigateToPo(editingMenuId)}
-                    className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 text-xs font-bold flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-[7px] bg-lightsuccess text-success border border-success/30 text-xs font-bold flex items-center gap-1.5"
                   >
                     <ShoppingCart size={13} /> Buat PO
                   </button>
@@ -1398,7 +1480,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="button"
                   disabled={saving}
                   onClick={() => handleSaveMenu(false)}
-                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-4 py-2 rounded-[7px] bg-primary hover:bg-primaryemphasis text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Save size={14} /> {saving ? "Menyimpan..." : "Simpan Menu"}
                 </button>
@@ -1413,7 +1495,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="date"
                   value={formTanggal}
                   onChange={(e) => setFormTanggal(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border bg-muted text-xs font-bold"
                 />
               </div>
               <div className="md:col-span-2">
@@ -1423,7 +1505,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   value={formNamaMenu}
                   onChange={(e) => setFormNamaMenu(e.target.value)}
                   placeholder="Contoh: Nasi Putih, Ayam Bakar, Tempe Bacem, Tumis Buncis, Jeruk"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border bg-card text-xs font-bold"
                 />
               </div>
               <div>
@@ -1431,16 +1513,16 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                 <button
                   type="button"
                   onClick={() => setFormStatus((s) => (s === "FINALIZED" ? "DRAFT" : "FINALIZED"))}
-                  className={`w-full h-9 px-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all ${
+                  className={`w-full h-9 px-3 rounded-[7px] border text-xs font-bold flex items-center justify-between transition-all ${
                     formStatus === "FINALIZED"
                       ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-300"
-                      : "bg-gray-50 border-gray-200 text-gray-700 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300"
+                      : "bg-muted border-border text-foreground"
                   }`}
                 >
                   <span>{formStatus === "FINALIZED" ? "FINALIZED" : "DRAFT"}</span>
                   <span
                     className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center ${
-                      formStatus === "FINALIZED" ? "bg-emerald-500 justify-end" : "bg-gray-300 dark:bg-gray-600 justify-start"
+                      formStatus === "FINALIZED" ? "bg-success justify-end" : "bg-border justify-start"
                     }`}
                   >
                     <span className="w-3 h-3 rounded-full bg-white shadow-xs block" />
@@ -1454,10 +1536,10 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               <button
                 type="button"
                 onClick={() => setShowMetaFields((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-[7px] border text-xs font-bold transition-all ${
                   showMetaFields
-                    ? "bg-brand-50 dark:bg-brand-500/15 border-brand-300 dark:border-brand-500/40 text-brand-700 dark:text-brand-300"
-                    : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"
+                    ? "bg-lightprimary border-primary/40 text-primary"
+                    : "border-border text-muted-foreground"
                 }`}
               >
                 {showMetaFields ? "Sembunyikan Rincian 5 Komponen" : "+ Rincian 5 Komponen"}
@@ -1465,10 +1547,10 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               <button
                 type="button"
                 onClick={() => setShowAiPanel((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   showAiPanel
-                    ? "bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300"
-                    : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"
+                    ? "bg-lightprimary border-primary/40 text-primary"
+                    : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <Sparkles size={13} /> {showAiPanel ? "Tutup Asisten AI" : "Bantu Susun AI & Buffer"}
@@ -1476,7 +1558,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
             </div>
 
             {showMetaFields && (
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 pt-2 border-t border-border">
                 {(
                   [
                     ["makanan_pokok", "Makanan Pokok"],
@@ -1493,7 +1575,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                       value={formMenuData.dapur_online_meta?.[field] || ""}
                       onChange={(e) => updateMetaField(field, e.target.value)}
                       placeholder={label}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-muted text-xs"
                     />
                   </div>
                 ))}
@@ -1501,20 +1583,20 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
             )}
 
             {showAiPanel && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-border">
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
                     placeholder="Minta Gemini AI susun menu (mis. menu ikan lokal ekonomis)..."
-                    className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"
+                    className="flex-1 px-3 py-2 rounded-[7px] border border-border bg-muted text-xs"
                   />
                   <button
                     type="button"
                     disabled={aiLoading}
                     onClick={handleGenerateAiMenu}
-                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                    className="px-3 py-2 rounded-[7px] bg-primary hover:bg-primaryemphasis text-white text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50"
                   >
                     <Sparkles size={13} /> {aiLoading ? "Menyusun..." : "Susun AI"}
                   </button>
@@ -1528,67 +1610,29 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                     max={30}
                     value={bufferPercent}
                     onChange={(e) => setBufferPercent(Number(e.target.value) || 0)}
-                    className="w-16 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-bold text-center"
+                    className="w-16 px-2 py-1.5 rounded-lg border border-border text-xs font-bold text-center"
                   />
                   <button
                     type="button"
                     onClick={handleApplyBufferRecommendation}
-                    className="px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-[7px] bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Calculator size={13} /> Hitung Kebutuhan AI
                   </button>
                 </div>
               </div>
             )}
-
-            {/* Grand Total Harga Bahan Baku & Pengingat Pagu Harian */}
-            {(() => {
-              const grandTotalBiaya = statKecil.totalBiaya + statBesar.totalBiaya;
-              const paguHarian =
-                targetPorsiKecil * periodConfig.price_portion_kecil +
-                targetPorsiBesar * periodConfig.price_portion_besar;
-              const selisih = paguHarian - grandTotalBiaya;
-              const isOver = paguHarian > 0 && grandTotalBiaya > paguHarian;
-              return (
-                <div
-                  className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
-                    isOver
-                      ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300"
-                      : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span>
-                      Grand Total Harga Bahan Baku:{" "}
-                      <strong className="text-sm font-black">{formatRupiah(grandTotalBiaya)}</strong>
-                    </span>
-                    <span className="opacity-75">•</span>
-                    <span>
-                      Pagu Harian Maks ({(targetPorsiKecil + targetPorsiBesar).toLocaleString("id-ID")} porsi):{" "}
-                      <strong>{formatRupiah(paguHarian)}</strong>
-                    </span>
-                  </div>
-                  <div className="font-bold">
-                    {paguHarian <= 0
-                      ? "Atur jumlah porsi SPPG untuk cek pagu."
-                      : isOver
-                        ? `OVER PAGU HARIAN sebesar ${formatRupiah(Math.abs(selisih))}! Sesuaikan kuantitas/bahan.`
-                        : `Memenuhi Pagu Harian (Sisa anggaran: ${formatRupiah(selisih)})`}
-                  </div>
-                </div>
-              );
-            })()}
           </div>
 
           {/* Sticky Ringkasan Food Cost, Kalori & Skor BGN Real-Time */}
-          <div className="sticky top-16 z-20 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-900/95 backdrop-blur px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="sticky top-[70px] z-20 rounded-[7px] border border-border bg-card/95 backdrop-blur px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-1.5">
                 <span className="text-gray-500 font-semibold">Cost Kecil:</span>
                 <span className={`font-black ${statKecil.foodCost > periodConfig.price_portion_kecil ? "text-red-600" : "text-emerald-600"}`}>
                   {formatRupiah(statKecil.foodCost)}
                 </span>
-                <span className="text-gray-400">/ {formatRupiah(periodConfig.price_portion_kecil)}</span>
+                <span className="text-muted-foreground">/ {formatRupiah(periodConfig.price_portion_kecil)}</span>
               </div>
               <span className="text-gray-300">|</span>
               <div className="flex items-center gap-1.5">
@@ -1596,16 +1640,16 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                 <span className={`font-black ${statBesar.foodCost > periodConfig.price_portion_besar ? "text-red-600" : "text-emerald-600"}`}>
                   {formatRupiah(statBesar.foodCost)}
                 </span>
-                <span className="text-gray-400">/ {formatRupiah(periodConfig.price_portion_besar)}</span>
+                <span className="text-muted-foreground">/ {formatRupiah(periodConfig.price_portion_besar)}</span>
               </div>
               <span className="text-gray-300">|</span>
               <div className="flex items-center gap-1.5">
                 <span className="text-gray-500 font-semibold">Kalori Besar:</span>
-                <span className="font-black text-gray-900 dark:text-white">{statBesar.gizi.energi} kkal</span>
+                <span className="font-black text-foreground">{statBesar.gizi.energi} kkal</span>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 flex items-center gap-1">
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-lightprimary text-primary flex items-center gap-1">
                 <ShieldCheck size={12} /> Skor BGN: {evaluasiBesar.skor}/100
               </span>
               <span className="text-[11px] font-bold text-gray-500">
@@ -1615,7 +1659,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
           </div>
 
           {/* Tab Porsi Dapur Online: Master | Kecil | Besar */}
-          <div className="bg-white dark:bg-white/[0.03] rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-theme-xs space-y-4">
+          <div className="bg-card rounded-[7px] border border-border p-5  space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 {(
@@ -1629,10 +1673,10 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                     key={key}
                     type="button"
                     onClick={() => setPortionTab(key)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    className={`px-3 py-1.5 rounded-[7px] text-xs font-bold transition-all ${
                       portionTab === key
-                        ? "bg-brand-600 text-white"
-                        : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                        ? "bg-primary text-white"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {label}
@@ -1642,8 +1686,8 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
 
               {/* Search & Add Master Bahan Baku SIPGN */}
               <div className="relative w-full sm:w-80">
-                <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-                  <Search size={14} className="text-gray-400" />
+                <div className="flex items-center gap-2 px-3 py-2 rounded-[7px] border border-border bg-muted">
+                  <Search size={14} className="text-muted-foreground" />
                   <input
                     type="text"
                     value={acQuery}
@@ -1659,16 +1703,16 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   />
                 </div>
                 {acOpen && acResults.length > 0 && (
-                  <div className="absolute z-30 mt-1 w-full max-h-64 overflow-y-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl divide-y divide-gray-100 dark:divide-gray-800">
+                  <div className="absolute z-30 mt-1 w-full max-h-64 overflow-y-auto bg-card border border-border rounded-[7px] shadow-xl divide-y divide-border">
                     {acResults.map((item) => (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => handleSelectMasterBahan(item)}
-                        className="w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-gray-800 flex items-center justify-between gap-2"
+                        className="w-full text-left px-3 py-2 hover:bg-lightprimary flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <span className="text-xs font-bold text-gray-900 dark:text-white block truncate">
+                          <span className="text-xs font-bold text-foreground block truncate">
                             {item.kode} - {item.nama}
                           </span>
                           <span className="text-[10px] text-gray-500">
@@ -1690,7 +1734,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-gray-200 dark:border-gray-800 text-left text-[11px] text-gray-500">
+                    <tr className="border-b border-border text-left text-[11px] text-gray-500">
                       <th className="py-2 pr-2">Bahan Baku</th>
                       <th className="py-2 px-2">Supplier</th>
                       <th className="py-2 px-2 w-24">Qty Kecil</th>
@@ -1701,10 +1745,10 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                       <th className="py-2 pl-2 w-10"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <tbody className="divide-y divide-border">
                     {masterRows.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-6 text-center text-gray-400">
+                        <td colSpan={8} className="py-6 text-center text-muted-foreground">
                           Belum ada bahan baku. Gunakan kolom pencarian SIPGN di atas untuk menambahkan bahan.
                         </td>
                       </tr>
@@ -1713,17 +1757,17 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                         const sub = (row.qty_kecil + row.qty_besar) * row.harga_satuan;
                         return (
                           <tr key={row.bahan}>
-                            <td className="py-2 pr-2 font-bold text-gray-900 dark:text-white">
+                            <td className="py-2 pr-2 font-bold text-foreground">
                               {row.bahan}
                               {row.kode_bahan && (
-                                <span className="block text-[10px] font-normal text-gray-400">{row.kode_bahan}</span>
+                                <span className="block text-[10px] font-normal text-muted-foreground">{row.kode_bahan}</span>
                               )}
                             </td>
                             <td className="py-2 px-2">
                               <select
                                 value={row.supplier}
                                 onChange={(e) => updateMasterRow(row.bahan, { supplier: e.target.value })}
-                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                                className="w-full px-2 py-1 rounded-lg border border-border bg-card text-xs"
                               >
                                 <option value="">-- Pilih Supplier --</option>
                                 {row.supplier && !suppliers.some((s) => s.nama === row.supplier) && (
@@ -1741,7 +1785,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                 min={0}
                                 value={row.qty_kecil}
                                 onChange={(e) => updateMasterRow(row.bahan, { qty_kecil: Number(e.target.value) || 0 })}
-                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                className="w-full px-2 py-1 rounded-lg border border-border text-right font-bold"
                               />
                             </td>
                             <td className="py-2 px-2">
@@ -1751,14 +1795,14 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                 min={0}
                                 value={row.qty_besar}
                                 onChange={(e) => updateMasterRow(row.bahan, { qty_besar: Number(e.target.value) || 0 })}
-                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                className="w-full px-2 py-1 rounded-lg border border-border text-right font-bold"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <select
                                 value={(row.satuan || "KG").toUpperCase()}
                                 onChange={(e) => updateMasterRow(row.bahan, { satuan: e.target.value })}
-                                className="w-full px-1.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                                className="w-full px-1.5 py-1 rounded-lg border border-border bg-card text-xs"
                               >
                                 {SATUAN_OPTIONS.map((s) => (
                                   <option key={s} value={s}>{s}</option>
@@ -1771,17 +1815,17 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                 min={0}
                                 value={row.harga_satuan}
                                 onChange={(e) => updateMasterRow(row.bahan, { harga_satuan: Number(e.target.value) || 0 })}
-                                className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                className="w-full px-2 py-1 rounded-lg border border-border text-right font-bold"
                               />
                             </td>
-                            <td className="py-2 px-2 text-right font-bold text-gray-800 dark:text-gray-200">
+                            <td className="py-2 px-2 text-right font-bold text-foreground">
                               {formatRupiah(sub)}
                             </td>
                             <td className="py-2 pl-2 text-right">
                               <button
                                 type="button"
                                 onClick={() => removeIngredientEverywhere(row.bahan)}
-                                className="p-1 text-gray-400 hover:text-red-500"
+                                className="p-1 text-muted-foreground hover:text-red-500"
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -1802,7 +1846,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   return (
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="border-b border-gray-200 dark:border-gray-800 text-left text-[11px] text-gray-500">
+                        <tr className="border-b border-border text-left text-[11px] text-gray-500">
                           <th className="py-2 pr-2">Bahan Baku</th>
                           <th className="py-2 px-2">Supplier</th>
                           <th className="py-2 px-2 w-24">Qty Total</th>
@@ -1813,10 +1857,10 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                           <th className="py-2 pl-2 w-10"></th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      <tbody className="divide-y divide-border">
                         {list.length === 0 ? (
                           <tr>
-                            <td colSpan={8} className="py-6 text-center text-gray-400">
+                            <td colSpan={8} className="py-6 text-center text-muted-foreground">
                               Belum ada bahan untuk {portionTab === "kecil" ? "Porsi Kecil" : "Porsi Besar"}.
                             </td>
                           </tr>
@@ -1828,7 +1872,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                 <select
                                   value={ing.supplier || ""}
                                   onChange={(e) => updatePortionItem(vKey, idx, { supplier: e.target.value })}
-                                  className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                                  className="w-full px-2 py-1 rounded-lg border border-border bg-card text-xs"
                                 >
                                   <option value="">-- Pilih Supplier --</option>
                                   {ing.supplier && !suppliers.some((s) => s.nama === ing.supplier) && (
@@ -1846,21 +1890,21 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                   min={0}
                                   value={ing.jumlah_total || 0}
                                   onChange={(e) => updatePortionItem(vKey, idx, { jumlah_total: Number(e.target.value) || 0 })}
-                                  className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                  className="w-full px-2 py-1 rounded-lg border border-border text-right font-bold"
                                 />
                               </td>
                               <td className="py-2 px-2">
                                 <select
                                   value={(ing.satuan || "KG").toUpperCase()}
                                   onChange={(e) => updatePortionItem(vKey, idx, { satuan: e.target.value })}
-                                  className="w-full px-1.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
+                                  className="w-full px-1.5 py-1 rounded-lg border border-border text-xs"
                                 >
                                   {SATUAN_OPTIONS.map((s) => (
                                     <option key={s} value={s}>{s}</option>
                                   ))}
                                 </select>
                               </td>
-                              <td className="py-2 px-2 text-right font-bold text-brand-600">
+                              <td className="py-2 px-2 text-right font-bold text-primary">
                                 {hitungTakaranPerPorsi(Number(ing.jumlah_total || 0), ing.satuan, porsiRef)} g
                               </td>
                               <td className="py-2 px-2">
@@ -1869,14 +1913,14 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                   min={0}
                                   value={ing.harga_satuan || 0}
                                   onChange={(e) => updatePortionItem(vKey, idx, { harga_satuan: Number(e.target.value) || 0 })}
-                                  className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-right font-bold"
+                                  className="w-full px-2 py-1 rounded-lg border border-border text-right font-bold"
                                 />
                               </td>
                               <td className="py-2 px-2">
                                 <select
                                   value={ing.kategori || ""}
                                   onChange={(e) => updatePortionItem(vKey, idx, { kategori: e.target.value || undefined })}
-                                  className="w-full px-1.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
+                                  className="w-full px-1.5 py-1 rounded-lg border border-border text-xs"
                                 >
                                   <option value="">Auto</option>
                                   {KOMPONEN_WAJIB.map((k: { key: KomponenKey; label: string }) => (
@@ -1896,7 +1940,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                       },
                                     }))
                                   }
-                                  className="p-1 text-gray-400 hover:text-red-500"
+                                  className="p-1 text-muted-foreground hover:text-red-500"
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -1921,7 +1965,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               const isOver = paguHarian > 0 && grandTotalBiaya > paguHarian;
               return (
                 <div
-                  className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                  className={`rounded-[7px] border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
                     isOver
                       ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300"
                       : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
@@ -1951,8 +1995,8 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
           </div>
 
           {/* Catatan & SOP Produksi */}
-          <div className="bg-white dark:bg-white/[0.03] rounded-2xl border border-gray-200 dark:border-gray-800 p-4 space-y-3">
-            <label className="text-xs font-bold text-gray-700 dark:text-gray-200 block">
+          <div className="bg-card rounded-[7px] border border-border p-4 space-y-3">
+            <label className="text-xs font-bold text-foreground block">
               Catatan Produksi & Penyajian Ompreng
             </label>
             <textarea
@@ -1960,7 +2004,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               value={formCatatan}
               onChange={(e) => setFormCatatan(e.target.value)}
               placeholder="Catatan persiapan, pengolahan, atau instruksi khusus pembagian ompreng..."
-              className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs"
+              className="w-full px-3 py-2 rounded-[7px] border border-border bg-muted text-xs"
             />
           </div>
         </div>
@@ -1972,26 +2016,26 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
           <ComponentCard
             title="Rekap Kepatuhan Gizi & Food Cost Periode"
             desc="Ringkasan biaya bahan per porsi dan kalori seluruh menu terjadwal"
-            actions={<Wallet size={16} className="text-brand-500" />}
+            actions={<Wallet size={16} className="text-primary" />}
           >
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+            <div className="overflow-hidden rounded-[7px] border border-border bg-card">
               <div className="max-w-full overflow-x-auto">
                 <Table className="text-xs text-left">
-                  <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+                  <TableHeader className="border-b border-border bg-muted/40">
                     <TableRow>
-                      <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400">Tanggal</TableCell>
-                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400">Nama Menu</TableCell>
-                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Food Cost Kecil</TableCell>
-                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Kalori Kecil</TableCell>
-                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Food Cost Besar</TableCell>
-                      <TableCell isHeader className="px-4 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Kalori Besar</TableCell>
-                      <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-theme-xs dark:text-gray-400 text-right">Total Belanja</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground">Tanggal</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground">Nama Menu</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Food Cost Kecil</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Kalori Kecil</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Food Cost Besar</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Kalori Besar</TableCell>
+                      <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Total Belanja</TableCell>
                     </TableRow>
                   </TableHeader>
-                  <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+                  <TableBody className="divide-y divide-border">
                     {filteredMenus.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={7} className="px-5 py-8 text-center text-gray-400">
+                        <TableCell colSpan={7} className="px-5 py-8 text-center text-muted-foreground">
                           Belum ada menu terjadwal.
                         </TableCell>
                       </TableRow>
@@ -2000,22 +2044,22 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                         const k = hitungStatistikVarian(m.menu_data?.porsi_kecil, targetPorsiKecil);
                         const b = hitungStatistikVarian(m.menu_data?.porsi_besar, targetPorsiBesar);
                         return (
-                          <TableRow key={m.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                            <TableCell className="px-5 py-3.5 font-mono font-medium text-gray-800 dark:text-white/90">{m.tanggal || "-"}</TableCell>
-                            <TableCell className="px-4 py-3.5 font-medium text-gray-800 dark:text-white/90">{m.nama_menu}</TableCell>
+                          <TableRow key={m.id} className="hover:bg-lightprimary/40">
+                            <TableCell className="px-5 py-3.5 font-mono font-medium text-foreground">{m.tanggal || "-"}</TableCell>
+                            <TableCell className="px-4 py-3.5 font-medium text-foreground">{m.nama_menu}</TableCell>
                             <TableCell className="px-4 py-3.5 text-right">
                               <Badge color={k.foodCost > periodConfig.price_portion_kecil ? "error" : "success"}>
                                 {formatRupiah(k.foodCost)}
                               </Badge>
                             </TableCell>
-                            <TableCell className="px-4 py-3.5 text-right font-mono text-gray-600 dark:text-gray-400">{k.gizi.energi} kkal</TableCell>
+                            <TableCell className="px-4 py-3.5 text-right font-mono text-muted-foreground">{k.gizi.energi} kkal</TableCell>
                             <TableCell className="px-4 py-3.5 text-right">
                               <Badge color={b.foodCost > periodConfig.price_portion_besar ? "error" : "success"}>
                                 {formatRupiah(b.foodCost)}
                               </Badge>
                             </TableCell>
-                            <TableCell className="px-4 py-3.5 text-right font-mono text-gray-600 dark:text-gray-400">{b.gizi.energi} kkal</TableCell>
-                            <TableCell className="px-5 py-3.5 text-right font-semibold font-mono text-gray-800 dark:text-white/90">
+                            <TableCell className="px-4 py-3.5 text-right font-mono text-muted-foreground">{b.gizi.energi} kkal</TableCell>
+                            <TableCell className="px-5 py-3.5 text-right font-semibold font-mono text-foreground">
                               {formatRupiah(k.totalBiaya + b.totalBiaya)}
                             </TableCell>
                           </TableRow>
@@ -2030,21 +2074,21 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
 
           <ComponentCard title="Template Menu Tersimpan" desc="Klik pakai untuk menyalin komposisi template ke tanggal aktif">
             {templates.length === 0 ? (
-              <p className="text-xs text-gray-400">Belum ada template menu tersimpan.</p>
+              <p className="text-xs text-muted-foreground">Belum ada template menu tersimpan.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {templates.map((tpl) => (
                   <div
                     key={tpl.id}
-                    className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/70 space-y-2"
+                    className="p-3.5 rounded-[7px] border border-border bg-muted/70 space-y-2"
                   >
-                    <span className="text-xs font-bold text-gray-900 dark:text-white block">{tpl.template_name || tpl.nama_menu}</span>
+                    <span className="text-xs font-bold text-foreground block">{tpl.template_name || tpl.nama_menu}</span>
                     <span className="text-[11px] text-gray-500 block line-clamp-2">{tpl.nama_menu}</span>
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => openEditorForDate(formTanggal, { ...tpl, id: "" })}
-                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white flex items-center gap-1"
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-primary hover:bg-primaryemphasis text-white flex items-center gap-1"
                       >
                         <Copy size={11} /> Pakai Template
                       </button>
@@ -2067,9 +2111,9 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       {/* ─── MODAL: TARGET GIZI & PAGU PERIODE ─────────────────────────────── */}
       {showConfigModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-lg w-full p-5 space-y-4">
+          <div className="bg-card rounded-[7px] border border-border max-w-lg w-full p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-gray-900 dark:text-white">
+              <h3 className="text-base font-black text-foreground">
                 Target Gizi & Pagu Periode
               </h3>
               <button type="button" onClick={() => setShowConfigModal(false)}>
@@ -2083,7 +2127,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="number"
                   value={periodConfig.price_portion_kecil}
                   onChange={(e) => setPeriodConfig({ ...periodConfig, price_portion_kecil: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
               <div>
@@ -2092,7 +2136,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="number"
                   value={periodConfig.price_portion_besar}
                   onChange={(e) => setPeriodConfig({ ...periodConfig, price_portion_besar: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
               <div>
@@ -2101,7 +2145,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="number"
                   value={periodConfig.calories_kecil}
                   onChange={(e) => setPeriodConfig({ ...periodConfig, calories_kecil: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
               <div>
@@ -2110,7 +2154,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="number"
                   value={periodConfig.calories_besar}
                   onChange={(e) => setPeriodConfig({ ...periodConfig, calories_besar: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
               <div>
@@ -2119,7 +2163,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="number"
                   value={periodConfig.protein_kecil}
                   onChange={(e) => setPeriodConfig({ ...periodConfig, protein_kecil: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
               <div>
@@ -2128,7 +2172,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="number"
                   value={periodConfig.protein_besar}
                   onChange={(e) => setPeriodConfig({ ...periodConfig, protein_besar: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
             </div>
@@ -2136,14 +2180,14 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               <button
                 type="button"
                 onClick={() => setShowConfigModal(false)}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold"
+                className="px-4 py-2 rounded-[7px] border border-border text-xs font-bold"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleSavePeriodConfig}
-                className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
+                className="px-4 py-2 rounded-[7px] bg-primary text-white text-xs font-bold"
               >
                 Simpan Pengaturan
               </button>
@@ -2155,9 +2199,9 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       {/* ─── MODAL: TRANSFER (SALIN / TUKAR MENU) ──────────────────────────── */}
       {showTransferModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-md w-full p-5 space-y-4">
+          <div className="bg-card rounded-[7px] border border-border max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-gray-900 dark:text-white">
+              <h3 className="text-base font-black text-foreground">
                 Asisten Salin / Tukar Menu
               </h3>
               <button type="button" onClick={() => setShowTransferModal(false)}>
@@ -2175,10 +2219,10 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   key={act}
                   type="button"
                   onClick={() => setTransferAction(act)}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold border ${
+                  className={`flex-1 py-2 rounded-[7px] text-xs font-bold border ${
                     transferAction === act
-                      ? "bg-brand-600 text-white border-brand-600"
-                      : "border-gray-200 text-gray-600"
+                      ? "bg-primary text-white border-primary"
+                      : "border-border text-muted-foreground"
                   }`}
                 >
                   {lbl}
@@ -2192,7 +2236,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="date"
                   value={transferSourceDate}
                   onChange={(e) => setTransferSourceDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
               <div>
@@ -2201,7 +2245,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   type="date"
                   value={transferTargetDate}
                   onChange={(e) => setTransferTargetDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 font-bold"
+                  className="w-full px-3 py-2 rounded-[7px] border border-border font-bold"
                 />
               </div>
             </div>
@@ -2209,14 +2253,14 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
               <button
                 type="button"
                 onClick={() => setShowTransferModal(false)}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold"
+                className="px-4 py-2 rounded-[7px] border border-border text-xs font-bold"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleTransferMenu}
-                className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
+                className="px-4 py-2 rounded-[7px] bg-primary text-white text-xs font-bold"
               >
                 Proses
               </button>
@@ -2228,27 +2272,27 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       {/* ─── MODAL: SIMPAN TEMPLATE ────────────────────────────────────────── */}
       {showTemplateModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 max-w-sm w-full p-5 space-y-4">
-            <h3 className="text-base font-black text-gray-900 dark:text-white">Simpan sebagai Template</h3>
+          <div className="bg-card rounded-[7px] border border-border max-w-sm w-full p-5 space-y-4">
+            <h3 className="text-base font-black text-foreground">Simpan sebagai Template</h3>
             <input
               type="text"
               value={templateNameInput}
               onChange={(e) => setTemplateNameInput(e.target.value)}
               placeholder="Nama Template Menu..."
-              className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold"
+              className="w-full px-3 py-2 rounded-[7px] border border-border text-xs font-bold"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowTemplateModal(false)}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold"
+                className="px-4 py-2 rounded-[7px] border border-border text-xs font-bold"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={() => handleSaveMenu(true)}
-                className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
+                className="px-4 py-2 rounded-[7px] bg-primary text-white text-xs font-bold"
               >
                 Simpan Template
               </button>

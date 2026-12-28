@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { Download, Printer, RefreshCw, ShoppingBag } from "lucide-react";
+import { Icon } from "@iconify/react";
 import type { SppgData } from "@/types/sppg";
 import type { KelompokData, BeneficiaryData } from "@/types/penerima";
 import { fetchKelompokListApi } from "@/lib/api/kelompok";
 import { fetchBeneficiaryListApi } from "@/lib/api/penerima";
-import SbStatCard from "@/components/ui/SbStatCard";
-import SbTable from "@/components/ui/SbTable";
-import SbCard from "@/components/ui/SbCard";
+import PageBreadCrumb from "@/components/common/PageBreadCrumb";
+import CardBox from "@/components/shared/CardBox";
 
 interface RekapRow {
   key: string;
@@ -48,7 +47,6 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
   const [pembelianRows, setPembelianRows] = useState<PembelianRekapRow[]>([]);
   const [loadingPembelian, setLoadingPembelian] = useState(false);
 
-  const [rekapFilterSppg, setRekapFilterSppg] = useState<string>("");
   const [rekapKelompokList, setRekapKelompokList] = useState<KelompokData[]>([]);
   const [rekapBeneficiaryList, setRekapBeneficiaryList] = useState<BeneficiaryData[]>([]);
   const [loadingRekap, setLoadingRekap] = useState(false);
@@ -79,8 +77,8 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
     setRekapError(null);
     try {
       const [kData, bData] = await Promise.all([
-        fetchKelompokListApi(rekapFilterSppg),
-        fetchBeneficiaryListApi({ sppgId: rekapFilterSppg })
+        fetchKelompokListApi(""),
+        fetchBeneficiaryListApi({ sppgId: "" }),
       ]);
       setRekapKelompokList(kData);
       setRekapBeneficiaryList(bData);
@@ -91,7 +89,7 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
     } finally {
       setLoadingRekap(false);
     }
-  }, [rekapFilterSppg]);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => void fetchRekapData(), 0);
@@ -113,7 +111,7 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
         aktif: members.filter((m) => m.status === "Aktif").length,
         nonaktif: members.filter((m) => m.status !== "Aktif").length,
         l: members.filter((m) => m.gender === "L").length,
-        p: members.filter((m) => m.gender === "P").length
+        p: members.filter((m) => m.gender === "P").length,
       };
     });
     const assignedIds = new Set(groups.map((g) => g.id).filter(Boolean));
@@ -128,7 +126,7 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
         aktif: unassigned.filter((m) => m.status === "Aktif").length,
         nonaktif: unassigned.filter((m) => m.status !== "Aktif").length,
         l: unassigned.filter((m) => m.gender === "L").length,
-        p: unassigned.filter((m) => m.gender === "P").length
+        p: unassigned.filter((m) => m.gender === "P").length,
       });
     }
     return rows;
@@ -162,6 +160,11 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
     );
   }, [rekapRows]);
 
+  const totalBelanjaRekap = useMemo(
+    () => pembelianRows.reduce((s, r) => s + Number(r.total_nominal || 0), 0),
+    [pembelianRows]
+  );
+
   const handleExportPembelianCsv = () => {
     const header = "Nama Barang,Satuan,Total Qty,Harga Min,Harga Max,Total Nominal\n";
     const body = pembelianRows
@@ -177,86 +180,166 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="inline-flex rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-1">
-        <button
-          type="button"
-          onClick={() => setRekapSubTab("penerima")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-            rekapSubTab === "penerima" ? "bg-brand-500 text-white" : "text-gray-500"
-          }`}
-        >
-          Rekap Penerima & Distribusi
-        </button>
-        <button
-          type="button"
-          onClick={() => setRekapSubTab("pembelian")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-            rekapSubTab === "pembelian" ? "bg-brand-500 text-white" : "text-gray-500"
-          }`}
-        >
-          Rekap Pembelian & Variasi Harga
-        </button>
+    <div className="space-y-4">
+      <PageBreadCrumb pageTitle="Rekap Distribusi" />
+
+      {/* 4 COMPACT PASTEL KPI CARDS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-primary">Total Kelompok</p>
+            <h4 className="text-lg font-semibold text-primary mt-0.5">
+              {rekapSummary.kelompok.toLocaleString("id-ID")}
+            </h4>
+          </div>
+          <Icon icon="solar:buildings-2-linear" width={24} height={24} className="text-primary opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-secondary">Total Penerima</p>
+            <h4 className="text-lg font-semibold text-secondary mt-0.5">
+              {rekapSummary.total.toLocaleString("id-ID")}
+            </h4>
+          </div>
+          <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-secondary opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-medium text-success">Penerima Aktif</p>
+            <h4 className="text-lg font-semibold text-success mt-0.5">
+              {rekapSummary.aktif.toLocaleString("id-ID")}
+            </h4>
+          </div>
+          <Icon icon="solar:user-check-rounded-linear" width={24} height={24} className="text-success opacity-80" />
+        </div>
+
+        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-warning">Total Belanja PO</p>
+            <h4 className="text-base font-semibold text-warning mt-0.5 truncate">
+              Rp {totalBelanjaRekap.toLocaleString("id-ID")}
+            </h4>
+          </div>
+          <Icon icon="solar:bag-4-linear" width={24} height={24} className="text-warning opacity-80 shrink-0" />
+        </div>
       </div>
 
-      {rekapSubTab === "pembelian" && (
-        <SbCard
-          title="Rekap Pembelian Bahan & Variasi Harga (PO)"
-          subtitle={`${pembelianRows.length} item bahan tercatat dari seluruh Purchase Order`}
-          actions={
-            <div className="flex items-center gap-2">
+      {/* UNIFIED NAVIGATION & ACTION BAR */}
+      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex rounded-md bg-muted p-1 self-start">
+          <button
+            type="button"
+            onClick={() => setRekapSubTab("penerima")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+              rekapSubTab === "penerima"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Icon icon="solar:users-group-rounded-linear" width={15} height={15} />
+            <span>Penerima &amp; Distribusi</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRekapSubTab("pembelian")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+              rekapSubTab === "pembelian"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Icon icon="solar:bag-4-linear" width={15} height={15} />
+            <span>Pembelian &amp; Variasi Harga</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {rekapSubTab === "pembelian" ? (
+            <>
               <button
                 type="button"
                 onClick={handleExportPembelianCsv}
                 disabled={pembelianRows.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-success-500 hover:bg-success-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white px-3 text-xs font-medium text-success transition-colors disabled:opacity-50"
               >
-                <Download size={13} /> Export CSV
+                <Icon icon="solar:download-linear" width={14} height={14} />
+                <span>Export CSV</span>
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 text-xs font-medium text-foreground transition-colors"
               >
-                <Printer size={13} /> Cetak
+                <Icon icon="solar:printer-linear" width={14} height={14} />
+                <span>Cetak</span>
               </button>
               <button
                 type="button"
                 onClick={fetchPembelianSummary}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3 py-1.5 text-xs font-bold text-white"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-3 text-xs font-medium text-white transition-colors"
               >
-                <RefreshCw size={13} className={loadingPembelian ? "animate-spin" : ""} /> Muat Ulang
+                <Icon icon="solar:refresh-linear" width={14} height={14} className={loadingPembelian ? "animate-spin" : ""} />
+                <span>Muat Ulang</span>
               </button>
-            </div>
-          }
-        >
-          <SbTable>
-            <table className="w-full text-xs text-left">
-              <thead className="bg-gray-50 dark:bg-gray-800/80 text-[11px] uppercase font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                <tr>
-                  <th className="px-4 py-3">Nama Bahan / Barang</th>
-                  <th className="px-3 py-3 text-right">Total Qty</th>
-                  <th className="px-3 py-3 text-right">Harga Min</th>
-                  <th className="px-3 py-3 text-right">Harga Max</th>
-                  <th className="px-4 py-3 text-right">Total Nominal</th>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={fetchRekapData}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-3 text-xs font-medium text-white transition-colors"
+            >
+              <Icon icon="solar:refresh-linear" width={14} height={14} className={loadingRekap ? "animate-spin" : ""} />
+              <span>Muat Ulang</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* TAB: PEMBELIAN */}
+      {rekapSubTab === "pembelian" && (
+        <CardBox className="p-4 space-y-3">
+          <div className="pb-3 border-b border-border">
+            <h5 className="text-sm font-semibold text-foreground">
+              Rekap Pembelian Bahan &amp; Variasi Harga (PO)
+            </h5>
+            <p className="text-xs text-muted-foreground">
+              {pembelianRows.length} item bahan tercatat dari seluruh Purchase Order
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border text-xs font-semibold text-foreground">
+                  <th className="py-2.5 px-3 ps-0">Nama Bahan / Barang</th>
+                  <th className="py-2.5 px-3 text-right">Total Qty</th>
+                  <th className="py-2.5 px-3 text-right">Harga Min</th>
+                  <th className="py-2.5 px-3 text-right">Harga Max</th>
+                  <th className="py-2.5 px-3 pe-0 text-right">Total Nominal</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-border">
                 {pembelianRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
-                      <ShoppingBag className="w-6 h-6 mx-auto mb-1 opacity-40" />
+                    <td colSpan={5} className="py-8 text-center text-muted-foreground">
                       Belum ada data pembelian pada Purchase Order.
                     </td>
                   </tr>
                 ) : (
                   pembelianRows.map((row) => (
-                    <tr key={`${row.nama_barang}-${row.satuan}`} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                      <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{row.nama_barang}</td>
-                      <td className="px-3 py-3 text-right font-mono">{row.total_qty.toLocaleString("id-ID")} {row.satuan}</td>
-                      <td className="px-3 py-3 text-right font-mono">Rp {row.min_harga.toLocaleString("id-ID")}</td>
-                      <td className="px-3 py-3 text-right font-mono">Rp {row.max_harga.toLocaleString("id-ID")}</td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-brand-700 dark:text-bgn-gold">
+                    <tr key={`${row.nama_barang}-${row.satuan}`} className="hover:bg-lightprimary/40 transition-colors">
+                      <td className="py-2.5 px-3 ps-0 font-semibold text-foreground">{row.nama_barang}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                        {row.total_qty.toLocaleString("id-ID")} {row.satuan}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                        Rp {row.min_harga.toLocaleString("id-ID")}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                        Rp {row.max_harga.toLocaleString("id-ID")}
+                      </td>
+                      <td className="py-2.5 px-3 pe-0 text-right font-mono font-semibold text-primary">
                         Rp {row.total_nominal.toLocaleString("id-ID")}
                       </td>
                     </tr>
@@ -264,140 +347,123 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
                 )}
               </tbody>
             </table>
-          </SbTable>
-        </SbCard>
+          </div>
+        </CardBox>
       )}
 
+      {/* TAB: PENERIMA */}
       {rekapSubTab === "penerima" && (
-      <SbCard
-        title="Rekap Penerima Manfaat per Kelompok"
-        subtitle="Distribusi data penerima per kelompok SPPG dan kategori"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={rekapFilterSppg}
-              onChange={(e) => setRekapFilterSppg(e.target.value)}
-              className="bg-white dark:bg-gray-800 border border-[#d0d5dd] dark:border-gray-700 rounded px-3 py-1.5 text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-[#0e357a]"
-            >
-              <option value="">Semua SPPG</option>
-              {sppgList.map((s) => (
-                <option key={s.id} value={s.id}>{s.nama_sppg}</option>
-              ))}
-            </select>
-            <button
-              onClick={fetchRekapData}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#0e357a] hover:bg-[#071e49] text-white text-xs font-bold transition-colors shadow-sm"
-            >
-              <RefreshCw size={14} /> Muat Ulang
-            </button>
-          </div>
-        }
-      >
-        {rekapError && (
-          <p className="text-rose-500 text-xs mb-3">{rekapError}</p>
-        )}
-
-        {loadingRekap ? (
-          <p className="text-gray-400 text-xs py-8 text-center">Memuat rekap...</p>
-        ) : (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <SbStatCard label="Kelompok" value={rekapSummary.kelompok} tone="primary" />
-              <SbStatCard label="Total Penerima" value={rekapSummary.total} tone="info" />
-              <SbStatCard label="Aktif" value={rekapSummary.aktif} tone="success" />
-              <SbStatCard label="Nonaktif" value={rekapSummary.nonaktif} tone="danger" />
+        <div className="space-y-4">
+          {rekapError && (
+            <div className="rounded-[7px] border border-error/30 bg-lighterror px-4 py-2.5 text-xs font-medium text-error">
+              {rekapError}
             </div>
+          )}
 
-            <SbTable>
-              <table className="w-full text-xs text-left">
-                <thead className="text-[11px] text-[#0e357a] dark:text-gray-300 uppercase font-bold bg-[#f9fafb] dark:bg-gray-800/80 border-b border-[#e4e7ec] dark:border-gray-700">
-                  <tr>
-                    <th className="px-4 py-3">#</th>
-                    {rekapFilterSppg === "" && <th className="px-4 py-3">SPPG</th>}
-                    <th className="px-4 py-3">Kelompok</th>
-                    <th className="px-4 py-3">Jenis</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3 text-right">Aktif</th>
-                    <th className="px-4 py-3 text-right">Nonaktif</th>
-                    <th className="px-4 py-3 text-right">L</th>
-                    <th className="px-4 py-3 text-right">P</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e4e7ec] dark:divide-gray-700">
-                  {rekapRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={rekapFilterSppg === "" ? 9 : 8} className="px-4 py-6 text-center text-gray-500 dark:text-gray-400">
-                        Belum ada data kelompok/penerima. Pilih SPPG lain atau muat ulang.
-                      </td>
-                    </tr>
-                  ) : (
-                    rekapRows.map((r, idx) => (
-                      <tr key={r.key} className="hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40 text-gray-700 dark:text-gray-300">
-                        <td className="px-4 py-3 text-gray-400">{idx + 1}</td>
-                        {rekapFilterSppg === "" && <td className="px-4 py-3 font-medium">{r.sppgNama}</td>}
-                        <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">{r.kelompokNama}</td>
-                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{r.jenis}</td>
-                        <td className="px-4 py-3 text-right font-bold text-gray-900 dark:text-white">{r.total}</td>
-                        <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{r.aktif}</td>
-                        <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400 font-semibold">{r.nonaktif}</td>
-                        <td className="px-4 py-3 text-right text-gray-500 dark:text-gray-400">{r.l}</td>
-                        <td className="px-4 py-3 text-right text-gray-500 dark:text-gray-400">{r.p}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-                {rekapRows.length > 0 && (
-                  <tfoot className="bg-[#f9fafb] dark:bg-gray-800/80 text-xs font-bold text-gray-900 dark:text-white border-t-2 border-[#e4e7ec] dark:border-gray-700">
-                    <tr>
-                      <td className="px-4 py-3" colSpan={rekapFilterSppg === "" ? 4 : 3}>Total</td>
-                      <td className="px-4 py-3 text-right">{rekapSummary.total}</td>
-                      <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">{rekapSummary.aktif}</td>
-                      <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400">{rekapSummary.nonaktif}</td>
-                      <td className="px-4 py-3 text-right">{rekapSummary.l}</td>
-                      <td className="px-4 py-3 text-right">{rekapSummary.p}</td>
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </SbTable>
-
-            <SbCard
-              title="Breakdown per Kategori"
-              subtitle="Rincian status penerima per kategori gizi & sekolah"
-              className="mt-4"
-            >
+          <CardBox className="p-4 space-y-3">
+            <div className="pb-3 border-b border-border">
+              <h5 className="text-sm font-semibold text-foreground">
+                Rekap Penerima Manfaat per Kelompok
+              </h5>
+              <p className="text-xs text-muted-foreground">
+                Distribusi data penerima per sekolah &amp; posyandu
+              </p>
+            </div>
+            {loadingRekap ? (
+              <p className="text-muted-foreground text-xs py-8 text-center">Memuat rekap...</p>
+            ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="text-[11px] text-[#0e357a] dark:text-gray-300 uppercase font-bold bg-[#f9fafb] dark:bg-gray-800/80 border-b border-[#e4e7ec] dark:border-gray-700">
-                    <tr>
-                      <th className="px-4 py-2.5">Kategori</th>
-                      <th className="px-4 py-2.5 text-right">Total</th>
-                      <th className="px-4 py-2.5 text-right">Aktif</th>
-                      <th className="px-4 py-2.5 text-right">Nonaktif</th>
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold text-foreground">
+                      <th className="py-2.5 px-3 ps-0">#</th>
+                      <th className="py-2.5 px-3">Kelompok</th>
+                      <th className="py-2.5 px-3">Jenis</th>
+                      <th className="py-2.5 px-3 text-right">Total</th>
+                      <th className="py-2.5 px-3 text-right">Aktif</th>
+                      <th className="py-2.5 px-3 text-right">Nonaktif</th>
+                      <th className="py-2.5 px-3 text-right">L</th>
+                      <th className="py-2.5 px-3 pe-0 text-right">P</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#e4e7ec] dark:divide-gray-700 text-gray-700 dark:text-gray-300">
-                    {rekapKategoriRows.length === 0 ? (
+                  <tbody className="divide-y divide-border">
+                    {rekapRows.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-4 text-center text-gray-400 text-xs">Belum ada data.</td>
+                        <td colSpan={8} className="py-6 text-center text-muted-foreground">
+                          Belum ada data kelompok/penerima.
+                        </td>
                       </tr>
                     ) : (
-                      rekapKategoriRows.map((r) => (
-                        <tr key={r.kategori} className="hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40">
-                          <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{r.kategori}</td>
-                          <td className="px-4 py-2.5 text-right font-bold text-gray-900 dark:text-white">{r.total}</td>
-                          <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{r.aktif}</td>
-                          <td className="px-4 py-2.5 text-right text-rose-600 dark:text-rose-400 font-semibold">{r.nonaktif}</td>
+                      rekapRows.map((r, idx) => (
+                        <tr key={r.key} className="hover:bg-lightprimary/40 transition-colors">
+                          <td className="py-2.5 px-3 ps-0 text-muted-foreground">{idx + 1}</td>
+                          <td className="py-2.5 px-3 font-semibold text-foreground">{r.kelompokNama}</td>
+                          <td className="py-2.5 px-3 text-muted-foreground">{r.jenis}</td>
+                          <td className="py-2.5 px-3 text-right font-semibold text-foreground">{r.total}</td>
+                          <td className="py-2.5 px-3 text-right font-semibold text-success">{r.aktif}</td>
+                          <td className="py-2.5 px-3 text-right font-semibold text-error">{r.nonaktif}</td>
+                          <td className="py-2.5 px-3 text-right text-muted-foreground">{r.l}</td>
+                          <td className="py-2.5 px-3 pe-0 text-right text-muted-foreground">{r.p}</td>
                         </tr>
                       ))
                     )}
                   </tbody>
+                  {rekapRows.length > 0 && (
+                    <tfoot className="bg-muted/40 text-xs font-semibold text-foreground border-t border-border">
+                      <tr>
+                        <td className="py-2.5 px-3 ps-0" colSpan={3}>Total</td>
+                        <td className="py-2.5 px-3 text-right">{rekapSummary.total}</td>
+                        <td className="py-2.5 px-3 text-right text-success">{rekapSummary.aktif}</td>
+                        <td className="py-2.5 px-3 text-right text-error">{rekapSummary.nonaktif}</td>
+                        <td className="py-2.5 px-3 text-right">{rekapSummary.l}</td>
+                        <td className="py-2.5 px-3 pe-0 text-right">{rekapSummary.p}</td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
-            </SbCard>
-          </div>
-        )}
-      </SbCard>
+            )}
+          </CardBox>
+
+          <CardBox className="p-4 space-y-3">
+            <div className="pb-3 border-b border-border">
+              <h5 className="text-sm font-semibold text-foreground">Breakdown per Kategori</h5>
+              <p className="text-xs text-muted-foreground">
+                Rincian status penerima per kategori gizi &amp; sekolah
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-xs font-semibold text-foreground">
+                    <th className="py-2.5 px-3 ps-0">Kategori</th>
+                    <th className="py-2.5 px-3 text-right">Total</th>
+                    <th className="py-2.5 px-3 text-right">Aktif</th>
+                    <th className="py-2.5 px-3 pe-0 text-right">Nonaktif</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {rekapKategoriRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-4 text-center text-muted-foreground">
+                        Belum ada data.
+                      </td>
+                    </tr>
+                  ) : (
+                    rekapKategoriRows.map((r) => (
+                      <tr key={r.kategori} className="hover:bg-lightprimary/40 transition-colors">
+                        <td className="py-2.5 px-3 ps-0 font-medium text-foreground">{r.kategori}</td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-foreground">{r.total}</td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-success">{r.aktif}</td>
+                        <td className="py-2.5 px-3 pe-0 text-right font-semibold text-error">{r.nonaktif}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardBox>
+        </div>
       )}
     </div>
   );

@@ -89,7 +89,6 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [savingJurnal, setSavingJurnal] = useState(false);
   const [editingTrxId, setEditingTrxId] = useState<string | null>(null);
-  const [scopeByPeriod, setScopeByPeriod] = useState(true);
   const [importingPos, setImportingPos] = useState(false);
 
   // Active beneficiaries counts for BPK Anggaran (Rp8.000 kecil vs Rp10.000 besar)
@@ -195,7 +194,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
 
   // Use exact per-period Dapur Online initial balances when available for the selected period
   const effectiveBalances = useMemo<BalanceRow[]>(() => {
-    if (!scopeByPeriod || !activePeriodKey || !periodBalances[activePeriodKey]) {
+    if (!activePeriodKey || !periodBalances[activePeriodKey]) {
       return balances;
     }
     const pb = periodBalances[activePeriodKey];
@@ -215,15 +214,15 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       }
     }
     return merged;
-  }, [balances, periodBalances, scopeByPeriod, activePeriodKey]);
+  }, [balances, periodBalances, activePeriodKey]);
 
-  // Period-scoped transactions (BPK 2-week period)
+  // Period-scoped transactions (follows universal activePeriod from topbar)
   const scopedTransactions = useMemo(
     () =>
-      scopeByPeriod && activePeriod
+      activePeriod
         ? filterTransactionsByPeriod(transactions, activePeriod.start_date, activePeriod.end_date)
         : transactions,
-    [transactions, scopeByPeriod, activePeriod]
+    [transactions, activePeriod]
   );
 
   // Official BPK Summary & Cek Balance (BKU = Petty + Bank = Banper)
@@ -720,21 +719,6 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {activePeriod && (
-              <button
-                type="button"
-                onClick={() => setScopeByPeriod((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold border transition-colors ${
-                  scopeByPeriod
-                    ? "bg-lightprimary border-primary/30 text-primary"
-                    : "bg-card border-border text-muted-foreground hover:text-foreground"
-                }`}
-                title="Klik untuk beralih antara filter Periode Aktif atau Semua Periode"
-              >
-                <Icon icon="solar:calendar-linear" width={13} height={13} />
-                <span>{scopeByPeriod ? activePeriod.name : "Semua Periode"}</span>
-              </button>
-            )}
             <Button
               type="button"
               variant="outline"

@@ -133,7 +133,7 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
       onMouseEnter={() => !isExpanded && setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={cn(
-        "fixed top-0 left-0 z-50 flex h-screen flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-all duration-300 ease-in-out select-none print:hidden",
+        "fixed top-0 left-0 z-50 flex h-screen flex-col border-r border-border bg-card text-foreground shadow-xl lg:shadow-none transition-all duration-300 ease-in-out select-none print:hidden",
         showFull ? "w-[270px]" : "w-[82px]",
         isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}

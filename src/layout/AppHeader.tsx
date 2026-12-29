@@ -169,15 +169,16 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
         </div>
 
         {/* Right: Period + Theme + User Dropdown */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {periods.length > 0 && (
-            <div className="hidden md:flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-lightprimary/50 px-3">
-              <Icon icon="solar:calendar-linear" width={16} height={16} className="text-primary shrink-0" />
+            <div className="flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-lightprimary/60 px-2 sm:px-3">
+              <Icon icon="solar:calendar-linear" width={15} height={15} className="text-primary shrink-0" />
               <select
                 value={activePeriodId}
                 onChange={(e) => setActivePeriodId(e.target.value)}
                 title="Periode Operasional Aktif"
-                className="bg-transparent text-xs font-semibold text-foreground outline-none max-w-[175px] cursor-pointer"
+                aria-label="Pilih Periode Operasional"
+                className="bg-transparent text-[11px] sm:text-xs font-semibold text-foreground outline-none max-w-[130px] sm:max-w-[180px] truncate cursor-pointer"
               >
                 {periods.map((p) => (
                   <option key={p.id} value={p.id} className="bg-card text-foreground">

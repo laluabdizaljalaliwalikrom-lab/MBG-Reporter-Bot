@@ -294,30 +294,30 @@ export default function Dashboard() {
       `*Tanggal:* ${dateFormatted}\n` +
       `*Menu:* ${report.menu}\n` +
       `*Jumlah Penerima:* ${total} Orang\n` +
-      `   - Porsi Besar (SD Kelas 4-6, SMP, SMA, Guru/Tendik): ${report.largePortions} Orang\n` +
-      `   - Porsi Kecil (PAUD-TK, SD Kelas 1-3): ${report.smallPortions} Orang\n` +
-      `   - B3 Balita: ${balita} Anak\n` +
-      `   - B3 Bumil: ${bumil} Ibu\n` +
-      `   - B3 Busui: ${busui} Ibu\n\n`;
+      ` - Porsi Besar (SD Kelas 4-6, SMP, SMA, Guru/Tendik): ${report.largePortions} Orang\n` +
+      ` - Porsi Kecil (PAUD-TK, SD Kelas 1-3): ${report.smallPortions} Orang\n` +
+      ` - B3 Balita: ${balita} Anak\n` +
+      ` - B3 Bumil: ${bumil} Ibu\n` +
+      ` - B3 Busui: ${busui} Ibu\n\n`;
 
     if (gb) {
       caption +=
         `*Nilai Gizi Porsi Besar (SD Kelas 4-6, SMP, SMA, Guru/Tendik):*\n` +
-        `   - Energi: ${gb.Energi || 0} kcal\n` +
-        `   - Protein: ${gb.Protein || 0} g\n` +
-        `   - Lemak: ${gb.Lemak || 0} g\n` +
-        `   - Karbohidrat: ${gb.Karbohidrat || 0} g\n` +
-        `   - Serat: ${gb.Serat || 0} g\n\n`;
+        ` - Energi: ${gb.Energi || 0} kcal\n` +
+        ` - Protein: ${gb.Protein || 0} g\n` +
+        ` - Lemak: ${gb.Lemak || 0} g\n` +
+        ` - Karbohidrat: ${gb.Karbohidrat || 0} g\n` +
+        ` - Serat: ${gb.Serat || 0} g\n\n`;
     }
 
     if (gk) {
       caption +=
         `*Nilai Gizi Porsi Kecil (PAUD-TK, SD Kelas 1-3):*\n` +
-        `   - Energi: ${gk.Energi || 0} kcal\n` +
-        `   - Protein: ${gk.Protein || 0} g\n` +
-        `   - Lemak: ${gk.Lemak || 0} g\n` +
-        `   - Karbohidrat: ${gk.Karbohidrat || 0} g\n` +
-        `   - Serat: ${gk.Serat || 0} g\n\n`;
+        ` - Energi: ${gk.Energi || 0} kcal\n` +
+        ` - Protein: ${gk.Protein || 0} g\n` +
+        ` - Lemak: ${gk.Lemak || 0} g\n` +
+        ` - Karbohidrat: ${gk.Karbohidrat || 0} g\n` +
+        ` - Serat: ${gk.Serat || 0} g\n\n`;
     }
 
     caption += `Dikirim dengan hormat untuk mewujudkan Generasi Emas Indonesia 2045.`;
@@ -1516,13 +1516,13 @@ export default function Dashboard() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    <label className="text-xs font-bold text-foreground uppercase tracking-wider">
                       Kategori Unit (Standar Dapur Online)
                     </label>
                     <select
                       value={kelompokForm.jenis}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, jenis: e.target.value, kategori: e.target.value })}
-                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                      className="w-full mt-1 p-2.5 bg-muted/60 border border-border rounded-xl text-xs text-foreground outline-none focus:border-primary transition-colors"
                     >
                       {JENIS_KELOMPOK.map((j) => (
                         <option key={j} value={j}>
@@ -1532,7 +1532,7 @@ export default function Dashboard() {
                     </select>
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    <label className="text-xs font-bold text-foreground uppercase tracking-wider">
                       Kode Unit
                     </label>
                     <input
@@ -1540,14 +1540,14 @@ export default function Dashboard() {
                       value={kelompokForm.kode}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, kode: e.target.value })}
                       placeholder="Contoh: DO-481"
-                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                      className="w-full mt-1 p-2.5 bg-muted/60 border border-border rounded-xl text-xs text-foreground outline-none focus:border-primary transition-colors"
                     />
                   </div>
                 </div>
 
                 {/* Rincian Porsi Standar Dapur Online */}
                 <div className="p-3 rounded-xl bg-brand-25 dark:bg-white/[0.03] border border-brand-100 dark:border-gray-700 space-y-2">
-                  <span className="text-[11px] font-bold text-brand-700 dark:text-bgn-gold uppercase tracking-wider block">
+                  <span className="text-[11px] font-bold text-primary uppercase tracking-wider block">
                     Rincian Porsi Penerima Manfaat
                   </span>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -1560,7 +1560,7 @@ export default function Dashboard() {
                       { key: "busui", label: "Busui" },
                     ].map((f) => (
                       <div key={f.key}>
-                        <label className="text-[10px] font-semibold text-gray-600 dark:text-gray-400 block">{f.label}</label>
+                        <label className="text-[10px] font-semibold text-muted-foreground block">{f.label}</label>
                         <input
                           type="number"
                           min="0"
@@ -1568,7 +1568,7 @@ export default function Dashboard() {
                           onChange={(e) =>
                             setKelompokForm({ ...kelompokForm, [f.key]: Number(e.target.value) || 0 })
                           }
-                          className="w-full mt-0.5 p-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg text-xs font-bold text-right text-gray-800 dark:text-gray-100 outline-none focus:border-brand-500"
+                          className="w-full mt-0.5 p-2 bg-card border border-border rounded-lg text-xs font-bold text-right text-foreground outline-none focus:border-primary"
                         />
                       </div>
                     ))}
@@ -1577,7 +1577,7 @@ export default function Dashboard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    <label className="text-xs font-bold text-foreground uppercase tracking-wider">
                       Nama PIC
                     </label>
                     <input
@@ -1585,11 +1585,11 @@ export default function Dashboard() {
                       value={kelompokForm.nama_kader}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, nama_kader: e.target.value })}
                       placeholder="Kepala Sekolah / Kader"
-                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                      className="w-full mt-1 p-2.5 bg-muted/60 border border-border rounded-xl text-xs text-foreground outline-none focus:border-primary transition-colors"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    <label className="text-xs font-bold text-foreground uppercase tracking-wider">
                       Jabatan PIC
                     </label>
                     <input
@@ -1597,11 +1597,11 @@ export default function Dashboard() {
                       value={kelompokForm.jabatan_pic || ""}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, jabatan_pic: e.target.value })}
                       placeholder="Kepala sekolah / Kader"
-                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                      className="w-full mt-1 p-2.5 bg-muted/60 border border-border rounded-xl text-xs text-foreground outline-none focus:border-primary transition-colors"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    <label className="text-xs font-bold text-foreground uppercase tracking-wider">
                       No. Telepon
                     </label>
                     <input
@@ -1609,11 +1609,11 @@ export default function Dashboard() {
                       value={kelompokForm.telepon}
                       onChange={(e) => setKelompokForm({ ...kelompokForm, telepon: e.target.value })}
                       placeholder="08..."
-                      className="w-full mt-1 p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-xs text-gray-700 dark:text-gray-200 outline-none focus:border-brand-500 transition-colors"
+                      className="w-full mt-1 p-2.5 bg-muted/60 border border-border rounded-xl text-xs text-foreground outline-none focus:border-primary transition-colors"
                     />
                   </div>
                 </div>
-                <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-700">
+                <div className="flex justify-end gap-2 pt-3 border-t border-border">
                   <button
                     type="button"
                     onClick={() => setShowKelompokModal(false)}
@@ -1624,7 +1624,7 @@ export default function Dashboard() {
                   <button
                     type="submit"
                     disabled={kelompokSubmitting}
-                    className="px-4 py-2 bg-brand-500 hover:bg-brand-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
+                    className="px-4 py-2 bg-primary hover:bg-primaryemphasis text-white rounded-xl text-xs font-bold disabled:opacity-50"
                   >
                     {kelompokSubmitting ? "Menyimpan..." : "Simpan"}
                   </button>

@@ -1273,7 +1273,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                     </div>
 
                     {holiday ? (
-                      <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium py-2">
+                      <p className="text-[11px] text-warning font-medium py-2">
                         {holiday.keterangan}
                       </p>
                     ) : dayMenus.length > 0 ? (
@@ -1447,7 +1447,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       {activeTab === "editor" && (
         <div className="space-y-5">
           {/* Top Bar Editor */}
-          <div className="bg-card rounded-[7px] border border-border p-5  space-y-4">
+          <div className="bg-card rounded-[7px] border border-border p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
@@ -1659,7 +1659,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
           </div>
 
           {/* Tab Porsi Dapur Online: Master | Kecil | Besar */}
-          <div className="bg-card rounded-[7px] border border-border p-5  space-y-4">
+          <div className="bg-card rounded-[7px] border border-border p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 {(

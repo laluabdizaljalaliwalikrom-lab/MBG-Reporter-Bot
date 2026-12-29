@@ -53,7 +53,7 @@ export default function SbModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-md transition-opacity duration-200"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] transition-opacity duration-200"
       role="dialog"
       aria-modal="true"
     >
@@ -65,36 +65,36 @@ export default function SbModal({
 
       <div
         className={cn(
-          "relative z-10 w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl shadow-theme-xl overflow-hidden",
+          "relative z-10 w-full bg-card border border-border rounded-[12px] shadow-lg overflow-hidden",
           widthClassName,
           className
         )}
       >
         {(title || subtitle) && (
-          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3">
+          <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-3">
             <div>
               {title && (
-                <h3 className="text-base sm:text-lg font-bold text-gray-800 dark:text-white/90">
+                <h3 className="text-base font-bold text-foreground">
                   {title}
                 </h3>
               )}
               {subtitle && (
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{subtitle}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
               )}
             </div>
             {onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
                 aria-label="Tutup"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             )}
           </div>
         )}
-        <div className="p-5 sm:p-6 text-gray-700 dark:text-gray-300">{children}</div>
+        <div className="p-5 sm:p-6 text-foreground">{children}</div>
       </div>
     </div>,
     document.body

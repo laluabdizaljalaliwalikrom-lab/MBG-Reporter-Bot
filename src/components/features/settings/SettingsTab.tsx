@@ -250,7 +250,7 @@ export default function SettingsTab({
             <div className="flex items-center justify-between pt-1">
               <div className="flex items-center gap-2 text-xs">
                 {geminiApiKeyInput ? (
-                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                  <span className="flex items-center gap-1 text-success font-medium">
                     <CheckCircle2 size={13} /> Terpasang
                   </span>
                 ) : (
@@ -373,10 +373,10 @@ export default function SettingsTab({
             </div>
 
             {primaryTest && !primaryTest.ok && (
-              <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-500/10 rounded border border-amber-300 dark:border-amber-500/40">
+              <div className="flex items-start gap-2 p-3 bg-lightwarning rounded border border-amber-300 dark:border-amber-500/40">
                 <AlertTriangle
                   size={14}
-                  className="text-amber-600 dark:text-amber-400 mt-0.5 shrink-0"
+                  className="text-warning mt-0.5 shrink-0"
                 />
                 <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
                   Model utama <strong>{primaryModel}</strong> gagal saat diuji:{" "}
@@ -407,7 +407,7 @@ export default function SettingsTab({
                             size={12}
                             className="text-emerald-500 shrink-0"
                           />
-                          <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                          <span className="text-success font-medium">
                             OK · {result.latencyMs} ms
                           </span>
                           {result.modelVersion && (
@@ -419,7 +419,7 @@ export default function SettingsTab({
                       ) : (
                         <>
                           <XCircle size={12} className="text-rose-500 shrink-0" />
-                          <span className="text-rose-600 dark:text-rose-400">
+                          <span className="text-error">
                             {capitalize(result.error)}
                           </span>
                         </>
@@ -433,7 +433,7 @@ export default function SettingsTab({
             <div className="flex items-center justify-between pt-1">
               <div className="flex items-center gap-2 text-xs">
                 {selectedModels.length > 0 ? (
-                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                  <span className="flex items-center gap-1 text-success font-medium">
                     <CheckCircle2 size={13} /> {selectedModels.length} model aktif
                   </span>
                 ) : (

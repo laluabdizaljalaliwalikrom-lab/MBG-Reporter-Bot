@@ -641,7 +641,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                     onClick={() => setKelompokFilterActive(val)}
                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
                       kelompokFilterActive === val
-                        ? "bg-card text-brand-700 dark:text-white shadow-xs"
+                        ? "bg-card text-primary dark:text-white shadow-xs"
                         : "text-gray-500 hover:text-gray-700"
                     }`}
                   >
@@ -714,13 +714,13 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                                   <span className="font-semibold text-foreground block">{mainName}</span>
                                   <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                                     {aliasName && (
-                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-950/50 text-primary">
+                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-lightprimary dark:bg-brand-950/50 text-primary">
                                         Alias: {aliasName}
                                       </span>
                                     )}
                                     {k.kode && <span className="text-[10px] font-mono text-gray-400">{k.kode}</span>}
                                     {indCount > 0 && (
-                                      <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                      <span className="text-[10px] font-semibold text-success">
                                         • {indCount} individu
                                       </span>
                                     )}
@@ -738,7 +738,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                           <td className="px-2.5 py-3 text-right font-mono">{k.balita || 0}</td>
                           <td className="px-2.5 py-3 text-right font-mono">{k.bumil || 0}</td>
                           <td className="px-2.5 py-3 text-right font-mono">{k.busui || 0}</td>
-                          <td className="px-3 py-3 text-right font-bold text-brand-700 dark:text-bgn-gold font-mono">
+                          <td className="px-3 py-3 text-right font-bold text-primary font-mono">
                             {totalUnit.toLocaleString("id-ID")}
                           </td>
                           <td className="px-3 py-3">
@@ -764,7 +764,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                             </button>
                           </td>
                           <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                            <button onClick={() => handleEditKelompok(k)} className="p-1.5 rounded-lg bg-muted hover:bg-brand-50 text-primary border border-border transition-colors inline-block" title="Edit"><Edit size={13} /></button>
+                            <button onClick={() => handleEditKelompok(k)} className="p-1.5 rounded-lg bg-muted hover:bg-lightprimary text-primary border border-border transition-colors inline-block" title="Edit"><Edit size={13} /></button>
                             <button onClick={() => k.id && handleDeleteKelompok(k.id)} className="p-1.5 rounded-lg bg-muted hover:bg-error-50 text-error-500 border border-border transition-colors inline-block" title="Hapus"><Trash2 size={13} /></button>
                           </td>
                         </tr>
@@ -968,8 +968,8 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                       <tr key={k as string} className="hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40">
                         <td className="px-4 py-2.5 font-medium text-foreground">{k as string}</td>
                         <td className="px-4 py-2.5 text-right font-bold text-foreground">{grp.length}</td>
-                        <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{grp.filter((b) => b.status === "Aktif").length}</td>
-                        <td className="px-4 py-2.5 text-right text-rose-600 dark:text-rose-400 font-semibold">{grp.filter((b) => b.status !== "Aktif").length}</td>
+                        <td className="px-4 py-2.5 text-right text-success font-semibold">{grp.filter((b) => b.status === "Aktif").length}</td>
+                        <td className="px-4 py-2.5 text-right text-error font-semibold">{grp.filter((b) => b.status !== "Aktif").length}</td>
                       </tr>
                     );
                   })}

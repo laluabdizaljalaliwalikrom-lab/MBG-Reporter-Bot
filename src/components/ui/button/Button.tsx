@@ -30,15 +30,15 @@ const Button: React.FC<ButtonProps> = ({
 
   const variantClasses = {
     primary:
-      "bg-brand-500 text-white shadow-theme-xs hover:bg-brand-600 disabled:bg-brand-300",
+      "bg-primary text-white hover:bg-primaryemphasis disabled:opacity-50",
     outline:
-      "bg-white text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/[0.03]",
+      "bg-card text-foreground border border-border hover:bg-lightprimary hover:text-primary hover:border-primary/30",
   };
 
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition ${sizeClasses[size]} ${variantClasses[variant]} ${
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] font-medium transition-colors ${sizeClasses[size]} ${variantClasses[variant]} ${
         disabled ? "cursor-not-allowed opacity-50" : ""
       } ${className}`}
       onClick={onClick}

@@ -25,14 +25,14 @@ export default function SbPageHeader({
       )}
     >
       <div>
-        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-400 dark:text-gray-500 mb-1">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
           <span>SiGizi</span>
           <ChevronRight className="w-3.5 h-3.5" />
-          <span className="text-brand-600 dark:text-bgn-gold font-semibold">{title}</span>
+          <span className="text-primary font-semibold">{title}</span>
         </div>
-        <h1 className="text-xl sm:text-2xl font-bold text-gray-800 dark:text-white/90 flex items-center gap-2.5 tracking-tight">
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground flex items-center gap-2.5 tracking-tight">
           {icon && (
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-bgn-gold shrink-0">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
               {icon}
             </span>
           )}

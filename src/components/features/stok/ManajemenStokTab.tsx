@@ -19,6 +19,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
+import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 
@@ -206,17 +207,25 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
     });
   }, [weekOffset]);
 
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (force = false) => {
     setLoading(true);
     try {
+      if (force) invalidateCache("/api/stok");
+      const stokParams = new URLSearchParams({ item_type: itemType, limit: "1000" });
+      if (activePeriod?.start_date) stokParams.set("start_date", activePeriod.start_date.slice(0, 10));
+      if (activePeriod?.end_date) stokParams.set("end_date", activePeriod.end_date.slice(0, 10));
+
       const [stokRes, menuRes, poRes] = await Promise.all([
-        fetch(`/api/stok?item_type=${itemType}`).then((r) => r.json()),
-        fetch("/api/menus").then((r) => r.json()),
-        fetch("/api/purchase-orders").then((r) => r.json()),
+        fetchCachedJson<{ status?: string; needsMigration?: boolean; data?: { balances?: StockBalance[]; ledger?: StockLedger[] } }>(
+          `/api/stok?${stokParams.toString()}`,
+          { force }
+        ),
+        fetchCachedJson<{ status?: string; data?: MenuOption[] }>("/api/menus", { force }),
+        fetchCachedJson<{ status?: string; data?: PurchaseOrderOption[] }>("/api/purchase-orders", { force }),
       ]);
       if (stokRes.needsMigration) {
         setNeedsMigration(true);
-      } else if (stokRes.status === "success") {
+      } else if (stokRes.status === "success" && stokRes.data) {
         setNeedsMigration(false);
         setBalances(stokRes.data.balances || []);
         setLedger(stokRes.data.ledger || []);
@@ -232,7 +241,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
     } finally {
       setLoading(false);
     }
-  }, [itemType, showToast]);
+  }, [itemType, activePeriod, showToast]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -781,7 +790,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                     variant="outline"
                     size="sm"
                     startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
-                    onClick={fetchAll}
+                    onClick={() => void fetchAll(true)}
                   >
                     Refresh
                   </Button>

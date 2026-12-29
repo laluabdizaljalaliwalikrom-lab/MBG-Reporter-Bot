@@ -2,7 +2,6 @@
 
 import { Database, Edit, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import type { SppgData } from "@/types/sppg";
-import SbPageHeader from "@/components/ui/SbPageHeader";
 import SbTable from "@/components/ui/SbTable";
 import SbCard from "@/components/ui/SbCard";
 

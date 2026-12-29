@@ -3,12 +3,37 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 
+export interface ExtractedGizi {
+  Energi?: number;
+  Protein?: number;
+  Lemak?: number;
+  Karbohidrat?: number;
+  Serat?: number;
+  energi?: number;
+  protein?: number;
+  lemak?: number;
+  karbohidrat?: number;
+  serat?: number;
+}
+
+export interface ExtractedReportData {
+  sppg_name?: string;
+  sppg_address?: string;
+  PIC?: string;
+  B3?: { Balita?: number; Bumil?: number; Busui?: number };
+  "Porsi Besar"?: ExtractedGizi;
+  "Porsi Kecil"?: ExtractedGizi;
+  gizi_besar?: ExtractedGizi;
+  gizi_kecil?: ExtractedGizi;
+  [key: string]: unknown;
+}
+
 export interface MBGReport {
   id: string;
   created_at: string;
   whatsapp_from: string | null;
   raw_message: string | null;
-  extracted_data: Record<string, any> | null;
+  extracted_data: ExtractedReportData | null;
   status: "DRAFT" | "SENT" | "APPROVED" | string;
   tanggal: string | null;
   porsi_besar: number | null;
@@ -43,7 +68,7 @@ export function useLaporanRealtime() {
         }
 
         setReports((data as MBGReport[]) || []);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("useLaporanRealtime: Error fetching initial reports:", err);
         setError(err instanceof Error ? err : new Error(String(err)));
       } finally {

@@ -16,6 +16,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
+import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 import {
@@ -112,17 +113,32 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     catatan: "",
   });
 
-  const fetchAll = async () => {
+  const fetchAll = async (force = false) => {
     setLoading(true);
     try {
+      if (force) {
+        invalidateCache("/api/keuangan");
+        invalidateCache("/api/purchase-orders");
+      }
       const [finRes, poRes, kpmRes, psRes] = await Promise.all([
-        fetch("/api/keuangan").then((r) => r.json()),
-        fetch("/api/purchase-orders").then((r) => r.json()),
-        fetch("/api/kelompok-penerima-manfaat").then((r) => r.json()).catch(() => null),
+        fetchCachedJson<{
+          status?: string;
+          needsMigration?: boolean;
+          data?: {
+            balances?: BalanceRow[];
+            periodBalances?: Record<string, { bku?: number; petty?: number; bank?: number; banper?: number }>;
+            transactions?: TransactionRow[];
+            lpdh?: LpdhRow[];
+            payroll?: PayrollRow[];
+          };
+        }>("/api/keuangan", { force }),
+        fetchCachedJson<{ status?: string; data?: PoSummaryRow[] }>("/api/purchase-orders?summary=1", { force }),
+        fetchCachedJson<{ status?: string; data?: Array<Record<string, unknown>> }>("/api/kelompok-penerima-manfaat", { force }).catch(() => null),
         activePeriod?.id
-          ? fetch(`/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriod.id)}`)
-              .then((r) => r.json())
-              .catch(() => null)
+          ? fetchCachedJson<{ status?: string; data?: Record<string, unknown> }>(
+              `/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriod.id)}`,
+              { force }
+            ).catch(() => null)
           : Promise.resolve(null),
       ]);
       setNeedsMigration(Boolean(finRes.needsMigration));
@@ -144,7 +160,8 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         let kecil = 0;
         let besar = 0;
         for (const u of kpmRes.data) {
-          const ov = ovMap[u.id] || {};
+          const idStr = String(u.id || "");
+          const ov = ovMap[idStr] || {};
           if (ov.is_active === false) continue;
           // BPK Rule (Anggaran): Balita + PAUD/TK/RA + SD 1-3 @ Rp8.000; SD 4-6 + SMP + SMA + Guru + Bumil + Busui @ Rp10.000
           kecil += Number(ov.porsi_kecil ?? u.porsi_kecil ?? 0) + Number(ov.balita ?? u.balita ?? 0);
@@ -339,7 +356,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       showToast("Saldo awal buku BPK berhasil disimpan!", "success");
       setSaldoOverrides({});
       setShowSaldoModal(false);
-      fetchAll();
+      fetchAll(true);
     } catch {
       showToast("Gagal menyimpan saldo awal.", "error");
     } finally {
@@ -416,7 +433,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         );
         setShowAddJurnal(false);
         resetJurnalForm();
-        fetchAll();
+        fetchAll(true);
       } else {
         showToast(json.message || "Gagal menyimpan transaksi.", "error");
       }
@@ -475,7 +492,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
           `Impor PO selesai: ${json.inserted} nota ditambahkan (${json.skipped} sudah tercatat).`,
           "success"
         );
-        fetchAll();
+        fetchAll(true);
       }
     } catch {
       showToast("Gagal menarik Nota PO ke Transaksi.", "error");
@@ -826,7 +843,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={fetchAll}
+                    onClick={() => void fetchAll(true)}
                     title="Muat ulang data keuangan"
                     className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
                   >
@@ -1313,7 +1330,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   transactions={scopedTransactions}
                   payroll={payroll}
                   lpdhRows={lpdh}
-                  onRefresh={fetchAll}
+                  onRefresh={() => fetchAll(true)}
                   showToast={showToast}
                 />
               ) : activeDoc === "triwulan" ? (
@@ -1334,7 +1351,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   dailyAnggaran={dailyAnggaran}
                   opsRatePerPorsi={opsRatePerPorsi}
                   fasilitasRatePerDay={fasilitasRatePerDay}
-                  onRefresh={fetchAll}
+                  onRefresh={() => fetchAll(true)}
                   showToast={showToast}
                 />
               ) : (
@@ -1356,7 +1373,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   dailyAnggaran={dailyAnggaran}
                   opsRatePerPorsi={opsRatePerPorsi}
                   fasilitasRatePerDay={fasilitasRatePerDay}
-                  onRefresh={fetchAll}
+                  onRefresh={() => fetchAll(true)}
                   showToast={showToast}
                 />
               )}

@@ -7,6 +7,11 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const itemType = searchParams.get("item_type");
+    const startDate = searchParams.get("start_date");
+    const endDate = searchParams.get("end_date");
+    const balancesOnly = searchParams.get("balances_only") === "1";
+    const limitParam = Math.min(3000, Math.max(1, Number(searchParams.get("limit")) || 500));
+    const offsetParam = Math.max(0, Number(searchParams.get("offset")) || 0);
 
     let balQuery = supabase
       .from("mbg_stock_balances")
@@ -18,21 +23,41 @@ export async function GET(request: Request) {
     const { data: balances, error: balErr } = await balQuery;
     if (balErr) {
       if (balErr.code === "42P01" || balErr.message?.includes("does not exist")) {
-        return NextResponse.json({ status: "success", data: { balances: [], ledger: [] }, needsMigration: true });
+        return NextResponse.json({
+          status: "success",
+          data: { balances: [], ledger: [], ledgerTotal: 0 },
+          needsMigration: true,
+        });
       }
       throw balErr;
     }
 
-    const { data: ledger } = await supabase
+    if (balancesOnly) {
+      return NextResponse.json({
+        status: "success",
+        data: { balances: balances || [], ledger: [], ledgerTotal: 0 },
+      });
+    }
+
+    let ledQuery = supabase
       .from("mbg_stock_ledger")
-      .select("*, mbg_stock_balances(nama_barang, satuan, item_type)")
+      .select("*, mbg_stock_balances(nama_barang, satuan, item_type)", { count: "exact" })
       .order("tanggal", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(100);
+      .range(offsetParam, offsetParam + limitParam - 1);
+
+    if (startDate) ledQuery = ledQuery.gte("tanggal", startDate.slice(0, 10));
+    if (endDate) ledQuery = ledQuery.lte("tanggal", endDate.slice(0, 10));
+
+    const { data: ledger, count: ledgerTotal } = await ledQuery;
 
     return NextResponse.json({
       status: "success",
-      data: { balances: balances || [], ledger: ledger || [] },
+      data: {
+        balances: balances || [],
+        ledger: ledger || [],
+        ledgerTotal: ledgerTotal ?? (ledger || []).length,
+      },
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "Gagal memuat data stok.";

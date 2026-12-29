@@ -6,6 +6,7 @@ import { Icon } from "@iconify/react";
 import { useSidebar } from "@/context/SidebarContext";
 import { cn } from "@/utils/cn";
 import SiGiziLogo from "@/components/shared/SiGiziLogo";
+import { prefetchJson } from "@/lib/client-cache";
 import type { DashboardTab } from "@/types/dashboard";
 
 interface NavItem {
@@ -58,6 +59,23 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const handleNavHover = (tab: DashboardTab) => {
+    if (tab === "keuangan") {
+      prefetchJson("/api/keuangan");
+      prefetchJson("/api/purchase-orders?summary=1");
+    } else if (tab === "po") {
+      prefetchJson("/api/purchase-orders");
+    } else if (tab === "stok") {
+      prefetchJson("/api/stok?item_type=bahan_baku&limit=1000");
+    } else if (tab === "penerima") {
+      prefetchJson("/api/kelompok-penerima-manfaat");
+    } else if (tab === "dashboard") {
+      prefetchJson("/api/keuangan");
+      prefetchJson("/api/purchase-orders?summary=1");
+      prefetchJson("/api/stok?balances_only=1");
+    }
+  };
+
   const renderGroup = (title: string, items: NavItem[]) => (
     <div>
       <h5
@@ -76,6 +94,7 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
               <button
                 type="button"
                 onClick={() => handleNavClick(item.id)}
+                onMouseEnter={() => handleNavHover(item.id)}
                 title={item.label}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-[7px] px-3 py-2.5 text-sm font-normal transition-colors duration-150",

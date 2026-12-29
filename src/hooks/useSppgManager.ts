@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 import { fetchSppgListApi } from "@/lib/api/sppg";
@@ -12,10 +12,12 @@ export function useSppgManager(options: UseSppgManagerOptions = {}) {
   const { showToast, onLoaded } = options;
 
   const onLoadedRef = useRef(onLoaded);
-  onLoadedRef.current = onLoaded;
-
   const showToastRef = useRef(showToast);
-  showToastRef.current = showToast;
+
+  useEffect(() => {
+    onLoadedRef.current = onLoaded;
+    showToastRef.current = showToast;
+  }, [onLoaded, showToast]);
 
   const [sppgList, setSppgList] = useState<SppgData[]>([]);
   const [loadingSppg, setLoadingSppg] = useState(false);

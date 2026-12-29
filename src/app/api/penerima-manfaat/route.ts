@@ -37,10 +37,13 @@ export async function GET(request: Request) {
 
     if (error) throw error;
 
-    const formatted = (data || []).map((item: any) => ({
+    type WithKelompok = Record<string, unknown> & {
+      kelompok?: { nama_kelompok?: string } | Array<{ nama_kelompok?: string }> | null;
+    };
+    const formatted = ((data || []) as WithKelompok[]).map((item) => ({
       ...item,
       kelompok_nama:
-        item.kelompok?.nama_kelompok ||
+        (!Array.isArray(item.kelompok) ? item.kelompok?.nama_kelompok : null) ||
         (Array.isArray(item.kelompok) ? item.kelompok[0]?.nama_kelompok : null) ||
         null
     }));
@@ -121,12 +124,15 @@ export async function POST(request: Request) {
       .single();
 
     if (error) throw error;
-    const formatted = data
+    const rawData = data as (Record<string, unknown> & {
+      kelompok?: { nama_kelompok?: string } | Array<{ nama_kelompok?: string }> | null;
+    }) | null;
+    const formatted = rawData
       ? {
-          ...data,
+          ...rawData,
           kelompok_nama:
-            (data as any).kelompok?.nama_kelompok ||
-            (Array.isArray((data as any).kelompok) ? (data as any).kelompok[0]?.nama_kelompok : null) ||
+            (!Array.isArray(rawData.kelompok) ? rawData.kelompok?.nama_kelompok : null) ||
+            (Array.isArray(rawData.kelompok) ? rawData.kelompok[0]?.nama_kelompok : null) ||
             null
         }
       : data;
@@ -213,12 +219,15 @@ export async function PUT(request: Request) {
       .single();
 
     if (error) throw error;
-    const formatted = data
+    const rawData = data as (Record<string, unknown> & {
+      kelompok?: { nama_kelompok?: string } | Array<{ nama_kelompok?: string }> | null;
+    }) | null;
+    const formatted = rawData
       ? {
-          ...data,
+          ...rawData,
           kelompok_nama:
-            (data as any).kelompok?.nama_kelompok ||
-            (Array.isArray((data as any).kelompok) ? (data as any).kelompok[0]?.nama_kelompok : null) ||
+            (!Array.isArray(rawData.kelompok) ? rawData.kelompok?.nama_kelompok : null) ||
+            (Array.isArray(rawData.kelompok) ? rawData.kelompok[0]?.nama_kelompok : null) ||
             null
         }
       : data;

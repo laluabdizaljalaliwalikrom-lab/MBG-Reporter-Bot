@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       .from("kelompok_penerima_manfaat")
       .select("nama_kelompok")
       .eq("sppg_id", sppg_id);
-    (existingGroups || []).forEach((g: any) => {
+    (existingGroups || []).forEach((g: { nama_kelompok?: string | null }) => {
       if (g?.nama_kelompok) pendingGroupNames.add(String(g.nama_kelompok).trim().toLowerCase());
     });
 

@@ -5,9 +5,11 @@ import dynamic from "next/dynamic";
 import type { ApexOptions } from "apexcharts";
 import { Icon } from "@iconify/react";
 import CardBox from "@/components/shared/CardBox";
+import TailwindSpinner from "@/components/shared/TailwindSpinner";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
 import { useTheme } from "@/context/ThemeContext";
+import { fetchCachedJson } from "@/lib/client-cache";
 import {
   computeBpkSummary,
   extractTrxMeta,
@@ -23,9 +25,7 @@ import type { DashboardMetrics, DashboardTab } from "@/types/dashboard";
 
 const ReactApexChart = dynamic(() => import("react-apexcharts"), {
   ssr: false,
-  loading: () => (
-    <div className="h-[240px] w-full animate-pulse rounded-md bg-muted" />
-  ),
+  loading: () => <TailwindSpinner size="sm" />,
 });
 
 interface DashboardOverviewTabProps {
@@ -117,11 +117,11 @@ export default function DashboardOverviewTab({
         : "/api/menus";
 
       Promise.allSettled([
-        fetch("/api/keuangan").then((r) => r.json()),
-        fetch("/api/purchase-orders").then((r) => r.json()),
-        fetch("/api/stok").then((r) => r.json()),
-        fetch(menuUrl).then((r) => r.json()),
-        fetch("/api/kelompok-penerima-manfaat").then((r) => r.json()),
+        fetchCachedJson<{ status?: string; data?: { balances?: BalanceRow[]; periodBalances?: Record<string, PeriodBalanceEntry>; transactions?: TransactionRow[] } }>("/api/keuangan"),
+        fetchCachedJson<{ status?: string; data?: PoSummaryRow[] }>("/api/purchase-orders?summary=1"),
+        fetchCachedJson<{ status?: string; data?: { balances?: StockBalanceMini[] } }>("/api/stok?balances_only=1"),
+        fetchCachedJson<{ status?: string; data?: Array<{ id: string; nama_menu: string; tanggal?: string }> }>(menuUrl),
+        fetchCachedJson<{ status?: string; data?: Array<Record<string, unknown>> }>("/api/kelompok-penerima-manfaat"),
       ]).then(([finRes, poRes, stkRes, menuRes, kpmRes]) => {
         if (!active) return;
 
@@ -789,11 +789,7 @@ export default function DashboardOverviewTab({
           </div>
 
           {reportsLoading ? (
-            <div className="space-y-2.5">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="h-12 rounded-md bg-muted animate-pulse" />
-              ))}
-            </div>
+            <TailwindSpinner size="sm" />
           ) : recentReports.length === 0 ? (
             <div className="py-8 text-center text-xs text-muted-foreground">
               Belum ada laporan harian. Klik <strong>+ Laporan Harian</strong> untuk membuat.

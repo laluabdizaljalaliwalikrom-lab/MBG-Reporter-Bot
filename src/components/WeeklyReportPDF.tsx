@@ -126,6 +126,7 @@ export default function WeeklyReportPDF({ reports, kabupaten, kecamatan, sppgDet
       <Page size="A4" style={styles.page}>
         {/* Header */}
         <View style={styles.header}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image style={styles.logo} src="/images/logo-bgn.png" />
           <View style={styles.headerWrap}>
             <Text style={styles.h1}>LAPORAN MAKAN BERGIZI GRATIS</Text>
@@ -193,7 +194,10 @@ export default function WeeklyReportPDF({ reports, kabupaten, kecamatan, sppgDet
                   </View>
                   <View style={[styles.cellFoto, styles.noBorder]}>
                     {r.photo_url ? (
-                      <Image style={styles.photo} src={r.photo_url} />
+                      <>
+                        {/* eslint-disable-next-line jsx-a11y/alt-text */}
+                        <Image style={styles.photo} src={r.photo_url} />
+                      </>
                     ) : (
                       <View style={styles.emptyPhotoBox}>
                         <Text style={styles.emptyPhotoText}>Tidak Ada Foto</Text>

@@ -79,3 +79,23 @@ export async function getServerSession(): Promise<SessionUser | null> {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   return verifySessionToken(token);
 }
+
+export function isAdminRole(roleName?: string | null): boolean {
+  const r = (roleName || "").toLowerCase();
+  return (
+    r.includes("admin") ||
+    r.includes("kepala") ||
+    r.includes("akuntan") ||
+    r.includes("pengawas")
+  );
+}
+
+export async function requireSession(): Promise<SessionUser | null> {
+  return getServerSession();
+}
+
+export async function requireAdmin(): Promise<SessionUser | null> {
+  const session = await getServerSession();
+  if (!session || !isAdminRole(session.role_name)) return null;
+  return session;
+}

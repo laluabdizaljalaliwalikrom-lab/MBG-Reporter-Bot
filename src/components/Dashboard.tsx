@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
@@ -8,7 +9,6 @@ import {
   RefreshCw,
   User,
   Users,
-  X,
 } from "lucide-react";
 
 import { useTheme } from "@/context/ThemeContext";
@@ -33,44 +33,37 @@ import {
   type ModelTestResult,
 } from "@/lib/gemini-models";
 
-// Feature Tabs
+// Feature Tabs (DashboardOverviewTab eager; heavy feature tabs lazy-loaded via next/dynamic)
 import DashboardOverviewTab from "@/components/features/dashboard/DashboardOverviewTab";
-import LaporanFormTab from "@/components/features/reports/LaporanFormTab";
-import RiwayatLaporanTab from "@/components/features/reports/RiwayatLaporanTab";
 import ReportPreviewModal from "@/components/features/reports/ReportPreviewModal";
 import ReportDetailModal from "@/components/features/reports/ReportDetailModal";
-import StikerTab from "@/components/features/stiker/StikerTab";
 import StickerPrintRoot from "@/components/features/stiker/StickerPrintRoot";
-import WeeklyReportView from "@/components/WeeklyReportView";
-import SppgTab from "@/components/features/sppg/SppgTab";
-import PenerimaTab from "@/components/features/penerima/PenerimaTab";
-import RekapTab from "@/components/features/rekap/RekapTab";
-import SettingsTab from "@/components/features/settings/SettingsTab";
-import MBGMaker from "@/components/MBGMaker";
-import PurchaseOrderTab from "@/components/features/po/PurchaseOrderTab";
-import OperasionalTab from "@/components/features/operasional/OperasionalTab";
-import ManajemenStokTab from "@/components/features/stok/ManajemenStokTab";
-import AbsensiTab from "@/components/features/absensi/AbsensiTab";
-import KeuanganTab from "@/components/features/keuangan/KeuanganTab";
-import ManajemenSistemTab from "@/components/features/sistem/ManajemenSistemTab";
+import TailwindSpinner from "@/components/shared/TailwindSpinner";
+
+const TabLoader = () => <TailwindSpinner />;
+
+const LaporanFormTab = dynamic(() => import("@/components/features/reports/LaporanFormTab"), { ssr: false, loading: TabLoader });
+const RiwayatLaporanTab = dynamic(() => import("@/components/features/reports/RiwayatLaporanTab"), { ssr: false, loading: TabLoader });
+const StikerTab = dynamic(() => import("@/components/features/stiker/StikerTab"), { ssr: false, loading: TabLoader });
+const WeeklyReportView = dynamic(() => import("@/components/WeeklyReportView"), { ssr: false, loading: TabLoader });
+const PenerimaTab = dynamic(() => import("@/components/features/penerima/PenerimaTab"), { ssr: false, loading: TabLoader });
+const RekapTab = dynamic(() => import("@/components/features/rekap/RekapTab"), { ssr: false, loading: TabLoader });
+const SettingsTab = dynamic(() => import("@/components/features/settings/SettingsTab"), { ssr: false, loading: TabLoader });
+const MBGMaker = dynamic(() => import("@/components/MBGMaker"), { ssr: false, loading: TabLoader });
+const PurchaseOrderTab = dynamic(() => import("@/components/features/po/PurchaseOrderTab"), { ssr: false, loading: TabLoader });
+const OperasionalTab = dynamic(() => import("@/components/features/operasional/OperasionalTab"), { ssr: false, loading: TabLoader });
+const ManajemenStokTab = dynamic(() => import("@/components/features/stok/ManajemenStokTab"), { ssr: false, loading: TabLoader });
+const AbsensiTab = dynamic(() => import("@/components/features/absensi/AbsensiTab"), { ssr: false, loading: TabLoader });
+const KeuanganTab = dynamic(() => import("@/components/features/keuangan/KeuanganTab"), { ssr: false, loading: TabLoader });
+const ManajemenSistemTab = dynamic(() => import("@/components/features/sistem/ManajemenSistemTab"), { ssr: false, loading: TabLoader });
 
 // UI Components
 import SbModal from "@/components/ui/SbModal";
 
 // Types
 import type { Report } from "@/types/report";
-import type { SppgData } from "@/types/sppg";
 import type { KelompokData, BeneficiaryData } from "@/types/penerima";
 import type { DashboardTab, DashboardMetrics, ToastType, ToastCallback } from "@/types/dashboard";
-
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[];
-  readonly userChoice: Promise<{
-    outcome: "accepted" | "dismissed";
-    platform: string;
-  }>;
-  prompt(): Promise<void>;
-}
 
 const VALID_TABS: readonly DashboardTab[] = [
   "dashboard",
@@ -161,7 +154,7 @@ export default function Dashboard() {
   }, []);
 
   // SPPG Manager Hook
-  const handleSppgLoaded = useCallback((list: SppgData[]) => {
+  const handleSppgLoaded = useCallback(() => {
     // optional hook on SPPG load
   }, []);
 
@@ -172,7 +165,6 @@ export default function Dashboard() {
 
   const {
     sppgList,
-    loadingSppg,
     sppgForm,
     setSppgForm,
     editingSppgId,
@@ -180,12 +172,8 @@ export default function Dashboard() {
     showSppgModal,
     setShowSppgModal,
     sppgSubmitting,
-    sppgSearch,
-    setSppgSearch,
     fetchSppgList,
     handleSaveSppg,
-    handleEditSppg,
-    handleDeleteSppg,
   } = sppgManager;
 
   // Report Form Manager Hook
@@ -346,7 +334,7 @@ export default function Dashboard() {
       setActiveTab("stiker");
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [stickerManager]
+    [stickerManager, setActiveTab]
   );
 
   // Settings & Gemini State
@@ -505,13 +493,8 @@ export default function Dashboard() {
   });
   const [editingKelompokId, setEditingKelompokId] = useState<string | null>(null);
   const [showKelompokModal, setShowKelompokModal] = useState(false);
-  const [showKpmImportModal, setShowKpmImportModal] = useState(false);
-  const [kpmImportSppgId, setKpmImportSppgId] = useState<string>("");
-  const [kpmImportFile, setKpmImportFile] = useState<File | null>(null);
-  const [kpmImportRows, setKpmImportRows] = useState<Record<string, string>[]>([]);
-  const [kpmImportHeaders, setKpmImportHeaders] = useState<string[]>([]);
-  const [kpmImportErrors, setKpmImportErrors] = useState<{ row: number; reason: string }[]>([]);
-  const [kpmImporting, setKpmImporting] = useState(false);
+  const [, setShowKpmImportModal] = useState(false);
+  const [, setKpmImportSppgId] = useState<string>("");
 
   const [kelompokSubmitting, setKelompokSubmitting] = useState(false);
   const [kelompokFilterSppg, setKelompokFilterSppg] = useState<string>("");
@@ -543,15 +526,10 @@ export default function Dashboard() {
   const [beneficiaryFilterStatus, setBeneficiaryFilterStatus] = useState<string>("");
   const [beneficiaryView, setBeneficiaryView] = useState<"kelompok" | "individu">("kelompok");
 
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importSppgId, setImportSppgId] = useState<string>("");
-  const [importKelompokId, setImportKelompokId] = useState<string>("");
-  const [importAutoCreate, setImportAutoCreate] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [importPreview, setImportPreview] = useState<Record<string, string>[]>([]);
-  const [importHeaders, setImportHeaders] = useState<string[]>([]);
-  const [importErrors, setImportErrors] = useState<{ row: number; reason: string }[]>([]);
-  const [importing, setImporting] = useState(false);
+  const [, setShowImportModal] = useState(false);
+  const [, setImportSppgId] = useState<string>("");
+  const [, setImportKelompokId] = useState<string>("");
+  const [, setImportAutoCreate] = useState(false);
 
   // Settings mockups
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -619,10 +597,12 @@ export default function Dashboard() {
   }, [beneficiaryFilterSppg, beneficiaryFilterKategori, beneficiaryFilterStatus, beneficiarySearch, showSettingsToast]);
 
   useEffect(() => {
-    if (activeTab === "penerima") {
-      fetchKelompokList();
-      fetchBeneficiaryList();
-    }
+    if (activeTab !== "penerima") return;
+    const t = setTimeout(() => {
+      void fetchKelompokList();
+      void fetchBeneficiaryList();
+    }, 0);
+    return () => clearTimeout(t);
   }, [activeTab, fetchKelompokList, fetchBeneficiaryList]);
 
   // Metrics Calculation
@@ -1191,9 +1171,9 @@ export default function Dashboard() {
           </main>
 
           {/* Sticky Footer (SB Admin 2) */}
-          <footer className="sticky-footer bg-white dark:bg-[#1f2937] py-4 border-t border-[#e3e6f0] dark:border-gray-800 text-center mt-auto">
-            <div className="container mx-auto px-4 text-center text-xs text-[#858796] dark:text-gray-400 font-medium">
-              <span>Copyright &copy; MBG Reporter 2026 &bull; Badan Gizi Nasional</span>
+          <footer className="bg-card py-3.5 border-t border-border text-center mt-auto">
+            <div className="container mx-auto px-4 text-center text-xs text-muted-foreground font-medium">
+              <span>&copy; 2026 SiGizi &bull; Satuan Pelayanan Pemenuhan Gizi &bull; Badan Gizi Nasional</span>
             </div>
           </footer>
 

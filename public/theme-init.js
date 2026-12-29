@@ -9,4 +9,4 @@ try {
     document.documentElement.classList.add("dark");
     document.documentElement.classList.remove("light");
   }
-} catch (e) {}
+} catch {}

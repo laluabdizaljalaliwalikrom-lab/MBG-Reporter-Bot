@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       .from("penerima_manfaat")
       .select("nik,identity_type,identity_code,nama_lengkap,tanggal_lahir")
       .limit(5000);
-    (existingPenerima || []).forEach((r: any) => {
+    (existingPenerima || []).forEach((r: { nik?: string | null; identity_type?: string | null; identity_code?: string | null; nama_lengkap?: string | null; tanggal_lahir?: string | null }) => {
       if (r?.nik?.trim()) existingPenerimaKeys.add(`nik:${r.nik.trim()}`);
       if (r?.identity_code?.trim()) existingPenerimaKeys.add(`id:${r.identity_type || ""}:${r.identity_code.trim()}`);
       if (r?.nama_lengkap?.trim() && r?.tanggal_lahir) existingPenerimaKeys.add(`name:${r.nama_lengkap.trim().toLowerCase()}:${r.tanggal_lahir}`);

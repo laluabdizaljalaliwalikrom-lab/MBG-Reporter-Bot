@@ -8,6 +8,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const sppgId = searchParams.get("sppg_id");
+    const summary = searchParams.get("summary") === "1";
 
     if (id) {
       const { data, error } = await supabase
@@ -20,9 +21,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ status: "success", data });
     }
 
+    const selectCols = summary
+      ? "id, created_at, nomor_po, sppg_id, id_sppg, kepada, tanggal_po, total, status, catatan"
+      : "*";
+
     let query = supabase
       .from("mbg_purchase_orders")
-      .select("*")
+      .select(selectCols)
       .order("created_at", { ascending: false });
 
     if (sppgId) {

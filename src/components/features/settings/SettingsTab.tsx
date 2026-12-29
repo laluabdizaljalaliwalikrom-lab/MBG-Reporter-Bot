@@ -15,7 +15,6 @@ import {
   Sun,
   XCircle,
 } from "lucide-react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import SbCard from "@/components/ui/SbCard";
 import {
   GEMINI_MODEL_SUGGESTIONS,
@@ -106,12 +105,27 @@ export default function SettingsTab({
     text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 
   return (
-    <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Pengaturan" />
-      <SbCard
-        title="Sistem & Sinkronisasi"
-        subtitle="Pengaturan tema tampilan dan sinkronisasi data"
-      >
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Pengaturan Sistem
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Kelola tampilan antarmuka, sinkronisasi cloud, dan konfigurasi model Gemini AI.
+          </p>
+        </div>
+      </div>
+
+      {/* 2-COLUMN RESPONSIVE SETTINGS LAYOUT */}
+      <div className="animate-ui-enter grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN (5 COLS): SYSTEM, SYNC & WORKFLOW GUIDE */}
+        <div className="xl:col-span-5 space-y-5">
+          <SbCard
+            title="Sistem & Sinkronisasi"
+            subtitle="Pengaturan tema tampilan dan sinkronisasi data"
+          >
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-muted/40 rounded-[7px] border border-border gap-3">
             <div className="space-y-1 pr-4">
@@ -204,10 +218,45 @@ export default function SettingsTab({
         </div>
       </SbCard>
 
-      <SbCard
-        title="Kecerdasan Buatan (Gemini AI API)"
-        subtitle="Konfigurasi API Key Google Gemini untuk fitur komposisi menu MBG Maker, kalkulasi gizi, dan resep"
-      >
+          <SbCard
+            title="Pengiriman Laporan"
+            subtitle="Alur pengiriman laporan harian SPPG"
+          >
+            <div className="p-4 bg-muted/40 rounded-[7px] border border-border space-y-3">
+              <p className="text-xs text-foreground leading-relaxed">
+                Laporan dikirim <span className="font-bold text-foreground">manual</span>{" "}
+                ke grup WhatsApp melalui halaman Dashboard.
+              </p>
+              <ol className="list-decimal list-inside text-xs text-muted-foreground space-y-1.5">
+                <li>
+                  Buka tab <span className="font-semibold text-foreground">Laporan Harian</span>, isi
+                  form, klik{" "}
+                  <span className="font-semibold text-foreground">Buat Pratinjau</span>.
+                </li>
+                <li>
+                  Di modal pratinjau, klik{" "}
+                  <span className="font-semibold text-foreground">Download Poster</span>{" "}
+                  untuk menyimpan gambar poster.
+                </li>
+                <li>
+                  Klik <span className="font-semibold text-foreground">Copy Caption</span>{" "}
+                  untuk menyalin teks laporan.
+                </li>
+                <li>
+                  Buka WhatsApp, pilih grup tujuan, tempel caption, unggah poster,
+                  lalu kirim.
+                </li>
+              </ol>
+            </div>
+          </SbCard>
+        </div>
+
+        {/* RIGHT COLUMN (7 COLS): GEMINI AI CONFIG & MODEL TESTER */}
+        <div className="xl:col-span-7">
+          <SbCard
+            title="Kecerdasan Buatan (Gemini AI API)"
+            subtitle="Konfigurasi API Key Google Gemini untuk fitur komposisi menu MBG Maker, kalkulasi gizi, dan resep"
+          >
         <div className="space-y-4">
           <form onSubmit={handleSaveGeminiKey} className="space-y-3">
             <div>
@@ -465,38 +514,8 @@ export default function SettingsTab({
           </form>
         </div>
       </SbCard>
-
-      <SbCard
-        title="Pengiriman Laporan"
-        subtitle="Alur pengiriman laporan harian SPPG"
-      >
-        <div className="p-4 bg-muted/40 rounded-[7px] border border-border space-y-3">
-          <p className="text-xs text-foreground leading-relaxed">
-            Laporan dikirim <span className="font-bold text-foreground">manual</span>{" "}
-            ke grup WhatsApp melalui halaman Dashboard.
-          </p>
-          <ol className="list-decimal list-inside text-xs text-muted-foreground space-y-1.5">
-            <li>
-              Buka tab <span className="font-semibold text-foreground">Laporan Harian</span>, isi
-              form, klik{" "}
-              <span className="font-semibold text-foreground">Buat Pratinjau</span>.
-            </li>
-            <li>
-              Di modal pratinjau, klik{" "}
-              <span className="font-semibold text-foreground">Download Poster</span>{" "}
-              untuk menyimpan gambar poster.
-            </li>
-            <li>
-              Klik <span className="font-semibold text-foreground">Copy Caption</span>{" "}
-              untuk menyalin teks laporan.
-            </li>
-            <li>
-              Buka WhatsApp, pilih grup tujuan, tempel caption, unggah poster,
-              lalu kirim.
-            </li>
-          </ol>
         </div>
-      </SbCard>
+      </div>
     </div>
   );
 }

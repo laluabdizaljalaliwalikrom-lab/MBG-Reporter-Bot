@@ -2,26 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
-import {
-  Briefcase,
-  Building2,
-  Download,
-  ExternalLink,
-  MapPin,
-  Package,
-  Plus,
-  RefreshCw,
-  Save,
-  Search,
-  Shield,
-  Trash2,
-  Truck,
-  UserPlus,
-} from "lucide-react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
-import ComponentCard from "@/components/common/ComponentCard";
+import CardBox from "@/components/shared/CardBox";
+import TailwindSpinner from "@/components/shared/TailwindSpinner";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
+import SbModal from "@/components/ui/SbModal";
 import { usePeriod } from "@/context/PeriodContext";
 import { MODULE_PERMISSIONS } from "@/lib/rbac";
 import type { SppgData } from "@/types/sppg";
@@ -63,7 +49,6 @@ interface UserItem {
   nik: string;
   role_name: string;
   status: string;
-  created_at?: string;
 }
 
 interface SupplierItem {
@@ -83,21 +68,27 @@ interface AuditLogItem {
   detail: string;
 }
 
-interface MasterCatalogItem {
-  id: number;
+interface MasterBahanItem {
+  id?: number;
   kode: string;
   nama?: string;
   nama_barang?: string;
   satuan: string;
-  bdd?: number;
   kelompok?: string;
   sub_kelompok?: string;
   kategori?: string;
-  kategori_aksis?: string | null;
-  sumber?: string;
   harga_satuan?: number;
-  is_track_stock?: boolean;
 }
+
+type SectionId =
+  | "pengguna"
+  | "peran"
+  | "posisi"
+  | "sppg"
+  | "supplier"
+  | "periode"
+  | "stok"
+  | "audit";
 
 interface ManajemenSistemTabProps {
   sppgList: SppgData[];
@@ -106,113 +97,104 @@ interface ManajemenSistemTabProps {
   initialSubTab?: "sppg" | "periods" | "suppliers" | "users" | "positions" | "roles" | "audit";
 }
 
-function formatDateShort(iso?: string): string {
+function mapInitialSection(sub?: ManajemenSistemTabProps["initialSubTab"]): SectionId {
+  if (sub === "roles") return "peran";
+  if (sub === "positions") return "posisi";
+  if (sub === "sppg") return "sppg";
+  if (sub === "suppliers") return "supplier";
+  if (sub === "periods") return "periode";
+  if (sub === "audit") return "audit";
+  return "pengguna";
+}
+
+function fmtDateShort(iso?: string): string {
   if (!iso) return "-";
-  return iso.split("T")[0];
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (isNaN(d.getTime())) return iso.slice(0, 10);
+  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 export default function ManajemenSistemTab({
   sppgList,
   showToast,
   onRefreshSppg,
-  initialSubTab = "users",
+  initialSubTab,
 }: ManajemenSistemTabProps) {
   const { refreshPeriods } = usePeriod();
+  const activeSppg = sppgList[0] || null;
 
-  const [mainTab, setMainTab] = useState<"pengguna" | "master" | "periode" | "audit">(() => {
-    if (initialSubTab === "periods") return "periode";
-    if (initialSubTab === "audit") return "audit";
-    if (["sppg", "positions", "roles", "suppliers"].includes(initialSubTab)) return "master";
-    return "pengguna";
-  });
-
-  const [penggunaSubTab, setPenggunaSubTab] = useState<"staf" | "relawan">("relawan");
-  const [masterSubTab, setMasterSubTab] = useState<"sppg" | "stok" | "peran" | "posisi" | "supplier">(() => {
-    if (initialSubTab === "positions") return "posisi";
-    if (initialSubTab === "roles") return "peran";
-    if (initialSubTab === "suppliers") return "supplier";
-    return "sppg";
-  });
-  const [sppgSubTab, setSppgSubTab] = useState<"identitas" | "struktur" | "lokasi">("identitas");
-  const [masterStokType, setMasterStokType] = useState<"bahan_baku" | "operasional">("bahan_baku");
-
-  // Data states
+  const [section, setSection] = useState<SectionId>(() => mapInitialSection(initialSubTab));
   const [loading, setLoading] = useState(false);
   const [syncingDapur, setSyncingDapur] = useState(false);
+
+  // Master data states
   const [periods, setPeriods] = useState<PeriodItem[]>([]);
   const [positions, setPositions] = useState<PositionItem[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
-  const [stockItems, setStockItems] = useState<MasterCatalogItem[]>([]);
+  const [masterBahan, setMasterBahan] = useState<MasterBahanItem[]>([]);
+  const [masterOps, setMasterOps] = useState<MasterBahanItem[]>([]);
+  const [masterBahanTotal, setMasterBahanTotal] = useState(0);
+  const [masterOpsTotal, setMasterOpsTotal] = useState(0);
+  const [stokPage, setStokPage] = useState(1);
+  const [stokTotalPages, setStokTotalPages] = useState(1);
+  const [stokFilteredTotal, setStokFilteredTotal] = useState(0);
+  const [stokRows, setStokRows] = useState<MasterBahanItem[]>([]);
+  const [stokLoading, setStokLoading] = useState(false);
 
-  // Search & filter states
+  // Section filters
+  const [penggunaSubTab, setPenggunaSubTab] = useState<"staf" | "relawan">("staf");
   const [userSearch, setUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [roleSearch, setRoleSearch] = useState("");
   const [posSearch, setPosSearch] = useState("");
+  const [supSearch, setSupSearch] = useState("");
   const [periodSearch, setPeriodSearch] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
-  const [masterStokSearch, setMasterStokSearch] = useState("");
-  const [masterKelompok, setMasterKelompok] = useState("");
-  const [masterSubKelompok, setMasterSubKelompok] = useState("");
-  const [masterKategori, setMasterKategori] = useState("");
-  const [masterPage, setMasterPage] = useState(1);
-  const [masterLimit, setMasterLimit] = useState(25);
-  const [masterTotal, setMasterTotal] = useState(0);
-  const [masterTotalPages, setMasterTotalPages] = useState(1);
-  const [masterFilters, setMasterFilters] = useState<{
-    kelompokList?: string[];
-    subKelompokList?: string[];
-    kategoriList?: string[];
-  }>({});
+  const [stokSubTab, setStokSubTab] = useState<"bahan" | "ops">("bahan");
+  const [stokSearch, setStokSearch] = useState("");
 
-  // SPPG Draft
-  const activeSppg = sppgList[0] || null;
-  const [sppgDraft, setSppgDraft] = useState<SppgData | null>(null);
-  const currentSppg: SppgData =
-    sppgDraft && sppgDraft.id === activeSppg?.id
-      ? sppgDraft
-      : activeSppg || {
-          nama_sppg: "",
-          porsi_kecil: 0,
-          porsi_besar: 0,
-          balita: 0,
-          bumil: 0,
-          busui: 0,
-          kepala_sppg: "",
-          pengawas_gizi: "",
-        };
-  const [savingSppg, setSavingSppg] = useState(false);
-
-  // Forms
-  const [showUserForm, setShowUserForm] = useState(false);
+  // ── MODAL STATES (ALL FULL CRUD) ─────────────────────────────────────────
+  // 1. User Modal
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [savingUser, setSavingUser] = useState(false);
   const [userForm, setUserForm] = useState({
     nama_lengkap: "",
     email: "",
     password: "",
     telepon: "",
     position_id: "",
-    role_name: "Relawan",
+    role_name: "Super Admin",
     status: "Aktif",
   });
 
-  const [showPosForm, setShowPosForm] = useState(false);
+  // 2. Role Modal
+  const [showRoleModal, setShowRoleModal] = useState(false);
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  const [savingRole, setSavingRole] = useState(false);
+  const [roleForm, setRoleForm] = useState({
+    nama_role: "",
+    deskripsi: "",
+    permissions: ["dashboard"] as string[],
+  });
+
+  // 3. Position Modal
+  const [showPosModal, setShowPosModal] = useState(false);
+  const [editingPosId, setEditingPosId] = useState<string | null>(null);
+  const [savingPos, setSavingPos] = useState(false);
   const [posForm, setPosForm] = useState({
     nama_jabatan: "",
     tarif_harian: 120000,
     kategori: "Relawan",
   });
 
-  const [showRoleForm, setShowRoleForm] = useState(false);
-  const [roleForm, setRoleForm] = useState({
-    nama_role: "",
-    deskripsi: "",
-    permissions: ["dashboard", "menu"] as string[],
-  });
-
-  const [showSupplierForm, setShowSupplierForm] = useState(false);
+  // 4. Supplier Modal
+  const [showSupModal, setShowSupModal] = useState(false);
+  const [editingSupId, setEditingSupId] = useState<string | null>(null);
+  const [savingSup, setSavingSup] = useState(false);
   const [supForm, setSupForm] = useState({
     nama: "",
     telepon: "",
@@ -220,55 +202,65 @@ export default function ManajemenSistemTab({
     catatan: "",
   });
 
-  const [showPeriodForm, setShowPeriodForm] = useState(false);
+  // 5. Period Modal
+  const [showPeriodModal, setShowPeriodModal] = useState(false);
+  const [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
+  const [savingPeriod, setSavingPeriod] = useState(false);
   const [periodForm, setPeriodForm] = useState({
     name: "",
     start_date: "",
     end_date: "",
     status: "active",
+    health_fund: 0,
   });
+
+  // 6. SPPG Profile Draft
+  const [sppgDraft, setSppgDraft] = useState<SppgData | null>(null);
+  const [savingSppg, setSavingSppg] = useState(false);
+  const currentSppg: SppgData = sppgDraft || activeSppg || {
+    nama_sppg: "",
+    porsi_kecil: 0,
+    porsi_besar: 0,
+    balita: 0,
+    bumil: 0,
+    busui: 0,
+    kepala_sppg: "",
+    pengawas_gizi: "",
+  };
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [perRes, posRes, rolRes, usrRes, supRes, audRes, stkRes] = await Promise.all([
-        fetch("/api/sistem/periods").then((r) => r.json()),
-        fetch("/api/sistem/positions").then((r) => r.json()),
-        fetch("/api/sistem/roles").then((r) => r.json()),
-        fetch("/api/sistem/users").then((r) => r.json()),
-        fetch("/api/sistem/suppliers").then((r) => r.json()),
-        fetch("/api/sistem/audit-logs").then((r) => r.json()),
-        fetch(
-          `/api/master-bahan?type=${masterStokType}&q=${encodeURIComponent(masterStokSearch.trim())}&kelompok=${encodeURIComponent(masterKelompok)}&sub_kelompok=${encodeURIComponent(masterSubKelompok)}&kategori=${encodeURIComponent(masterKategori)}&page=${masterPage}&limit=${masterLimit}`
-        ).then((r) => r.json()),
+      const [perRes, posRes, roleRes, usrRes, supRes, audRes, bahanRes, opsRes] = await Promise.all([
+        fetch("/api/sistem/periods").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/sistem/positions").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/sistem/roles").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/sistem/users").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/sistem/suppliers").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/sistem/audit-logs").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/master-bahan?type=bahan_baku&limit=1").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/master-bahan?type=operasional&limit=1").then((r) => r.json()).catch(() => ({})),
       ]);
-      if (perRes?.status === "success") setPeriods(perRes.data || []);
-      if (posRes?.status === "success") setPositions(posRes.data || []);
-      if (rolRes?.status === "success") setRoles(rolRes.data || []);
-      if (usrRes?.status === "success") setUsers(usrRes.data || []);
-      if (supRes?.status === "success") setSuppliers(supRes.data || []);
-      if (audRes?.status === "success") setAuditLogs(audRes.data || []);
-      if (stkRes?.status === "success") {
-        setStockItems(stkRes.data || []);
-        setMasterTotal(Number(stkRes.total || (stkRes.data || []).length));
-        setMasterTotalPages(Number(stkRes.totalPages || 1));
-        if (stkRes.filters) setMasterFilters(stkRes.filters);
+      if (perRes.status === "success") setPeriods(perRes.data || []);
+      if (posRes.status === "success") setPositions(posRes.data || []);
+      if (roleRes.status === "success") setRoles(roleRes.data || []);
+      if (usrRes.status === "success") setUsers(usrRes.data || []);
+      if (supRes.status === "success") setSuppliers(supRes.data || []);
+      if (audRes.status === "success") setAuditLogs(audRes.data || []);
+      if (bahanRes.status === "success") {
+        setMasterBahan(bahanRes.data || []);
+        setMasterBahanTotal(Number(bahanRes.total ?? (bahanRes.data || []).length));
+      }
+      if (opsRes.status === "success") {
+        setMasterOps(opsRes.data || []);
+        setMasterOpsTotal(Number(opsRes.total ?? (opsRes.data || []).length));
       }
     } catch {
-      showToast("Gagal memuat data Manajemen Sistem.", "error");
+      showToast("Gagal memuat data manajemen sistem.", "error");
     } finally {
       setLoading(false);
     }
-  }, [
-    masterStokType,
-    masterStokSearch,
-    masterKelompok,
-    masterSubKelompok,
-    masterKategori,
-    masterPage,
-    masterLimit,
-    showToast,
-  ]);
+  }, [showToast]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -277,94 +269,199 @@ export default function ManajemenSistemTab({
     return () => clearTimeout(t);
   }, [fetchAll]);
 
-  // ── SYNC DAPUR ONLINE DATA ───────────────────────────────────────────────
-  const handleSyncDapurOnline = async () => {
-    setSyncingDapur(true);
-    try {
-      const res = await fetch("/api/sistem/sync-dapur-online", { method: "POST" });
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast(json.message || "Data Dapur Online berhasil diimpor!", "success");
-        await Promise.all([fetchAll(), refreshPeriods()]);
-        onRefreshSppg?.();
-      } else {
-        showToast(json.message || "Gagal menyinkronkan data Dapur Online.", "error");
-      }
-    } catch {
-      showToast("Terjadi kesalahan saat mengimpor data Dapur Online.", "error");
-    } finally {
-      setSyncingDapur(false);
-    }
-  };
+  // Server-side paginated fetch for Katalog Master Stok (supports all 3,000+ items)
+  useEffect(() => {
+    if (section !== "stok") return;
+    let active = true;
+    const t = setTimeout(() => {
+      setStokLoading(true);
+      const typeParam = stokSubTab === "bahan" ? "bahan_baku" : "operasional";
+      const params = new URLSearchParams({
+        type: typeParam,
+        page: String(stokPage),
+        limit: "50",
+      });
+      if (stokSearch.trim()) params.set("q", stokSearch.trim());
+      fetch(`/api/master-bahan?${params.toString()}`)
+        .then((r) => r.json())
+        .then((json) => {
+          if (!active) return;
+          if (json.status === "success") {
+            setStokRows(json.data || []);
+            setStokTotalPages(Number(json.totalPages || 1));
+            setStokFilteredTotal(Number(json.total || 0));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setStokLoading(false);
+        });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [section, stokSubTab, stokPage, stokSearch]);
 
-  // ── USER / RELAWAN HANDLERS ──────────────────────────────────────────────
   const posMap = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
-
   const stafUsers = useMemo(
-    () => users.filter((u) => !u.position_id && u.role_name !== "Relawan"),
+    () => users.filter((u) => !u.position_id && (u.role_name || "").toLowerCase() !== "relawan"),
     [users]
   );
   const relawanUsers = useMemo(
-    () => users.filter((u) => Boolean(u.position_id) || u.role_name === "Relawan"),
+    () => users.filter((u) => Boolean(u.position_id) || (u.role_name || "").toLowerCase() === "relawan"),
     [users]
   );
 
   const displayedUsers = useMemo(() => {
     const base = penggunaSubTab === "staf" ? stafUsers : relawanUsers;
+    const q = userSearch.trim().toLowerCase();
     return base.filter((u) => {
       if (roleFilter && u.role_name !== roleFilter) return false;
-      if (userSearch.trim()) {
-        const q = userSearch.toLowerCase();
-        return (
-          u.nama_lengkap.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q)
-        );
+      if (q && !u.nama_lengkap.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
+        return false;
       }
       return true;
     });
   }, [penggunaSubTab, stafUsers, relawanUsers, roleFilter, userSearch]);
 
-  const handleSaveUser = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // ── HANDLERS: SYNC DAPUR ONLINE ──────────────────────────────────────────
+  const handleSyncDapurOnline = async () => {
+    setSyncingDapur(true);
     try {
-      const res = await fetch("/api/sistem/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...userForm,
-          sppg_id: activeSppg?.id || null,
-          position_id: userForm.position_id || null,
-        }),
-      });
+      const res = await fetch("/api/sistem/sync-dapur-online", { method: "POST" });
       const json = await res.json();
-      if (json.status === "success") {
-        showToast("Akun berhasil ditambahkan!", "success");
-        setShowUserForm(false);
-        setUserForm({
-          nama_lengkap: "",
-          email: "",
-          password: "",
-          telepon: "",
-          position_id: "",
-          role_name: penggunaSubTab === "staf" ? "Super Admin" : "Relawan",
-          status: "Aktif",
-        });
-        fetchAll();
+      if (res.ok && json.status === "success") {
+        showToast(json.message || "Sinkronisasi Dapur Online berhasil!", "success");
+        await fetchAll();
+        await refreshPeriods();
+        onRefreshSppg?.();
       } else {
-        showToast(json.message || "Gagal menambah akun.", "error");
+        showToast(json.message || "Gagal sinkronisasi Dapur Online.", "error");
       }
     } catch {
-      showToast("Terjadi kesalahan saat menyimpan akun.", "error");
+      showToast("Gagal menghubungi server.", "error");
+    } finally {
+      setSyncingDapur(false);
     }
   };
 
-  const handleDeleteUser = async (id: string) => {
+  // ── HANDLERS: USERS (FULL CRUD) ──────────────────────────────────────────
+  const openAddUser = () => {
+    setEditingUserId(null);
+    setUserForm({
+      nama_lengkap: "",
+      email: "",
+      password: "",
+      telepon: "",
+      position_id: "",
+      role_name: penggunaSubTab === "staf" ? "Super Admin" : "Relawan",
+      status: "Aktif",
+    });
+    setShowUserModal(true);
+  };
+
+  const openEditUser = (u: UserItem) => {
+    setEditingUserId(u.id);
+    setUserForm({
+      nama_lengkap: u.nama_lengkap || "",
+      email: u.email || "",
+      password: "",
+      telepon: u.telepon || "",
+      position_id: u.position_id || "",
+      role_name: u.role_name || "Relawan",
+      status: u.status || "Aktif",
+    });
+    setShowUserModal(true);
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUserId && userForm.password.trim().length < 6) {
+      showToast("Kata sandi akun baru minimal 6 karakter.", "error");
+      return;
+    }
+    if (editingUserId && userForm.password.trim() && userForm.password.trim().length < 6) {
+      showToast("Kata sandi baru minimal 6 karakter.", "error");
+      return;
+    }
+    setSavingUser(true);
     try {
-      await fetch(`/api/sistem/users?id=${id}`, { method: "DELETE" });
-      showToast("Akun dihapus.", "success");
-      fetchAll();
+      const matchedRole = roles.find(
+        (r) => r.nama_role.toLowerCase() === userForm.role_name.toLowerCase()
+      );
+      const res = await fetch("/api/sistem/users", {
+        method: editingUserId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editingUserId ? { id: editingUserId } : {}),
+          ...userForm,
+          sppg_id: activeSppg?.id || null,
+          position_id: userForm.position_id || null,
+          role_id: matchedRole?.id || null,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(editingUserId ? "Akun diperbarui!" : "Akun ditambahkan!", "success");
+        setShowUserModal(false);
+        setEditingUserId(null);
+        void fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan akun.", "error");
+      }
     } catch {
-      showToast("Gagal menghapus akun.", "error");
+      showToast("Gagal menghubungi server.", "error");
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const handleToggleUserStatus = async (u: UserItem) => {
+    const nextStatus = u.status === "Aktif" ? "Nonaktif" : "Aktif";
+    const res = await fetch("/api/sistem/users", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_status", id: u.id, status: nextStatus }),
+    });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast(`Status ${u.nama_lengkap} diubah ke ${nextStatus}.`, "success");
+      void fetchAll();
+    } else {
+      showToast(json.message || "Gagal mengubah status.", "error");
+    }
+  };
+
+  const handleResetPassword = async (u: UserItem) => {
+    const pw = window.prompt(`Password baru untuk ${u.nama_lengkap} (min. 6 karakter):`);
+    if (!pw) return;
+    if (pw.trim().length < 6) {
+      showToast("Password minimal 6 karakter.", "error");
+      return;
+    }
+    const res = await fetch("/api/sistem/users", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset_password", id: u.id, password: pw.trim() }),
+    });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast(json.message || "Password direset!", "success");
+    } else {
+      showToast(json.message || "Gagal mereset password.", "error");
+    }
+  };
+
+  const handleDeleteUser = async (u: UserItem) => {
+    if (!confirm(`Hapus akun "${u.nama_lengkap}" (${u.email})?`)) return;
+    const res = await fetch(`/api/sistem/users?id=${u.id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast("Akun dihapus.", "success");
+      void fetchAll();
+    } else {
+      showToast(json.message || "Gagal menghapus akun.", "error");
     }
   };
 
@@ -388,12 +485,246 @@ export default function ManajemenSistemTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "Daftar_Relawan_SPPG.csv";
+    a.download = "Daftar_Relawan_SiGizi.csv";
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  // ── SPPG PROFILE HANDLER ─────────────────────────────────────────────────
+  // ── HANDLERS: ROLES (FULL CRUD) ──────────────────────────────────────────
+  const openAddRole = () => {
+    setEditingRoleId(null);
+    setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard"] });
+    setShowRoleModal(true);
+  };
+
+  const openEditRole = (r: RoleItem) => {
+    setEditingRoleId(r.id);
+    setRoleForm({
+      nama_role: r.nama_role,
+      deskripsi: r.deskripsi || "",
+      permissions: Array.isArray(r.permissions) ? r.permissions : [],
+    });
+    setShowRoleModal(true);
+  };
+
+  const handleSaveRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRole(true);
+    try {
+      const res = await fetch("/api/sistem/roles", {
+        method: editingRoleId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editingRoleId ? { id: editingRoleId, ...roleForm } : roleForm),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(editingRoleId ? "Peran diperbarui!" : "Peran ditambahkan!", "success");
+        setShowRoleModal(false);
+        setEditingRoleId(null);
+        void fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan peran.", "error");
+      }
+    } finally {
+      setSavingRole(false);
+    }
+  };
+
+  const handleDeleteRole = async (r: RoleItem) => {
+    if (!confirm(`Hapus peran "${r.nama_role}"?`)) return;
+    const res = await fetch(`/api/sistem/roles?id=${r.id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast("Peran dihapus.", "success");
+      void fetchAll();
+    } else {
+      showToast(json.message || "Gagal menghapus peran.", "error");
+    }
+  };
+
+  // ── HANDLERS: POSITIONS (FULL CRUD) ──────────────────────────────────────
+  const openAddPos = () => {
+    setEditingPosId(null);
+    setPosForm({ nama_jabatan: "", tarif_harian: 120000, kategori: "Relawan" });
+    setShowPosModal(true);
+  };
+
+  const openEditPos = (p: PositionItem) => {
+    setEditingPosId(p.id);
+    setPosForm({
+      nama_jabatan: p.nama_jabatan,
+      tarif_harian: Number(p.tarif_harian) || 0,
+      kategori: p.kategori || "Relawan",
+    });
+    setShowPosModal(true);
+  };
+
+  const handleSavePos = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPos(true);
+    try {
+      const res = await fetch("/api/sistem/positions", {
+        method: editingPosId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editingPosId ? { id: editingPosId } : {}),
+          sppg_id: activeSppg?.id || null,
+          ...posForm,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(editingPosId ? "Posisi diperbarui!" : "Posisi ditambahkan!", "success");
+        setShowPosModal(false);
+        setEditingPosId(null);
+        void fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan posisi.", "error");
+      }
+    } finally {
+      setSavingPos(false);
+    }
+  };
+
+  const handleDeletePos = async (p: PositionItem) => {
+    if (!confirm(`Hapus posisi "${p.nama_jabatan}"?`)) return;
+    const res = await fetch(`/api/sistem/positions?id=${p.id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast("Posisi dihapus.", "success");
+      void fetchAll();
+    } else {
+      showToast(json.message || "Gagal menghapus posisi.", "error");
+    }
+  };
+
+  // ── HANDLERS: SUPPLIERS (FULL CRUD) ──────────────────────────────────────
+  const openAddSup = () => {
+    setEditingSupId(null);
+    setSupForm({ nama: "", telepon: "", alamat: "", catatan: "" });
+    setShowSupModal(true);
+  };
+
+  const openEditSup = (s: SupplierItem) => {
+    setEditingSupId(s.id);
+    setSupForm({
+      nama: s.nama || "",
+      telepon: s.telepon || "",
+      alamat: s.alamat || "",
+      catatan: s.catatan || "",
+    });
+    setShowSupModal(true);
+  };
+
+  const handleSaveSup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSup(true);
+    try {
+      const res = await fetch("/api/sistem/suppliers", {
+        method: editingSupId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editingSupId ? { id: editingSupId, ...supForm } : supForm),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(editingSupId ? "Supplier diperbarui!" : "Supplier ditambahkan!", "success");
+        setShowSupModal(false);
+        setEditingSupId(null);
+        void fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan supplier.", "error");
+      }
+    } finally {
+      setSavingSup(false);
+    }
+  };
+
+  const handleDeleteSup = async (s: SupplierItem) => {
+    if (!confirm(`Hapus supplier "${s.nama}"?`)) return;
+    const res = await fetch(`/api/sistem/suppliers?id=${s.id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast("Supplier dihapus.", "success");
+      void fetchAll();
+    } else {
+      showToast(json.message || "Gagal menghapus supplier.", "error");
+    }
+  };
+
+  // ── HANDLERS: PERIODS (FULL CRUD) ────────────────────────────────────────
+  const openAddPeriod = () => {
+    setEditingPeriodId(null);
+    setPeriodForm({ name: "", start_date: "", end_date: "", status: "active", health_fund: 0 });
+    setShowPeriodModal(true);
+  };
+
+  const openEditPeriod = (p: PeriodItem) => {
+    setEditingPeriodId(p.id);
+    setPeriodForm({
+      name: p.name || "",
+      start_date: (p.start_date || "").slice(0, 10),
+      end_date: (p.end_date || "").slice(0, 10),
+      status: p.status || "active",
+      health_fund: Number(p.health_fund) || 0,
+    });
+    setShowPeriodModal(true);
+  };
+
+  const handleSavePeriod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPeriod(true);
+    try {
+      const res = await fetch("/api/sistem/periods", {
+        method: editingPeriodId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editingPeriodId ? { id: editingPeriodId } : {}),
+          sppg_id: activeSppg?.id || null,
+          ...periodForm,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(editingPeriodId ? "Periode diperbarui!" : "Periode ditambahkan!", "success");
+        setShowPeriodModal(false);
+        setEditingPeriodId(null);
+        void fetchAll();
+        void refreshPeriods();
+      } else {
+        showToast(json.message || "Gagal menyimpan periode.", "error");
+      }
+    } finally {
+      setSavingPeriod(false);
+    }
+  };
+
+  const handleTogglePeriodStatus = async (p: PeriodItem) => {
+    const nextStatus = p.status === "active" ? "completed" : "active";
+    const res = await fetch("/api/sistem/periods", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...p, status: nextStatus }),
+    });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast(`Periode "${p.name}" diubah ke ${nextStatus === "active" ? "Aktif" : "Selesai"}.`, "success");
+      void fetchAll();
+      void refreshPeriods();
+    }
+  };
+
+  const handleDeletePeriod = async (p: PeriodItem) => {
+    if (!confirm(`Hapus periode "${p.name}"?`)) return;
+    const res = await fetch(`/api/sistem/periods?id=${p.id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (res.ok && json.status === "success") {
+      showToast("Periode dihapus.", "success");
+      void fetchAll();
+      void refreshPeriods();
+    }
+  };
+
+  // ── HANDLER: PROFIL SPPG ─────────────────────────────────────────────────
   const updateSppgField = (patch: Partial<SppgData>) => {
     setSppgDraft({ ...currentSppg, ...patch });
   };
@@ -408,1633 +739,1442 @@ export default function ManajemenSistemTab({
         body: JSON.stringify(currentSppg),
       });
       const json = await res.json();
-      if (json.status === "success") {
+      if (res.ok && json.status === "success") {
         showToast("Profil SPPG berhasil disimpan!", "success");
         setSppgDraft(null);
         onRefreshSppg?.();
       } else {
         showToast(json.message || "Gagal menyimpan profil SPPG.", "error");
       }
-    } catch {
-      showToast("Terjadi kesalahan saat menyimpan profil SPPG.", "error");
     } finally {
       setSavingSppg(false);
     }
   };
 
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      showToast("Browser tidak mendukung geolokasi.", "error");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        updateSppgField({
-          latitude: Number(pos.coords.latitude.toFixed(6)),
-          longitude: Number(pos.coords.longitude.toFixed(6)),
-        });
-        showToast("Koordinat lokasi berhasil dideteksi!", "success");
-      },
-      () => showToast("Gagal mendeteksi lokasi. Pastikan izin lokasi aktif.", "error")
-    );
-  };
+  // Navigation groups for 2-Column Admin Console
+  const navGroups: Array<{
+    group: string;
+    items: Array<{ id: SectionId; label: string; icon: string; count?: number }>;
+  }> = [
+    {
+      group: "Akses & SDM",
+      items: [
+        { id: "pengguna", label: "Pengguna & Relawan", icon: "solar:users-group-rounded-linear", count: users.length },
+        { id: "peran", label: "Peran & Hak Akses", icon: "solar:shield-keyhole-linear", count: roles.length },
+        { id: "posisi", label: "Posisi & Tarif", icon: "solar:briefcase-linear", count: positions.length },
+      ],
+    },
+    {
+      group: "Master Data",
+      items: [
+        { id: "sppg", label: "Profil SPPG", icon: "solar:buildings-2-linear" },
+        { id: "supplier", label: "Supplier / Vendor", icon: "solar:delivery-linear", count: suppliers.length },
+        { id: "periode", label: "Daftar Periode", icon: "solar:calendar-linear", count: periods.length },
+        { id: "stok", label: "Katalog Stok", icon: "solar:box-linear", count: (masterBahanTotal || masterBahan.length) + (masterOpsTotal || masterOps.length) },
+      ],
+    },
+    {
+      group: "Keamanan",
+      items: [{ id: "audit", label: "Audit Trail", icon: "solar:history-linear", count: auditLogs.length }],
+    },
+  ];
 
-  // ── POSITION, ROLE, SUPPLIER, PERIOD HANDLERS ────────────────────────────
-  const handleSavePosition = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch("/api/sistem/positions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...posForm, sppg_id: activeSppg?.id || null }),
-      });
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast("Posisi berhasil ditambahkan!", "success");
-        setShowPosForm(false);
-        setPosForm({ nama_jabatan: "", tarif_harian: 120000, kategori: "Relawan" });
-        fetchAll();
-      }
-    } catch {
-      showToast("Gagal menyimpan posisi.", "error");
-    }
-  };
-
-  const handleDeletePosition = async (id: string) => {
-    await fetch(`/api/sistem/positions?id=${id}`, { method: "DELETE" });
-    showToast("Posisi dihapus.", "success");
-    fetchAll();
-  };
-
-  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
-
-  const handleToggleUserStatus = async (u: UserItem) => {
-    const nextStatus = u.status === "Aktif" ? "Nonaktif" : "Aktif";
-    try {
-      const res = await fetch("/api/sistem/users", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_status", id: u.id, status: nextStatus }),
-      });
-      const json = await res.json();
-      if (res.ok && json.status === "success") {
-        showToast(`Status ${u.nama_lengkap} diubah ke ${nextStatus}.`, "success");
-        fetchAll();
-      } else {
-        showToast(json.message || "Gagal mengubah status.", "error");
-      }
-    } catch {
-      showToast("Gagal menghubungi server.", "error");
-    }
-  };
-
-  const handleResetUserPassword = async (u: UserItem) => {
-    const nextPw = window.prompt(
-      `Masukkan password baru untuk ${u.nama_lengkap} (${u.email}) — minimal 6 karakter:`
-    );
-    if (!nextPw) return;
-    if (nextPw.trim().length < 6) {
-      showToast("Password baru minimal 6 karakter.", "error");
-      return;
-    }
-    try {
-      const res = await fetch("/api/sistem/users", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reset_password", id: u.id, password: nextPw.trim() }),
-      });
-      const json = await res.json();
-      if (res.ok && json.status === "success") {
-        showToast(json.message || "Password berhasil direset!", "success");
-      } else {
-        showToast(json.message || "Gagal mereset password.", "error");
-      }
-    } catch {
-      showToast("Gagal menghubungi server.", "error");
-    }
-  };
-
-  const handleSaveRole = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch("/api/sistem/roles", {
-        method: editingRoleId ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editingRoleId ? { id: editingRoleId, ...roleForm } : roleForm),
-      });
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast(editingRoleId ? "Peran berhasil diperbarui!" : "Peran berhasil ditambahkan!", "success");
-        setShowRoleForm(false);
-        setEditingRoleId(null);
-        setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard", "menu"] });
-        fetchAll();
-      } else {
-        showToast(json.message || "Gagal menyimpan peran.", "error");
-      }
-    } catch {
-      showToast("Gagal menyimpan peran.", "error");
-    }
-  };
-
-  const handleEditRole = (r: RoleItem) => {
-    setEditingRoleId(r.id);
-    setRoleForm({
-      nama_role: r.nama_role,
-      deskripsi: r.deskripsi || "",
-      permissions: Array.isArray(r.permissions) ? r.permissions : [],
-    });
-    setShowRoleForm(true);
-  };
-
-  const handleDeleteRole = async (r: RoleItem) => {
-    if (!confirm(`Hapus peran "${r.nama_role}"?`)) return;
-    try {
-      const res = await fetch(`/api/sistem/roles?id=${r.id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (res.ok && json.status === "success") {
-        showToast("Peran dihapus.", "success");
-        fetchAll();
-      } else {
-        showToast(json.message || "Gagal menghapus peran.", "error");
-      }
-    } catch {
-      showToast("Gagal menghapus peran.", "error");
-    }
-  };
-
-  const handleSaveSupplier = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch("/api/sistem/suppliers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(supForm),
-      });
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast("Supplier berhasil ditambahkan!", "success");
-        setShowSupplierForm(false);
-        setSupForm({ nama: "", telepon: "", alamat: "", catatan: "" });
-        fetchAll();
-      }
-    } catch {
-      showToast("Gagal menyimpan supplier.", "error");
-    }
-  };
-
-  const handleDeleteSupplier = async (id: string) => {
-    await fetch(`/api/sistem/suppliers?id=${id}`, { method: "DELETE" });
-    showToast("Supplier dihapus.", "success");
-    fetchAll();
-  };
-
-  const handleSavePeriod = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch("/api/sistem/periods", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...periodForm, sppg_id: activeSppg?.id || null }),
-      });
-      const json = await res.json();
-      if (json.status === "success") {
-        showToast("Periode baru berhasil ditambahkan!", "success");
-        setShowPeriodForm(false);
-        setPeriodForm({ name: "", start_date: "", end_date: "", status: "active" });
-        await Promise.all([fetchAll(), refreshPeriods()]);
-      }
-    } catch {
-      showToast("Gagal menyimpan periode.", "error");
-    }
-  };
+  const allNavItems = navGroups.flatMap((g) => g.items);
 
   return (
     <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Manajemen Sistem & RBAC" />
+      <PageBreadCrumb pageTitle="Manajemen Sistem" />
 
-      {/* 4 COMPACT PASTEL KPI CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-primary">Staf &amp; Relawan</p>
-            <h4 className="text-lg font-semibold text-primary mt-0.5">
-              {users.length} Orang
-            </h4>
-          </div>
-          <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-primary opacity-80" />
-        </div>
-
-        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-secondary">Posisi &amp; Peran</p>
-            <h4 className="text-lg font-semibold text-secondary mt-0.5">
-              {positions.length} / {roles.length}
-            </h4>
-          </div>
-          <Icon icon="solar:shield-keyhole-linear" width={24} height={24} className="text-secondary opacity-80" />
-        </div>
-
-        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-success">Supplier Terdaftar</p>
-            <h4 className="text-lg font-semibold text-success mt-0.5">
-              {suppliers.length} Mitra
-            </h4>
-          </div>
-          <Icon icon="solar:shop-linear" width={24} height={24} className="text-success opacity-80" />
-        </div>
-
-        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-warning">Periode Operasional</p>
-            <h4 className="text-lg font-semibold text-warning mt-0.5">
-              {periods.length} Periode
-            </h4>
-          </div>
-          <Icon icon="solar:calendar-mark-linear" width={24} height={24} className="text-warning opacity-80" />
-        </div>
-      </div>
-
-      {/* UNIFIED NAVIGATION & ACTION BAR */}
-      <div className="rounded-[7px] border border-border bg-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex flex-wrap rounded-md bg-muted p-1 gap-1">
-          {[
-            { id: "pengguna", label: "Pengguna & Relawan", icon: "solar:users-group-rounded-linear" },
-            { id: "master", label: "Master", icon: "solar:buildings-2-linear" },
-            { id: "periode", label: "Daftar Periode", icon: "solar:calendar-linear" },
-            { id: "audit", label: "Audit Trail", icon: "solar:history-linear" },
-          ].map((t) => (
+      {/* Mobile Horizontal Pill Nav (lg:hidden) */}
+      <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-1">
+        {allNavItems.map((item) => {
+          const active = section === item.id;
+          return (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              onClick={() => setMainTab(t.id as typeof mainTab)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-                mainTab === t.id
-                  ? "bg-primary text-white"
-                  : "text-muted-foreground hover:text-foreground"
+              onClick={() => setSection(item.id)}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
+                active
+                  ? "bg-primary border-primary text-white"
+                  : "bg-card border-border text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Icon icon={t.icon} width={15} height={15} />
-              <span>{t.label}</span>
+              <Icon icon={item.icon} width={14} height={14} />
+              <span>{item.label}</span>
             </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          disabled={syncingDapur}
-          onClick={handleSyncDapurOnline}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-lightprimary hover:bg-primary hover:text-white px-3 text-xs font-medium text-primary whitespace-nowrap transition-colors disabled:opacity-50 ml-auto"
-        >
-          <Icon
-            icon="solar:refresh-linear"
-            width={14}
-            height={14}
-            className={syncingDapur ? "animate-spin" : ""}
-          />
-          <span>{syncingDapur ? "Mengimpor..." : "Import Dapur Online"}</span>
-        </button>
+          );
+        })}
       </div>
 
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {/* TAB 1: PENGGUNA & RELAWAN                                       */}
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {mainTab === "pengguna" && (
-        <ComponentCard
-          title="Pengguna & Relawan"
-          desc={`Total ${stafUsers.length} staf pengelola dan ${relawanUsers.length} relawan SPPG.`}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {penggunaSubTab === "relawan" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  startIcon={<Download className="w-3.5 h-3.5" />}
-                  onClick={handleExportRelawanCsv}
-                >
-                  Unduh Excel Relawan
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                startIcon={<UserPlus className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setUserForm((prev) => ({
-                    ...prev,
-                    role_name: penggunaSubTab === "staf" ? "Super Admin" : "Relawan",
-                  }));
-                  setShowUserForm((v) => !v);
-                }}
-              >
-                {penggunaSubTab === "staf" ? "Tambah Pengguna" : "Tambah Relawan"}
-              </Button>
+      {/* ===================================================================
+          2-COLUMN ADMIN CONSOLE (Desktop: 230px Left Nav + Right Workspace)
+         =================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-[230px_1fr] gap-5 items-start">
+        {/* Left Navigation Sidebar (Desktop) */}
+        <CardBox className="hidden lg:block p-3 space-y-4 sticky top-[84px]">
+          {navGroups.map((grp) => (
+            <div key={grp.group} className="space-y-1">
+              <p className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                {grp.group}
+              </p>
+              {grp.items.map((item) => {
+                const active = section === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSection(item.id)}
+                    className={`w-full flex items-center justify-between gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
+                      active
+                        ? "bg-primary text-white font-semibold"
+                        : "text-foreground hover:bg-lightprimary hover:text-primary"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Icon icon={item.icon} width={16} height={16} className="shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.count !== undefined && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums shrink-0 ${
+                          active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          }
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-            <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setPenggunaSubTab("staf")}
-                className={`px-3 py-1.5 rounded-md ${
-                  penggunaSubTab === "staf"
-                    ? "bg-primary text-white"
-                    : "text-gray-500"
-                }`}
-              >
-                Daftar Pengguna ({stafUsers.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPenggunaSubTab("relawan")}
-                className={`px-3 py-1.5 rounded-md ${
-                  penggunaSubTab === "relawan"
-                    ? "bg-primary text-white"
-                    : "text-gray-500"
-                }`}
-              >
-                Daftar Relawan ({relawanUsers.length})
-              </button>
-            </div>
+          ))}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Cari nama atau email..."
-                  className="h-9 pl-8 pr-3 w-52 rounded-lg border border-border bg-transparent text-xs outline-none"
-                />
-              </div>
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
-              >
-                <option value="">All peran</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.nama_role}>
-                    {r.nama_role}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {showUserForm && (
-            <form
-              onSubmit={handleSaveUser}
-              className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
+          <div className="pt-3 border-t border-border">
+            <button
+              type="button"
+              disabled={syncingDapur}
+              onClick={() => void handleSyncDapurOnline()}
+              className="w-full inline-flex h-9 items-center justify-center gap-1.5 rounded-[7px] bg-lightprimary hover:bg-primary hover:text-white px-3 text-xs font-semibold text-primary transition-colors disabled:opacity-50"
             >
+              <Icon
+                icon="solar:refresh-linear"
+                width={14}
+                height={14}
+                className={syncingDapur ? "animate-spin" : ""}
+              />
+              <span>{syncingDapur ? "Menyinkronkan..." : "Sync Dapur Online"}</span>
+            </button>
+          </div>
+        </CardBox>
+
+        {/* Right Workspace */}
+        <div className="min-w-0 space-y-4">
+          {loading && users.length === 0 ? (
+            <CardBox className="p-6">
+              <TailwindSpinner />
+            </CardBox>
+          ) : (
+            <>
+              {/* ── 1. PENGGUNA & RELAWAN (FULL CRUD MODAL) ───────────────── */}
+              {section === "pengguna" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Pengguna &amp; Relawan</h2>
+                      <p className="text-xs text-muted-foreground">
+                        {stafUsers.length} staf pengelola &middot; {relawanUsers.length} relawan SPPG
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {penggunaSubTab === "relawan" && (
+                        <Button type="button" variant="outline" size="sm" onClick={handleExportRelawanCsv}>
+                          Export CSV
+                        </Button>
+                      )}
+                      <Button type="button" variant="primary" size="sm" onClick={openAddUser}>
+                        + {penggunaSubTab === "staf" ? "Tambah Pengguna" : "Tambah Relawan"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="inline-flex rounded-[7px] border border-border bg-muted/50 p-0.5 self-start">
+                      <button
+                        type="button"
+                        onClick={() => setPenggunaSubTab("staf")}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          penggunaSubTab === "staf" ? "bg-card text-primary shadow-xs" : "text-muted-foreground"
+                        }`}
+                      >
+                        Staf ({stafUsers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPenggunaSubTab("relawan")}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          penggunaSubTab === "relawan" ? "bg-card text-primary shadow-xs" : "text-muted-foreground"
+                        }`}
+                      >
+                        Relawan ({relawanUsers.length})
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 sm:flex-initial">
+                        <Icon
+                          icon="solar:magnifer-linear"
+                          width={15}
+                          height={15}
+                          className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                        />
+                        <input
+                          type="text"
+                          value={userSearch}
+                          onChange={(e) => setUserSearch(e.target.value)}
+                          placeholder="Cari nama atau email..."
+                          className="h-9 pl-8 pr-3 w-full sm:w-52 rounded-[7px] border border-border bg-background text-xs text-foreground outline-none focus:border-primary"
+                        />
+                      </div>
+                      <select
+                        value={roleFilter}
+                        onChange={(e) => setRoleFilter(e.target.value)}
+                        className="h-9 rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                      >
+                        <option value="">Semua Role</option>
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.nama_role}>
+                            {r.nama_role}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3">Nama &amp; Email</th>
+                          <th className="px-3 py-3">
+                            {penggunaSubTab === "staf" ? "Peran (Role)" : "Posisi & Tarif"}
+                          </th>
+                          <th className="px-3 py-3 text-center">Status</th>
+                          <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {displayedUsers.map((u) => {
+                          const pos = u.position_id ? posMap.get(u.position_id) : null;
+                          return (
+                            <tr key={u.id} className="hover:bg-muted/30">
+                              <td className="px-4 py-3">
+                                <span className="font-semibold text-foreground block">{u.nama_lengkap}</span>
+                                <span className="text-[11px] font-mono text-muted-foreground">{u.email}</span>
+                              </td>
+                              <td className="px-3 py-3">
+                                {penggunaSubTab === "staf" ? (
+                                  <Badge color="primary" size="sm">{u.role_name}</Badge>
+                                ) : pos ? (
+                                  <div>
+                                    <span className="font-semibold text-foreground block">{pos.nama_jabatan}</span>
+                                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                                      Rp {Number(pos.tarif_harian).toLocaleString("id-ID")}/hari
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <Badge color="info" size="sm">{u.role_name}</Badge>
+                                )}
+                              </td>
+                              <td className="px-3 py-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleUserStatus(u)}
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-all active:scale-95 ${
+                                    u.status === "Aktif"
+                                      ? "bg-lightsuccess text-success border-success/30 hover:bg-success hover:text-white"
+                                      : "bg-lightwarning text-warning border-warning/30 hover:bg-warning hover:text-white"
+                                  }`}
+                                >
+                                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                  <span>{u.status || "Aktif"}</span>
+                                </button>
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditUser(u)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary"
+                                    title="Edit Akun"
+                                  >
+                                    <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleResetPassword(u)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary"
+                                    title="Reset Password"
+                                  >
+                                    <Icon icon="solar:key-minimalistic-linear" width={15} height={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteUser(u)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error"
+                                    title="Hapus Akun"
+                                  >
+                                    <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {displayedUsers.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-muted-foreground">
+                              Belum ada data sesuai filter.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardBox>
+              )}
+
+              {/* ── 2. PERAN & HAK AKSES (FULL CRUD MODAL) ────────────────── */}
+              {section === "peran" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Peran &amp; Hak Akses Modul</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Atur modul yang dapat dibuka oleh setiap role pengguna SiGizi
+                      </p>
+                    </div>
+                    <Button type="button" variant="primary" size="sm" onClick={openAddRole}>
+                      + Tambah Peran
+                    </Button>
+                  </div>
+
+                  <div className="relative max-w-xs">
+                    <Icon
+                      icon="solar:magnifer-linear"
+                      width={15}
+                      height={15}
+                      className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={roleSearch}
+                      onChange={(e) => setRoleSearch(e.target.value)}
+                      placeholder="Cari peran..."
+                      className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3">Peran</th>
+                          <th className="px-3 py-3 text-center">Pengguna</th>
+                          <th className="px-4 py-3">Hak Akses Modul</th>
+                          <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {roles
+                          .filter((r) =>
+                            !roleSearch.trim()
+                              ? true
+                              : r.nama_role.toLowerCase().includes(roleSearch.toLowerCase())
+                          )
+                          .map((r) => {
+                            const count = users.filter(
+                              (u) =>
+                                u.role_id === r.id ||
+                                (u.role_name || "").toLowerCase() === r.nama_role.toLowerCase()
+                            ).length;
+                            const isSuper = r.nama_role.toLowerCase().includes("super admin");
+                            return (
+                              <tr key={r.id} className="hover:bg-muted/30">
+                                <td className="px-4 py-3">
+                                  <span className="font-bold text-foreground block">{r.nama_role}</span>
+                                  <span className="text-[11px] text-muted-foreground">{r.deskripsi || "-"}</span>
+                                </td>
+                                <td className="px-3 py-3 text-center tabular-nums">
+                                  <Badge color="info" size="sm">{count} akun</Badge>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="flex flex-wrap gap-1">
+                                    {isSuper || (r.permissions || []).includes("*") ? (
+                                      <Badge color="success" size="sm">Akses Penuh Semua Modul</Badge>
+                                    ) : (
+                                      (r.permissions || []).map((p) => {
+                                        const meta = MODULE_PERMISSIONS.find((m) => m.key === p);
+                                        return (
+                                          <Badge key={p} color="primary" size="sm">
+                                            {meta?.label || p}
+                                          </Badge>
+                                        );
+                                      })
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditRole(r)}
+                                      className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary"
+                                      title="Edit Peran"
+                                    >
+                                      <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                                    </button>
+                                    {!isSuper && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleDeleteRole(r)}
+                                        className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error"
+                                        title="Hapus Peran"
+                                      >
+                                        <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardBox>
+              )}
+
+              {/* ── 3. POSISI & TARIF (FULL CRUD MODAL) ───────────────────── */}
+              {section === "posisi" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Posisi &amp; Tarif Harian</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Acuan jabatan dan insentif harian untuk payroll relawan SPPG
+                      </p>
+                    </div>
+                    <Button type="button" variant="primary" size="sm" onClick={openAddPos}>
+                      + Tambah Posisi
+                    </Button>
+                  </div>
+
+                  <div className="relative max-w-xs">
+                    <Icon
+                      icon="solar:magnifer-linear"
+                      width={15}
+                      height={15}
+                      className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={posSearch}
+                      onChange={(e) => setPosSearch(e.target.value)}
+                      placeholder="Cari jabatan..."
+                      className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3">Nama Jabatan</th>
+                          <th className="px-3 py-3">Kategori</th>
+                          <th className="px-3 py-3 text-right">Tarif Harian</th>
+                          <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {positions
+                          .filter((p) =>
+                            !posSearch.trim()
+                              ? true
+                              : p.nama_jabatan.toLowerCase().includes(posSearch.toLowerCase())
+                          )
+                          .map((p) => (
+                            <tr key={p.id} className="hover:bg-muted/30">
+                              <td className="px-4 py-3 font-semibold text-foreground">{p.nama_jabatan}</td>
+                              <td className="px-3 py-3">
+                                <Badge color="info" size="sm">{p.kategori || "Relawan"}</Badge>
+                              </td>
+                              <td className="px-3 py-3 text-right font-bold text-primary tabular-nums">
+                                Rp {Number(p.tarif_harian || 0).toLocaleString("id-ID")}
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditPos(p)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary"
+                                    title="Edit Posisi"
+                                  >
+                                    <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeletePos(p)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error"
+                                    title="Hapus Posisi"
+                                  >
+                                    <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardBox>
+              )}
+
+              {/* ── 4. PROFIL SPPG (1 HALAMAN BERSIH 3 SEKSI) ─────────────── */}
+              {section === "sppg" && (
+                <form onSubmit={handleSaveSppg} className="space-y-4">
+                  <CardBox className="p-5 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                      <div>
+                        <h2 className="text-base font-bold text-foreground">Profil SPPG &amp; Yayasan</h2>
+                        <p className="text-xs text-muted-foreground">
+                          Identitas resmi untuk kop laporan, PO, BKU BPK, dan poster harian
+                        </p>
+                      </div>
+                      <Button type="submit" variant="primary" size="sm" disabled={savingSppg}>
+                        {savingSppg ? "Menyimpan..." : "Simpan Profil SPPG"}
+                      </Button>
+                    </div>
+
+                    {/* Seksi 1: Identitas */}
+                    <div className="space-y-3">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        1. Identitas &amp; Yayasan
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Nama SPPG</label>
+                          <input
+                            value={currentSppg.nama_sppg || ""}
+                            onChange={(e) => updateSppgField({ nama_sppg: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Nama Yayasan</label>
+                          <input
+                            value={currentSppg.yayasan_name || ""}
+                            onChange={(e) => updateSppgField({ yayasan_name: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">ID / Kode SPPG</label>
+                          <input
+                            value={currentSppg.sppg_code || ""}
+                            onChange={(e) => updateSppgField({ sppg_code: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs font-mono text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Kontak / Telepon</label>
+                          <input
+                            value={currentSppg.kontak_pengaduan || ""}
+                            onChange={(e) => updateSppgField({ kontak_pengaduan: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Seksi 2: Struktur Pengelola */}
+                    <div className="space-y-3 pt-4 border-t border-border">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        2. Struktur Pengelola
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Kepala SPPG</label>
+                          <input
+                            value={currentSppg.kepala_sppg || ""}
+                            onChange={(e) => updateSppgField({ kepala_sppg: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Pengawas Gizi (Ahli Gizi)</label>
+                          <input
+                            value={currentSppg.pengawas_gizi || ""}
+                            onChange={(e) => updateSppgField({ pengawas_gizi: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Akuntan / Pengawas Keuangan</label>
+                          <input
+                            value={currentSppg.akuntan || ""}
+                            onChange={(e) => updateSppgField({ akuntan: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Ketua Yayasan</label>
+                          <input
+                            value={currentSppg.yayasan_leader || ""}
+                            onChange={(e) => updateSppgField({ yayasan_leader: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Seksi 3: Alamat & Wilayah */}
+                    <div className="space-y-3 pt-4 border-t border-border">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        3. Alamat &amp; Wilayah
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="sm:col-span-3">
+                          <label className="block text-xs font-semibold text-foreground mb-1">Alamat Lengkap</label>
+                          <input
+                            value={currentSppg.address_street || ""}
+                            onChange={(e) => updateSppgField({ address_street: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Kecamatan</label>
+                          <input
+                            value={currentSppg.address_district || ""}
+                            onChange={(e) => updateSppgField({ address_district: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Kabupaten / Kota</label>
+                          <input
+                            value={currentSppg.address_city || ""}
+                            onChange={(e) => updateSppgField({ address_city: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-foreground mb-1">Provinsi</label>
+                          <input
+                            value={currentSppg.address_province || ""}
+                            onChange={(e) => updateSppgField({ address_province: e.target.value })}
+                            className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </CardBox>
+                </form>
+              )}
+
+              {/* ── 5. SUPPLIER / VENDOR (FULL CRUD MODAL) ────────────────── */}
+              {section === "supplier" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Supplier / Vendor</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Daftar pemasok bahan baku dan kebutuhan operasional untuk PO
+                      </p>
+                    </div>
+                    <Button type="button" variant="primary" size="sm" onClick={openAddSup}>
+                      + Tambah Supplier
+                    </Button>
+                  </div>
+
+                  <div className="relative max-w-xs">
+                    <Icon
+                      icon="solar:magnifer-linear"
+                      width={15}
+                      height={15}
+                      className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={supSearch}
+                      onChange={(e) => setSupSearch(e.target.value)}
+                      placeholder="Cari supplier..."
+                      className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3">Nama Supplier</th>
+                          <th className="px-3 py-3">Telepon</th>
+                          <th className="px-3 py-3">Alamat &amp; Catatan</th>
+                          <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {suppliers
+                          .filter((s) =>
+                            !supSearch.trim()
+                              ? true
+                              : s.nama.toLowerCase().includes(supSearch.toLowerCase())
+                          )
+                          .map((s) => (
+                            <tr key={s.id} className="hover:bg-muted/30">
+                              <td className="px-4 py-3 font-semibold text-foreground">{s.nama}</td>
+                              <td className="px-3 py-3 font-mono text-muted-foreground">{s.telepon || "-"}</td>
+                              <td className="px-3 py-3">
+                                <span className="text-foreground block">{s.alamat || "-"}</span>
+                                {s.catatan && (
+                                  <span className="text-[11px] text-muted-foreground">{s.catatan}</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditSup(s)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary"
+                                    title="Edit Supplier"
+                                  >
+                                    <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteSup(s)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error"
+                                    title="Hapus Supplier"
+                                  >
+                                    <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardBox>
+              )}
+
+              {/* ── 6. DAFTAR PERIODE (FULL CRUD MODAL) ───────────────────── */}
+              {section === "periode" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Daftar Periode Operasional</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Kelola rentang periode 2 mingguan yang muncul di selector topbar universal
+                      </p>
+                    </div>
+                    <Button type="button" variant="primary" size="sm" onClick={openAddPeriod}>
+                      + Tambah Periode
+                    </Button>
+                  </div>
+
+                  <div className="relative max-w-xs">
+                    <Icon
+                      icon="solar:magnifer-linear"
+                      width={15}
+                      height={15}
+                      className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={periodSearch}
+                      onChange={(e) => setPeriodSearch(e.target.value)}
+                      placeholder="Cari nama periode..."
+                      className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3">Nama Periode</th>
+                          <th className="px-3 py-3">Rentang Tanggal</th>
+                          <th className="px-3 py-3 text-center">Status</th>
+                          <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {periods
+                          .filter((p) =>
+                            !periodSearch.trim()
+                              ? true
+                              : p.name.toLowerCase().includes(periodSearch.toLowerCase())
+                          )
+                          .map((p) => (
+                            <tr key={p.id} className="hover:bg-muted/30">
+                              <td className="px-4 py-3 font-semibold text-foreground">{p.name}</td>
+                              <td className="px-3 py-3 text-muted-foreground tabular-nums">
+                                {fmtDateShort(p.start_date)} &ndash; {fmtDateShort(p.end_date)}
+                              </td>
+                              <td className="px-3 py-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleTogglePeriodStatus(p)}
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-all active:scale-95 ${
+                                    p.status === "active"
+                                      ? "bg-lightsuccess text-success border-success/30 hover:bg-success hover:text-white"
+                                      : "bg-muted text-muted-foreground border-border hover:bg-lightprimary hover:text-primary"
+                                  }`}
+                                >
+                                  {p.status === "active" ? "Aktif" : "Selesai"}
+                                </button>
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditPeriod(p)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary"
+                                    title="Edit Periode"
+                                  >
+                                    <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeletePeriod(p)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error"
+                                    title="Hapus Periode"
+                                  >
+                                    <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardBox>
+              )}
+
+              {/* ── 7. KATALOG MASTER STOK ────────────────────────────────── */}
+              {section === "stok" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Katalog Master Stok</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Referensi bahan baku ({(masterBahanTotal || masterBahan.length).toLocaleString("id-ID")}) dan barang operasional ({(masterOpsTotal || masterOps.length).toLocaleString("id-ID")})
+                      </p>
+                    </div>
+                    <div className="inline-flex rounded-[7px] border border-border bg-muted/50 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStokSubTab("bahan");
+                          setStokPage(1);
+                        }}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
+                          stokSubTab === "bahan" ? "bg-card text-primary shadow-xs" : "text-muted-foreground"
+                        }`}
+                      >
+                        Bahan Baku ({(masterBahanTotal || masterBahan.length).toLocaleString("id-ID")})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStokSubTab("ops");
+                          setStokPage(1);
+                        }}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
+                          stokSubTab === "ops" ? "bg-card text-primary shadow-xs" : "text-muted-foreground"
+                        }`}
+                      >
+                        Operasional ({(masterOpsTotal || masterOps.length).toLocaleString("id-ID")})
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="relative flex-1 max-w-xs">
+                      <Icon
+                        icon="solar:magnifer-linear"
+                        width={15}
+                        height={15}
+                        className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                      />
+                      <input
+                        type="text"
+                        value={stokSearch}
+                        onChange={(e) => {
+                          setStokSearch(e.target.value);
+                          setStokPage(1);
+                        }}
+                        placeholder="Cari kode atau nama barang..."
+                        className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary"
+                      />
+                    </div>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      Menampilkan {stokRows.length} dari {stokFilteredTotal.toLocaleString("id-ID")} item (Hal. {stokPage}/{stokTotalPages})
+                    </span>
+                  </div>
+
+                  {stokLoading ? (
+                    <TailwindSpinner size="sm" />
+                  ) : (
+                    <div className="overflow-x-auto rounded-[7px] border border-border">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                          <tr>
+                            <th className="px-4 py-3">Kode</th>
+                            <th className="px-3 py-3">Nama Barang</th>
+                            <th className="px-3 py-3">Satuan</th>
+                            <th className="px-3 py-3">Kelompok / Kategori</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border bg-card">
+                          {stokRows.map((it, idx) => (
+                            <tr key={`${it.kode}-${idx}`} className="hover:bg-muted/30">
+                              <td className="px-4 py-2.5 font-mono text-muted-foreground">{it.kode || "-"}</td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground">
+                                {it.nama || it.nama_barang || "-"}
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground">{it.satuan || "-"}</td>
+                              <td className="px-3 py-2.5 text-muted-foreground">
+                                {it.kelompok || it.kategori || "-"}
+                                {it.sub_kelompok ? ` · ${it.sub_kelompok}` : ""}
+                              </td>
+                            </tr>
+                          ))}
+                          {stokRows.length === 0 && (
+                            <tr>
+                              <td colSpan={4} className="py-8 text-center text-muted-foreground">
+                                Tidak ada item yang sesuai pencarian.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {stokTotalPages > 1 && (
+                    <div className="flex items-center justify-between pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={stokPage <= 1}
+                        onClick={() => setStokPage((p) => Math.max(1, p - 1))}
+                      >
+                        &larr; Sebelumnya
+                      </Button>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        Halaman {stokPage} dari {stokTotalPages}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={stokPage >= stokTotalPages}
+                        onClick={() => setStokPage((p) => Math.min(stokTotalPages, p + 1))}
+                      >
+                        Berikutnya &rarr;
+                      </Button>
+                    </div>
+                  )}
+                </CardBox>
+              )}
+
+              {/* ── 8. AUDIT TRAIL ────────────────────────────────────────── */}
+              {section === "audit" && (
+                <CardBox className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+                    <div>
+                      <h2 className="text-base font-bold text-foreground">Audit Trail Aktivitas</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Riwayat login, perubahan akun, reset password, dan aktivitas sistem
+                      </p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void fetchAll()}>
+                      Refresh Log
+                    </Button>
+                  </div>
+
+                  <div className="relative max-w-xs">
+                    <Icon
+                      icon="solar:magnifer-linear"
+                      width={15}
+                      height={15}
+                      className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      placeholder="Cari user, aksi, atau detail..."
+                      className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="overflow-x-auto rounded-[7px] border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3">Waktu</th>
+                          <th className="px-3 py-3">Pengguna</th>
+                          <th className="px-3 py-3">Aksi</th>
+                          <th className="px-4 py-3">Detail</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {auditLogs
+                          .filter((a) => {
+                            const q = auditSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              (a.user_name || "").toLowerCase().includes(q) ||
+                              (a.action || "").toLowerCase().includes(q) ||
+                              (a.detail || "").toLowerCase().includes(q)
+                            );
+                          })
+                          .slice(0, 100)
+                          .map((a) => (
+                            <tr key={a.id} className="hover:bg-muted/30">
+                              <td className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                                {(a.created_at || "").replace("T", " ").slice(0, 16)}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground">{a.user_name || "-"}</td>
+                              <td className="px-3 py-2.5">
+                                <Badge color="primary" size="sm">{a.action}</Badge>
+                              </td>
+                              <td className="px-4 py-2.5 text-muted-foreground">{a.detail}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardBox>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* =====================================================================
+          ALL 5 CRUD MODALS (UNIFIED TAILWINDADMIN SbModal)
+         ===================================================================== */}
+
+      {/* Modal 1: Tambah / Edit Pengguna & Relawan */}
+      <SbModal
+        open={showUserModal}
+        onClose={() => {
+          setShowUserModal(false);
+          setEditingUserId(null);
+        }}
+        title={
+          editingUserId
+            ? "Edit Akun Pengguna / Relawan"
+            : penggunaSubTab === "staf"
+            ? "Tambah Pengguna Baru"
+            : "Tambah Relawan Baru"
+        }
+        subtitle="Atur identitas, role hak akses, posisi jabatan, dan status aktif akun."
+        widthClassName="max-w-xl"
+      >
+        <form onSubmit={handleSaveUser} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Nama Lengkap *</label>
               <input
                 required
-                placeholder="Nama Lengkap *"
                 value={userForm.nama_lengkap}
                 onChange={(e) => setUserForm({ ...userForm, nama_lengkap: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Email *</label>
               <input
                 required
                 type="email"
-                placeholder="Alamat Email *"
                 value={userForm.email}
                 onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
               />
-              <input
-                required
-                type="password"
-                placeholder="Kata Sandi *"
-                value={userForm.password}
-                onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Peran (Role) *</label>
+              <select
+                value={userForm.role_name}
+                onChange={(e) => setUserForm({ ...userForm, role_name: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              >
+                {roles.map((r) => (
+                  <option key={r.id} value={r.nama_role}>{r.nama_role}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Posisi &amp; Tarif</label>
               <select
                 value={userForm.position_id}
                 onChange={(e) => setUserForm({ ...userForm, position_id: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
               >
-                <option value="">-- Posisi / Jabatan (Opsional) --</option>
+                <option value="">-- Tanpa Posisi (Staf) --</option>
                 {positions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nama_jabatan} (Rp {Number(p.tarif_harian).toLocaleString("id-ID")})
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">No. Telepon</label>
+              <input
+                value={userForm.telepon}
+                onChange={(e) => setUserForm({ ...userForm, telepon: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Status</label>
               <select
-                value={userForm.role_name}
-                onChange={(e) => setUserForm({ ...userForm, role_name: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                value={userForm.status}
+                onChange={(e) => setUserForm({ ...userForm, status: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
               >
-                {roles.map((r) => (
-                  <option key={r.id} value={r.nama_role}>
-                    {r.nama_role}
-                  </option>
-                ))}
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
               </select>
-              <div className="flex items-center gap-2">
-                <Button type="submit" variant="primary" size="sm">
-                  Simpan
-                </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowUserForm(false)}>
-                  Batal
-                </Button>
-              </div>
-            </form>
-          )}
+            </div>
+          </div>
 
-          <div className="overflow-x-auto rounded-[7px] border border-border">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                  <th className="px-4 py-3">Nama Lengkap</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">
-                    {penggunaSubTab === "staf" ? "Peran (Role)" : "Posisi & Upah"}
-                  </th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {displayedUsers.map((u) => {
-                  const pos = u.position_id ? posMap.get(u.position_id) : null;
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">
+              Kata Sandi {editingUserId ? "(Kosongkan jika tidak diubah)" : "*"}
+            </label>
+            <input
+              required={!editingUserId}
+              type="password"
+              minLength={editingUserId ? undefined : 6}
+              placeholder="Minimal 6 karakter"
+              value={userForm.password}
+              onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowUserModal(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={savingUser}>
+              {savingUser ? "Menyimpan..." : editingUserId ? "Simpan Perubahan" : "Simpan Akun"}
+            </Button>
+          </div>
+        </form>
+      </SbModal>
+
+      {/* Modal 2: Tambah / Edit Peran & Hak Akses */}
+      <SbModal
+        open={showRoleModal}
+        onClose={() => {
+          setShowRoleModal(false);
+          setEditingRoleId(null);
+        }}
+        title={editingRoleId ? "Edit Peran & Hak Akses" : "Tambah Peran Baru"}
+        subtitle="Pilih modul yang boleh diakses oleh pengguna dengan peran ini."
+        widthClassName="max-w-2xl"
+      >
+        <form onSubmit={handleSaveRole} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Nama Peran *</label>
+              <input
+                required
+                value={roleForm.nama_role}
+                onChange={(e) => setRoleForm({ ...roleForm, nama_role: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Deskripsi</label>
+              <input
+                value={roleForm.deskripsi}
+                onChange={(e) => setRoleForm({ ...roleForm, deskripsi: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-foreground">Matriks Izin Modul</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setRoleForm((prev) => ({ ...prev, permissions: MODULE_PERMISSIONS.map((m) => m.key) }))
+                }
+                className="text-[11px] font-semibold text-primary hover:underline"
+              >
+                Pilih Semua
+              </button>
+              <span className="text-muted-foreground">&middot;</span>
+              <button
+                type="button"
+                onClick={() => setRoleForm((prev) => ({ ...prev, permissions: ["dashboard"] }))}
+                className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[45vh] overflow-y-auto pr-1">
+            {(["Pelaporan", "Dapur & Logistik", "Keuangan & SDM", "Sistem"] as const).map((grp) => (
+              <div key={grp} className="rounded-[7px] border border-border bg-muted/20 p-3 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{grp}</p>
+                {MODULE_PERMISSIONS.filter((m) => m.group === grp).map((mod) => {
+                  const checked =
+                    roleForm.permissions.includes("*") || roleForm.permissions.includes(mod.key);
                   return (
-                    <tr key={u.id} className="hover:bg-lightprimary/40">
-                      <td className="px-4 py-3 font-semibold text-foreground">
-                        {u.nama_lengkap}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-muted-foreground">
-                        {u.email}
-                      </td>
-                      <td className="px-4 py-3">
-                        {penggunaSubTab === "staf" ? (
-                          <Badge color="primary">{u.role_name}</Badge>
-                        ) : pos ? (
-                          <div>
-                            <span className="font-semibold text-foreground">
-                              {pos.nama_jabatan}
-                            </span>
-                            <span className="block text-[11px] text-gray-500 font-mono">
-                              Rp {Number(pos.tarif_harian).toLocaleString("id-ID")} / hari
-                            </span>
-                          </div>
-                        ) : (
-                          <Badge color="info">{u.role_name}</Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleUserStatus(u)}
-                          title={u.status === "Aktif" ? "Klik untuk menonaktifkan akun" : "Klik untuk mengaktifkan akun"}
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-all duration-150 active:scale-95 ${
-                            u.status === "Aktif"
-                              ? "bg-lightsuccess text-success border-success/30 hover:bg-success hover:text-white"
-                              : "bg-lightwarning text-warning border-warning/30 hover:bg-warning hover:text-white"
-                          }`}
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                          <span>{u.status || "Aktif"}</span>
-                        </button>
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => void handleResetUserPassword(u)}
-                            className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
-                            title="Reset Password"
-                          >
-                            <Icon icon="solar:key-minimalistic-linear" width={15} height={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteUser(u.id)}
-                            className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-colors"
-                            title="Hapus Pengguna"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                    <label key={mod.key} className="flex items-start gap-2 cursor-pointer text-xs text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setRoleForm((prev) => {
+                            const base = prev.permissions.includes("*")
+                              ? MODULE_PERMISSIONS.map((x) => x.key)
+                              : prev.permissions;
+                            return {
+                              ...prev,
+                              permissions: e.target.checked
+                                ? Array.from(new Set([...base, mod.key]))
+                                : base.filter((m) => m !== mod.key),
+                            };
+                          })
+                        }
+                        className="mt-0.5 h-3.5 w-3.5 rounded border-border text-primary"
+                      />
+                      <span>
+                        <span className="font-medium block leading-tight">{mod.label}</span>
+                        <span className="text-[11px] text-muted-foreground block">{mod.description}</span>
+                      </span>
+                    </label>
                   );
                 })}
-                {displayedUsers.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-10 text-center text-gray-500">
-                      Belum ada data. Klik <strong>Import Data Dapur Online</strong> di atas untuk mengimpor 49 akun.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </ComponentCard>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {/* TAB 2: MASTER (PROFIL SPPG | STOK | PERAN | POSISI | SUPPLIER)  */}
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {mainTab === "master" && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: "sppg", label: "Profil SPPG", icon: <Building2 className="w-3.5 h-3.5" /> },
-              { id: "stok", label: "Master Stok", icon: <Package className="w-3.5 h-3.5" /> },
-              { id: "peran", label: "Peran", icon: <Shield className="w-3.5 h-3.5" /> },
-              { id: "posisi", label: "Posisi", icon: <Briefcase className="w-3.5 h-3.5" /> },
-              { id: "supplier", label: "Supplier", icon: <Truck className="w-3.5 h-3.5" /> },
-            ].map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMasterSubTab(m.id as typeof masterSubTab)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] text-xs font-semibold border transition-colors ${
-                  masterSubTab === m.id
-                    ? "bg-primary text-white border-primary dark:border-brand-600"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-muted dark:text-gray-300 dark:border-gray-800"
-                }`}
-              >
-                {m.icon}
-                <span>{m.label}</span>
-              </button>
+              </div>
             ))}
           </div>
 
-          {masterSubTab === "sppg" && (
-            <ComponentCard
-              title="Profil SPPG"
-              desc="Identitas yayasan, struktur pejabat SPPG, dan alamat geofencing absensi."
-              actions={
-                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
-                  {[
-                    { id: "identitas", label: "Identitas" },
-                    { id: "struktur", label: "Struktur" },
-                    { id: "lokasi", label: "Alamat & Lokasi" },
-                  ].map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setSppgSubTab(s.id as typeof sppgSubTab)}
-                      className={`px-3 py-1.5 rounded-md ${
-                        sppgSubTab === s.id
-                          ? "bg-primary text-white"
-                          : "text-gray-500"
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              }
-            >
-              <form onSubmit={handleSaveSppg} className="space-y-4">
-                {sppgSubTab === "identitas" && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        ID / Kode SPPG
-                      </label>
-                      <input
-                        value={currentSppg.sppg_code || ""}
-                        onChange={(e) => updateSppgField({ sppg_code: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Nama SPPG
-                      </label>
-                      <input
-                        required
-                        value={currentSppg.nama_sppg}
-                        onChange={(e) => updateSppgField({ nama_sppg: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-semibold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Nama Yayasan
-                      </label>
-                      <input
-                        value={currentSppg.yayasan_name || ""}
-                        onChange={(e) => updateSppgField({ yayasan_name: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Ketua Yayasan / Perwakilan
-                      </label>
-                      <input
-                        value={currentSppg.yayasan_leader || ""}
-                        onChange={(e) => updateSppgField({ yayasan_leader: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        No. Rekening / Virtual Account
-                      </label>
-                      <input
-                        value={currentSppg.bank_account_no || ""}
-                        onChange={(e) => updateSppgField({ bank_account_no: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {sppgSubTab === "struktur" && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Kepala SPPG
-                      </label>
-                      <input
-                        value={currentSppg.kepala_sppg}
-                        onChange={(e) => updateSppgField({ kepala_sppg: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Pengawas Keuangan / Akuntan
-                      </label>
-                      <input
-                        value={currentSppg.akuntan || ""}
-                        onChange={(e) => updateSppgField({ akuntan: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Pengawas Gizi / Ahli Gizi
-                      </label>
-                      <input
-                        value={currentSppg.ahli_gizi || currentSppg.pengawas_gizi}
-                        onChange={(e) =>
-                          updateSppgField({
-                            ahli_gizi: e.target.value,
-                            pengawas_gizi: e.target.value,
-                          })
-                        }
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {sppgSubTab === "lokasi" && (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        Alamat Lengkap
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={currentSppg.address_street || ""}
-                        onChange={(e) => updateSppgField({ address_street: e.target.value })}
-                        className="w-full rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      <input
-                        placeholder="Provinsi"
-                        value={currentSppg.address_province || ""}
-                        onChange={(e) => updateSppgField({ address_province: e.target.value })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                      <input
-                        placeholder="Kabupaten / Kota"
-                        value={currentSppg.address_city || ""}
-                        onChange={(e) => updateSppgField({ address_city: e.target.value })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                      <input
-                        placeholder="Kecamatan"
-                        value={currentSppg.address_district || ""}
-                        onChange={(e) => updateSppgField({ address_district: e.target.value })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                      <input
-                        placeholder="Desa / Kelurahan"
-                        value={currentSppg.address_village || ""}
-                        onChange={(e) => updateSppgField({ address_village: e.target.value })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                      <input
-                        placeholder="Kode Pos"
-                        value={currentSppg.address_postal_code || ""}
-                        onChange={(e) => updateSppgField({ address_postal_code: e.target.value })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs"
-                      />
-                      <input
-                        type="number"
-                        step="any"
-                        placeholder="Latitude"
-                        value={currentSppg.latitude ?? ""}
-                        onChange={(e) => updateSppgField({ latitude: Number(e.target.value) })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
-                      />
-                      <input
-                        type="number"
-                        step="any"
-                        placeholder="Longitude"
-                        value={currentSppg.longitude ?? ""}
-                        onChange={(e) => updateSppgField({ longitude: Number(e.target.value) })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
-                      />
-                      <input
-                        type="number"
-                        placeholder="Radius Absensi (Meter)"
-                        value={currentSppg.geofence_radius ?? 40}
-                        onChange={(e) => updateSppgField({ geofence_radius: Number(e.target.value) })}
-                        className="rounded-lg border border-border bg-transparent px-3 py-2 text-xs font-mono"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        startIcon={<MapPin className="w-3.5 h-3.5" />}
-                        onClick={handleDetectLocation}
-                      >
-                        Deteksi Lokasi Saya
-                      </Button>
-                      {currentSppg.latitude && currentSppg.longitude && (
-                        <a
-                          href={`https://maps.google.com/?q=${currentSppg.latitude},${currentSppg.longitude}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Buka Google Maps</span>
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="pt-3 border-t border-border">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    disabled={savingSppg}
-                    startIcon={<Save className="w-3.5 h-3.5" />}
-                  >
-                    {savingSppg ? "Menyimpan..." : "Simpan Perubahan"}
-                  </Button>
-                </div>
-              </form>
-            </ComponentCard>
-          )}
-
-          {masterSubTab === "stok" && (
-            <ComponentCard
-              title={`Master Stok (${masterTotal.toLocaleString("id-ID")} Item)`}
-              desc="Katalog lengkap Bahan Baku (SIPGN) dan Barang Operasional sesuai Dapur Online."
-              actions={
-                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMasterStokType("bahan_baku");
-                      setMasterPage(1);
-                    }}
-                    className={`px-3 py-1.5 rounded-md ${
-                      masterStokType === "bahan_baku"
-                        ? "bg-primary text-white"
-                        : "text-gray-500"
-                    }`}
-                  >
-                    Bahan Baku
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMasterStokType("operasional");
-                      setMasterPage(1);
-                    }}
-                    className={`px-3 py-1.5 rounded-md ${
-                      masterStokType === "operasional"
-                        ? "bg-primary text-white"
-                        : "text-gray-500"
-                    }`}
-                  >
-                    Operasional
-                  </button>
-                </div>
-              }
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={masterStokSearch}
-                    onChange={(e) => {
-                      setMasterStokSearch(e.target.value);
-                      setMasterPage(1);
-                    }}
-                    placeholder="Cari kode atau nama item..."
-                    className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
-                  />
-                </div>
-
-                {masterStokType === "bahan_baku" ? (
-                  <>
-                    <select
-                      value={masterKelompok}
-                      onChange={(e) => {
-                        setMasterKelompok(e.target.value);
-                        setMasterSubKelompok("");
-                        setMasterPage(1);
-                      }}
-                      className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
-                    >
-                      <option value="">Semua kelompok</option>
-                      {(masterFilters.kelompokList || []).map((k) => (
-                        <option key={k} value={k}>
-                          {k}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={masterSubKelompok}
-                      onChange={(e) => {
-                        setMasterSubKelompok(e.target.value);
-                        setMasterPage(1);
-                      }}
-                      className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
-                    >
-                      <option value="">Semua subkelompok</option>
-                      {(masterFilters.subKelompokList || []).map((sk) => (
-                        <option key={sk} value={sk}>
-                          {sk}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                ) : (
-                  <select
-                    value={masterKategori}
-                    onChange={(e) => {
-                      setMasterKategori(e.target.value);
-                      setMasterPage(1);
-                    }}
-                    className="h-9 rounded-lg border border-border bg-transparent px-3 text-xs outline-none"
-                  >
-                    <option value="">Semua Kategori</option>
-                    {(masterFilters.kategoriList || []).map((kat) => (
-                      <option key={kat} value={kat}>
-                        {kat}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              <div className="overflow-x-auto rounded-[7px] border border-border">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                      <th className="px-4 py-3">Kode</th>
-                      <th className="px-4 py-3">
-                        {masterStokType === "bahan_baku" ? "Nama Bahan Baku" : "Nama Barang"}
-                      </th>
-                      <th className="px-4 py-3">Satuan</th>
-                      {masterStokType === "bahan_baku" ? (
-                        <>
-                          <th className="px-4 py-3 text-center">BDD (%)</th>
-                          <th className="px-4 py-3">Mapping ERP</th>
-                          <th className="px-4 py-3">Kelompok / Sub-Kelompok</th>
-                        </>
-                      ) : (
-                        <>
-                          <th className="px-4 py-3">Kategori</th>
-                          <th className="px-4 py-3 text-right">Harga Satuan</th>
-                          <th className="px-4 py-3 text-center">Track Stok</th>
-                        </>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {stockItems.map((s) => (
-                      <tr key={s.id} className="hover:bg-lightprimary/40">
-                        <td className="px-4 py-2.5 font-mono text-gray-500 whitespace-nowrap">
-                          {s.kode}
-                        </td>
-                        <td className="px-4 py-2.5 font-semibold text-foreground">
-                          {s.nama || s.nama_barang || "-"}
-                        </td>
-                        <td className="px-4 py-2.5 uppercase">{s.satuan}</td>
-                        {masterStokType === "bahan_baku" ? (
-                          <>
-                            <td className="px-4 py-2.5 text-center font-mono">{s.bdd ?? 100}%</td>
-                            <td className="px-4 py-2.5">
-                              <Badge color="primary">
-                                {s.kategori_aksis || s.sumber || "SIPGN"}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-2.5 text-gray-500">
-                              {[s.kelompok, s.sub_kelompok].filter(Boolean).join(" / ") || "-"}
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td className="px-4 py-2.5">
-                              <Badge color="info">{s.kategori || "Operasional"}</Badge>
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-mono">
-                              Rp {Number(s.harga_satuan || 0).toLocaleString("id-ID")}
-                            </td>
-                            <td className="px-4 py-2.5 text-center">
-                              <Badge color={s.is_track_stock !== false ? "success" : "warning"}>
-                                {s.is_track_stock !== false ? "Ya" : "Tidak"}
-                              </Badge>
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    ))}
-                    {stockItems.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="py-10 text-center text-gray-500">
-                          Tidak ada item master ditemukan.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <div className="flex items-center gap-2 text-xs text-gray-500">
-                  <span>Baris:</span>
-                  <select
-                    value={masterLimit}
-                    onChange={(e) => {
-                      setMasterLimit(Number(e.target.value));
-                      setMasterPage(1);
-                    }}
-                    className="h-8 rounded-lg border border-border bg-card px-2 text-xs"
-                  >
-                    {[15, 25, 50, 100].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                  <span>
-                    Halaman {masterPage} dari {masterTotalPages} ({masterTotal.toLocaleString("id-ID")} item)
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={masterPage <= 1}
-                    onClick={() => setMasterPage((p) => Math.max(1, p - 1))}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={masterPage >= masterTotalPages}
-                    onClick={() => setMasterPage((p) => Math.min(masterTotalPages, p + 1))}
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            </ComponentCard>
-          )}
-
-          {masterSubTab === "peran" && (
-            <ComponentCard
-              title="Peran (Role & Hak Akses Modul)"
-              desc="Kelola izin akses modul untuk setiap role pengguna SiGizi."
-              actions={
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  startIcon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    setEditingRoleId(null);
-                    setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard"] });
-                    setShowRoleForm((v) => !v);
-                  }}
-                >
-                  Tambah Peran
-                </Button>
-              }
-            >
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={roleSearch}
-                  onChange={(e) => setRoleSearch(e.target.value)}
-                  placeholder="Cari peran..."
-                  className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs text-foreground outline-none focus:border-primary"
-                />
-              </div>
-
-              {showRoleForm && (
-                <form
-                  onSubmit={handleSaveRole}
-                  className="rounded-[7px] border border-primary/30 bg-lightprimary/30 p-4 space-y-4 animate-ui-enter"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-foreground">
-                      {editingRoleId ? "Edit Peran & Hak Akses" : "Tambah Peran Baru"}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRoleForm((prev) => ({
-                            ...prev,
-                            permissions: MODULE_PERMISSIONS.map((m) => m.key),
-                          }))
-                        }
-                        className="text-[11px] font-semibold text-primary hover:underline"
-                      >
-                        Pilih Semua
-                      </button>
-                      <span className="text-muted-foreground">&middot;</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRoleForm((prev) => ({ ...prev, permissions: ["dashboard"] }))
-                        }
-                        className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      required
-                      placeholder="Nama Peran *"
-                      value={roleForm.nama_role}
-                      onChange={(e) => setRoleForm({ ...roleForm, nama_role: e.target.value })}
-                      className="h-9 rounded-[7px] border border-border bg-card px-3 text-xs text-foreground outline-none focus:border-primary"
-                    />
-                    <input
-                      placeholder="Deskripsi Peran"
-                      value={roleForm.deskripsi}
-                      onChange={(e) => setRoleForm({ ...roleForm, deskripsi: e.target.value })}
-                      className="h-9 rounded-[7px] border border-border bg-card px-3 text-xs text-foreground outline-none focus:border-primary"
-                    />
-                  </div>
-
-                  {/* Grouped Module Matrix */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {(["Pelaporan", "Dapur & Logistik", "Keuangan & SDM", "Sistem"] as const).map(
-                      (grp) => (
-                        <div
-                          key={grp}
-                          className="rounded-[7px] border border-border bg-card p-3 space-y-2"
-                        >
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                            {grp}
-                          </p>
-                          <div className="space-y-1.5">
-                            {MODULE_PERMISSIONS.filter((m) => m.group === grp).map((mod) => {
-                              const checked =
-                                roleForm.permissions.includes("*") ||
-                                roleForm.permissions.includes(mod.key);
-                              return (
-                                <label
-                                  key={mod.key}
-                                  className="flex items-start gap-2 cursor-pointer text-xs text-foreground hover:text-primary"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={(e) =>
-                                      setRoleForm((prev) => {
-                                        const base = prev.permissions.includes("*")
-                                          ? MODULE_PERMISSIONS.map((x) => x.key)
-                                          : prev.permissions;
-                                        return {
-                                          ...prev,
-                                          permissions: e.target.checked
-                                            ? Array.from(new Set([...base, mod.key]))
-                                            : base.filter((m) => m !== mod.key),
-                                        };
-                                      })
-                                    }
-                                    className="mt-0.5 h-3.5 w-3.5 rounded border-border text-primary"
-                                  />
-                                  <span className="min-w-0">
-                                    <span className="font-medium block leading-tight">{mod.label}</span>
-                                    <span className="text-[11px] text-muted-foreground block">
-                                      {mod.description}
-                                    </span>
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setShowRoleForm(false);
-                        setEditingRoleId(null);
-                      }}
-                    >
-                      Batal
-                    </Button>
-                    <Button type="submit" variant="primary" size="sm">
-                      {editingRoleId ? "Simpan Perubahan" : "Simpan Peran"}
-                    </Button>
-                  </div>
-                </form>
-              )}
-
-              <div className="overflow-x-auto rounded-[7px] border border-border">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
-                      <th className="px-4 py-3">Nama Peran</th>
-                      <th className="px-3 py-3 text-center">Pengguna</th>
-                      <th className="px-4 py-3">Hak Akses Modul</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border bg-card">
-                    {roles
-                      .filter((r) =>
-                        !roleSearch.trim()
-                          ? true
-                          : r.nama_role.toLowerCase().includes(roleSearch.toLowerCase())
-                      )
-                      .map((r) => {
-                        const userCount = users.filter(
-                          (u) =>
-                            u.role_id === r.id ||
-                            (u.role_name || "").toLowerCase() === r.nama_role.toLowerCase()
-                        ).length;
-                        const isSuperAdmin = r.nama_role.toLowerCase().includes("super admin");
-                        return (
-                          <tr key={r.id} className="hover:bg-muted/30">
-                            <td className="px-4 py-3">
-                              <span className="font-bold text-foreground block">{r.nama_role}</span>
-                              <span className="text-[11px] text-muted-foreground block">
-                                {r.deskripsi || "-"}
-                              </span>
-                            </td>
-                            <td className="px-3 py-3 text-center tabular-nums">
-                              <Badge color="info" size="sm">
-                                {userCount} akun
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {isSuperAdmin || (r.permissions || []).includes("*") ? (
-                                  <Badge color="success" size="sm">
-                                    Akses Penuh Semua Modul
-                                  </Badge>
-                                ) : (
-                                  (r.permissions || []).map((p) => {
-                                    const meta = MODULE_PERMISSIONS.find((m) => m.key === p);
-                                    return (
-                                      <Badge key={p} color="primary" size="sm">
-                                        {meta?.label || p}
-                                      </Badge>
-                                    );
-                                  })
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditRole(r)}
-                                  className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
-                                  title="Edit Hak Akses"
-                                >
-                                  <Icon icon="solar:pen-2-linear" width={15} height={15} />
-                                </button>
-                                {!isSuperAdmin && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteRole(r)}
-                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-colors"
-                                    title="Hapus Peran"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-              </div>
-            </ComponentCard>
-          )}
-
-          {masterSubTab === "posisi" && (
-            <ComponentCard
-              title="Posisi Kerja Relawan"
-              desc="Daftar posisi/jabatan relawan beserta tarif upah harian (dasar perhitungan Payroll)."
-              actions={
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  startIcon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => setShowPosForm((v) => !v)}
-                >
-                  Tambah Posisi
-                </Button>
-              }
-            >
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={posSearch}
-                  onChange={(e) => setPosSearch(e.target.value)}
-                  placeholder="Cari posisi..."
-                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
-                />
-              </div>
-
-              {showPosForm && (
-                <form
-                  onSubmit={handleSavePosition}
-                  className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
-                >
-                  <input
-                    required
-                    placeholder="Nama Posisi *"
-                    value={posForm.nama_jabatan}
-                    onChange={(e) => setPosForm({ ...posForm, nama_jabatan: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="number"
-                    required
-                    placeholder="Upah Default (Rp)"
-                    value={posForm.tarif_harian}
-                    onChange={(e) => setPosForm({ ...posForm, tarif_harian: Number(e.target.value) })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
-                  />
-                  <input
-                    placeholder="Kategori (Relawan / Staf)"
-                    value={posForm.kategori}
-                    onChange={(e) => setPosForm({ ...posForm, kategori: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                  />
-                  <Button type="submit" variant="primary" size="sm">
-                    Simpan Posisi
-                  </Button>
-                </form>
-              )}
-
-              <div className="overflow-x-auto rounded-[7px] border border-border">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                      <th className="px-4 py-3">Kode</th>
-                      <th className="px-4 py-3">Nama Posisi / Jabatan</th>
-                      <th className="px-4 py-3">Kategori</th>
-                      <th className="px-4 py-3 text-right">Jumlah Upah / Hari</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {positions
-                      .filter((p) =>
-                        !posSearch.trim()
-                          ? true
-                          : p.nama_jabatan.toLowerCase().includes(posSearch.toLowerCase())
-                      )
-                      .map((p, idx) => (
-                        <tr key={p.id}>
-                          <td className="px-4 py-3 font-mono text-gray-500">
-                            POS-{String(idx + 1).padStart(3, "0")}
-                          </td>
-                          <td className="px-4 py-3 font-semibold text-foreground">
-                            {p.nama_jabatan}
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge color="info">{p.kategori}</Badge>
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono font-bold">
-                            Rp {Number(p.tarif_harian).toLocaleString("id-ID")}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePosition(p.id)}
-                              className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </ComponentCard>
-          )}
-
-          {masterSubTab === "supplier" && (
-            <ComponentCard
-              title="Master Data Supplier"
-              desc="Daftar supplier bahan baku & barang operasional SPPG."
-              actions={
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  startIcon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => setShowSupplierForm((v) => !v)}
-                >
-                  Tambah Supplier
-                </Button>
-              }
-            >
-              {showSupplierForm && (
-                <form
-                  onSubmit={handleSaveSupplier}
-                  className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
-                >
-                  <input
-                    required
-                    placeholder="Nama Supplier *"
-                    value={supForm.nama}
-                    onChange={(e) => setSupForm({ ...supForm, nama: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Telepon"
-                    value={supForm.telepon}
-                    onChange={(e) => setSupForm({ ...supForm, telepon: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Alamat"
-                    value={supForm.alamat}
-                    onChange={(e) => setSupForm({ ...supForm, alamat: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                  />
-                  <Button type="submit" variant="primary" size="sm">
-                    Simpan Supplier
-                  </Button>
-                </form>
-              )}
-
-              <div className="overflow-x-auto rounded-[7px] border border-border">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                      <th className="px-4 py-3">Nama Supplier</th>
-                      <th className="px-4 py-3">Telepon</th>
-                      <th className="px-4 py-3">Alamat</th>
-                      <th className="px-4 py-3">Catatan</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {suppliers.map((s) => (
-                      <tr key={s.id}>
-                        <td className="px-4 py-3 font-semibold text-foreground">
-                          {s.nama}
-                        </td>
-                        <td className="px-4 py-3">{s.telepon || "-"}</td>
-                        <td className="px-4 py-3">{s.alamat || "-"}</td>
-                        <td className="px-4 py-3 text-gray-500">{s.catatan || "-"}</td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSupplier(s.id)}
-                            className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </ComponentCard>
-          )}
-        </div>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {/* TAB 3: DAFTAR PERIODE                                           */}
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {mainTab === "periode" && (
-        <ComponentCard
-          title="Daftar Periode Operasional"
-          desc="Poros periode operasional SPPG (Menu, PO, Keuangan, dan Penerima Manfaat)."
-          actions={
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              startIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={() => setShowPeriodForm((v) => !v)}
-            >
-              Tambah Periode
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowRoleModal(false)}>
+              Batal
             </Button>
-          }
-        >
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Button type="submit" variant="primary" size="sm" disabled={savingRole}>
+              {savingRole ? "Menyimpan..." : editingRoleId ? "Simpan Perubahan" : "Simpan Peran"}
+            </Button>
+          </div>
+        </form>
+      </SbModal>
+
+      {/* Modal 3: Tambah / Edit Posisi & Tarif */}
+      <SbModal
+        open={showPosModal}
+        onClose={() => {
+          setShowPosModal(false);
+          setEditingPosId(null);
+        }}
+        title={editingPosId ? "Edit Posisi & Tarif" : "Tambah Posisi Baru"}
+        widthClassName="max-w-md"
+      >
+        <form onSubmit={handleSavePos} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">Nama Jabatan *</label>
             <input
-              type="text"
-              value={periodSearch}
-              onChange={(e) => setPeriodSearch(e.target.value)}
-              placeholder="Cari periode..."
-              className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
+              required
+              value={posForm.nama_jabatan}
+              onChange={(e) => setPosForm({ ...posForm, nama_jabatan: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
             />
           </div>
-
-          {showPeriodForm && (
-            <form
-              onSubmit={handleSavePeriod}
-              className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
-            >
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Tarif Harian (Rp) *</label>
               <input
                 required
-                placeholder="Nama Periode (mis. 01 Jan 2027 - 15 Jan 2027)"
-                value={periodForm.name}
-                onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                type="number"
+                min={0}
+                value={posForm.tarif_harian}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setPosForm({ ...posForm, tarif_harian: Number(e.target.value) || 0 })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs font-semibold tabular-nums text-foreground outline-none focus:border-primary"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Kategori</label>
+              <select
+                value={posForm.kategori}
+                onChange={(e) => setPosForm({ ...posForm, kategori: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              >
+                <option value="Relawan">Relawan</option>
+                <option value="Staf / Aslap">Staf / Aslap</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowPosModal(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={savingPos}>
+              {savingPos ? "Menyimpan..." : editingPosId ? "Simpan Perubahan" : "Simpan Posisi"}
+            </Button>
+          </div>
+        </form>
+      </SbModal>
+
+      {/* Modal 4: Tambah / Edit Supplier */}
+      <SbModal
+        open={showSupModal}
+        onClose={() => {
+          setShowSupModal(false);
+          setEditingSupId(null);
+        }}
+        title={editingSupId ? "Edit Supplier / Vendor" : "Tambah Supplier Baru"}
+        widthClassName="max-w-md"
+      >
+        <form onSubmit={handleSaveSup} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">Nama Supplier *</label>
+            <input
+              required
+              value={supForm.nama}
+              onChange={(e) => setSupForm({ ...supForm, nama: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">No. Telepon / WA</label>
+            <input
+              value={supForm.telepon}
+              onChange={(e) => setSupForm({ ...supForm, telepon: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">Alamat</label>
+            <input
+              value={supForm.alamat}
+              onChange={(e) => setSupForm({ ...supForm, alamat: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">Catatan</label>
+            <input
+              value={supForm.catatan}
+              onChange={(e) => setSupForm({ ...supForm, catatan: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowSupModal(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={savingSup}>
+              {savingSup ? "Menyimpan..." : editingSupId ? "Simpan Perubahan" : "Simpan Supplier"}
+            </Button>
+          </div>
+        </form>
+      </SbModal>
+
+      {/* Modal 5: Tambah / Edit Periode */}
+      <SbModal
+        open={showPeriodModal}
+        onClose={() => {
+          setShowPeriodModal(false);
+          setEditingPeriodId(null);
+        }}
+        title={editingPeriodId ? "Edit Periode Operasional" : "Tambah Periode Baru"}
+        widthClassName="max-w-md"
+      >
+        <form onSubmit={handleSavePeriod} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">Nama Periode *</label>
+            <input
+              required
+              placeholder="Contoh: 01 Jan 2027 - 14 Jan 2027"
+              value={periodForm.name}
+              onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Tanggal Mulai *</label>
               <input
-                type="date"
                 required
+                type="date"
                 value={periodForm.start_date}
                 onChange={(e) => setPeriodForm({ ...periodForm, start_date: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Tanggal Selesai *</label>
               <input
-                type="date"
                 required
+                type="date"
                 value={periodForm.end_date}
                 onChange={(e) => setPeriodForm({ ...periodForm, end_date: e.target.value })}
-                className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
               />
-              <Button type="submit" variant="primary" size="sm">
-                Simpan Periode
-              </Button>
-            </form>
-          )}
-
-          <div className="overflow-x-auto rounded-[7px] border border-border">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                  <th className="px-4 py-3">Rentang Periode</th>
-                  <th className="px-4 py-3">Tanggal Mulai</th>
-                  <th className="px-4 py-3">Tanggal Selesai</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {periods
-                  .filter((p) =>
-                    !periodSearch.trim()
-                      ? true
-                      : p.name.toLowerCase().includes(periodSearch.toLowerCase())
-                  )
-                  .map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-4 py-3 font-semibold text-foreground">
-                        {p.name}
-                      </td>
-                      <td className="px-4 py-3">{formatDateShort(p.start_date)}</td>
-                      <td className="px-4 py-3">{formatDateShort(p.end_date)}</td>
-                      <td className="px-4 py-3 text-center">
-                        <Badge color={p.status === "active" ? "success" : "info"}>
-                          {p.status === "active" ? "Aktif" : "Selesai"}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+            </div>
           </div>
-        </ComponentCard>
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {/* TAB 4: AUDIT TRAIL                                              */}
-      {/* ════════════════════════════════════════════════════════════════ */}
-      {mainTab === "audit" && (
-        <ComponentCard
-          title="Audit Trail"
-          desc="Riwayat login serta seluruh aktivitas tambah, ubah, hapus, dan validasi akun workspace."
-          actions={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
-              onClick={fetchAll}
-            >
-              Refresh
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Status</label>
+              <select
+                value={periodForm.status}
+                onChange={(e) => setPeriodForm({ ...periodForm, status: e.target.value })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              >
+                <option value="active">Aktif</option>
+                <option value="completed">Selesai</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Dana Kesehatan (Rp)</label>
+              <input
+                type="number"
+                min={0}
+                value={periodForm.health_fund}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setPeriodForm({ ...periodForm, health_fund: Number(e.target.value) || 0 })}
+                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs tabular-nums text-foreground outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowPeriodModal(false)}>
+              Batal
             </Button>
-          }
-        >
-          <div className="relative w-full sm:w-80">
-            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
-              placeholder="Cari pengguna, aksi, atau keterangan..."
-              className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
-            />
+            <Button type="submit" variant="primary" size="sm" disabled={savingPeriod}>
+              {savingPeriod ? "Menyimpan..." : editingPeriodId ? "Simpan Perubahan" : "Simpan Periode"}
+            </Button>
           </div>
-
-          <div className="overflow-x-auto rounded-[7px] border border-border">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                  <th className="px-4 py-3">Waktu</th>
-                  <th className="px-4 py-3">Pengguna</th>
-                  <th className="px-4 py-3">Aksi</th>
-                  <th className="px-4 py-3">Modul</th>
-                  <th className="px-4 py-3">Keterangan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {auditLogs
-                  .filter((a) =>
-                    !auditSearch.trim()
-                      ? true
-                      : (a.user_name || "").toLowerCase().includes(auditSearch.toLowerCase()) ||
-                        (a.action || "").toLowerCase().includes(auditSearch.toLowerCase()) ||
-                        (a.detail || "").toLowerCase().includes(auditSearch.toLowerCase())
-                  )
-                  .map((a) => (
-                    <tr key={a.id}>
-                      <td className="px-4 py-3 whitespace-nowrap text-gray-500">
-                        {formatDateShort(a.created_at)}
-                      </td>
-                      <td className="px-4 py-3 font-semibold">{a.user_name || "-"}</td>
-                      <td className="px-4 py-3">
-                        <Badge color="primary">{a.action}</Badge>
-                      </td>
-                      <td className="px-4 py-3 uppercase text-gray-500">{a.module}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{a.detail}</td>
-                    </tr>
-                  ))}
-                {auditLogs.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-10 text-center text-gray-500">
-                      Belum ada catatan audit log.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </ComponentCard>
-      )}
+        </form>
+      </SbModal>
     </div>
   );
 }

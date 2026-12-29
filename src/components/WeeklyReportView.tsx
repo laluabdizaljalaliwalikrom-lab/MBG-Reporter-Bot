@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from "react";
 import { Icon } from "@iconify/react";
 import { pdf } from "@react-pdf/renderer";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
@@ -433,95 +432,118 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
   };
 
   return (
-    <div className="space-y-4">
-      <div className="print:hidden space-y-4">
-        <PageBreadCrumb pageTitle="Laporan Mingguan" />
+    <div className="space-y-5">
+      <div className="print:hidden space-y-5">
+        {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+              Laporan Mingguan
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Pilih rentang tanggal, sesuaikan kop bila perlu, lalu unduh atau cetak dokumen resmi BGN.
+            </p>
+          </div>
 
-        {/* Pastel KPI Strip (compact TailwindAdmin style) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-primary">Hari Laporan</p>
-              <h4 className="text-lg font-semibold text-primary mt-0.5">{summaryStats.count} Hari</h4>
-            </div>
-            <Icon icon="solar:calendar-mark-linear" width={26} height={26} className="text-primary opacity-80" />
-          </div>
-          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-secondary">Porsi Besar</p>
-              <h4 className="text-lg font-semibold text-secondary mt-0.5">
-                {summaryStats.totalBesar.toLocaleString("id-ID")}
-              </h4>
-            </div>
-            <Icon icon="solar:bowl-spoon-linear" width={26} height={26} className="text-secondary opacity-80" />
-          </div>
-          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-success">Porsi Kecil</p>
-              <h4 className="text-lg font-semibold text-success mt-0.5">
-                {summaryStats.totalKecil.toLocaleString("id-ID")}
-              </h4>
-            </div>
-            <Icon icon="solar:cup-hot-linear" width={26} height={26} className="text-success opacity-80" />
-          </div>
-          <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-warning">Foto Dokumentasi</p>
-              <h4 className="text-lg font-semibold text-warning mt-0.5">
-                {summaryStats.withPhoto}/{summaryStats.count}
-              </h4>
-            </div>
-            <Icon icon="solar:gallery-linear" width={26} height={26} className="text-warning opacity-80" />
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={filteredReports.length === 0}
+              onClick={handleDownloadWord}
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+            >
+              <Icon icon="solar:file-text-linear" width={15} height={15} />
+              <span>Word (.doc)</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredReports.length === 0 || isPdfGenerating}
+              onClick={handleDownloadPDF}
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightsuccess hover:text-success px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+            >
+              <Icon
+                icon={isPdfGenerating ? "solar:refresh-linear" : "solar:download-linear"}
+                width={15}
+                height={15}
+                className={isPdfGenerating ? "animate-spin" : ""}
+              />
+              <span>{isPdfGenerating ? "Membuat PDF..." : "PDF (.pdf)"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredReports.length === 0}
+              onClick={handlePrint}
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-4 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+            >
+              <Icon icon="solar:printer-linear" width={15} height={15} />
+              <span>Cetak A4</span>
+            </button>
           </div>
         </div>
 
-        {/* FILTER & EKSPOR CARD */}
-        <CardBox className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
-            <div>
-              <h5 className="text-base font-semibold text-foreground">
-                Filter &amp; Ekspor Laporan Mingguan
-              </h5>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Pilih rentang tanggal, sesuaikan kop bila perlu, lalu unduh atau cetak dokumen resmi BGN.
-              </p>
+        {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Hari Laporan</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+                <Icon icon="solar:calendar-mark-linear" width={17} height={17} />
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={filteredReports.length === 0}
-                onClick={handleDownloadWord}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lightinfo hover:bg-info hover:text-white px-3.5 text-xs font-medium text-info transition-colors disabled:opacity-50"
-              >
-                <Icon icon="solar:file-text-linear" width={15} height={15} />
-                <span>Word (.doc)</span>
-              </button>
-              <button
-                type="button"
-                disabled={filteredReports.length === 0 || isPdfGenerating}
-                onClick={handleDownloadPDF}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white px-3.5 text-xs font-medium text-success transition-colors disabled:opacity-50"
-              >
-                <Icon
-                  icon={isPdfGenerating ? "solar:refresh-linear" : "solar:download-linear"}
-                  width={15}
-                  height={15}
-                  className={isPdfGenerating ? "animate-spin" : ""}
-                />
-                <span>{isPdfGenerating ? "Membuat PDF..." : "PDF (.pdf)"}</span>
-              </button>
-              <button
-                type="button"
-                disabled={filteredReports.length === 0}
-                onClick={handlePrint}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-4 text-xs font-medium text-white transition-colors disabled:opacity-50"
-              >
-                <Icon icon="solar:printer-linear" width={15} height={15} />
-                <span>Cetak A4</span>
-              </button>
+            <div>
+              <p className="text-lg font-bold tabular-nums text-foreground">{summaryStats.count} Hari</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Dalam rentang terpilih</p>
             </div>
           </div>
 
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Porsi Besar</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsecondary text-secondary shrink-0">
+                <Icon icon="solar:bowl-spoon-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-lg font-bold tabular-nums text-foreground">
+                {summaryStats.totalBesar.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Total porsi besar</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Porsi Kecil</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+                <Icon icon="solar:cup-hot-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-lg font-bold tabular-nums text-success">
+                {summaryStats.totalKecil.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Total porsi kecil</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Foto Dokumentasi</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+                <Icon icon="solar:gallery-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-lg font-bold tabular-nums text-foreground">
+                {summaryStats.withPhoto} / {summaryStats.count}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Laporan berfoto</p>
+            </div>
+          </div>
+        </div>
+
+        {/* FILTER & PRESET CARD */}
+        <CardBox className="animate-ui-enter p-5 space-y-4">
           {/* Preset & Rentang Tanggal */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-2">

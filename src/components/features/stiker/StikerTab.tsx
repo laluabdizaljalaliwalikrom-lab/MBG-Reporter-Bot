@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import StickerPreview from "@/components/StickerPreview";
@@ -128,33 +127,26 @@ export default function StikerTab({
     "h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors";
 
   return (
-    <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Stiker Ompreng" />
-
-      {/* Top Action Bar */}
-      <CardBox className="px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-lightprimary text-primary">
-            <Icon icon="solar:printer-linear" width={20} height={20} />
-          </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-foreground truncate">
-              Generator Label Stiker Ompreng MBG
-            </h3>
-            <p className="text-xs text-muted-foreground truncate">
-              {standaloneStikerTemplate === "grozziie"
-                ? `Thermal Roll ${standaloneGrozziieWidth}×${standaloneGrozziieHeight} mm (Bluetooth / USB)`
-                : `Lembar ${standaloneStikerPaperSize.toUpperCase()} · ${standaloneStikerCapacity} label per halaman`}
-            </p>
-          </div>
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Stiker Ompreng
+          </h2>
+          <p className="text-xs text-muted-foreground truncate mt-0.5">
+            {standaloneStikerTemplate === "grozziie"
+              ? `Thermal Roll ${standaloneGrozziieWidth}×${standaloneGrozziieHeight} mm (Bluetooth / USB)`
+              : `Lembar ${standaloneStikerPaperSize.toUpperCase()} · ${standaloneStikerCapacity} label per halaman`}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleDownloadStickerPNG}
             disabled={isDownloadingStickerPNG}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white px-3.5 text-xs font-medium text-success transition-colors disabled:opacity-50"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightsuccess hover:text-success px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
             title="Download lembar stiker sebagai gambar PNG resolusi tinggi"
           >
             <Icon
@@ -163,14 +155,14 @@ export default function StikerTab({
               height={15}
               className={isDownloadingStickerPNG ? "animate-spin" : ""}
             />
-            <span>{isDownloadingStickerPNG ? "Menyimpan PNG..." : "PNG"}</span>
+            <span>{isDownloadingStickerPNG ? "Menyimpan..." : "PNG"}</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadStickerPDF}
             disabled={isDownloadingStickerPDF}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-lighterror hover:bg-error hover:text-white px-3.5 text-xs font-medium text-error transition-colors disabled:opacity-50"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lighterror hover:text-error px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
             title="Download lembar stiker siap cetak sebagai dokumen PDF"
           >
             <Icon
@@ -179,7 +171,7 @@ export default function StikerTab({
               height={15}
               className={isDownloadingStickerPDF ? "animate-spin" : ""}
             />
-            <span>{isDownloadingStickerPDF ? "Menyimpan PDF..." : "PDF"}</span>
+            <span>{isDownloadingStickerPDF ? "Menyimpan..." : "PDF"}</span>
           </button>
 
           {standaloneStikerTemplate === "grozziie" && (
@@ -187,7 +179,7 @@ export default function StikerTab({
               type="button"
               onClick={handleDirectBluetoothPrint}
               disabled={isPrintingBle}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-secondary hover:bg-secondaryemphasis px-3.5 text-xs font-medium text-white transition-colors disabled:opacity-50"
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-secondary/30 bg-lightsecondary hover:bg-secondary hover:text-white px-3.5 text-xs font-semibold text-secondary transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
               title="Cetak langsung ke printer Grozziie via Bluetooth tanpa dialog"
             >
               <Icon
@@ -203,7 +195,7 @@ export default function StikerTab({
           <button
             type="button"
             onClick={handlePrintSticker}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-4 text-xs font-medium text-white transition-colors"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-4 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
             title="Cetak via browser atau Chrome Kiosk Mode"
           >
             <Icon icon="solar:printer-linear" width={15} height={15} />
@@ -214,10 +206,10 @@ export default function StikerTab({
             </span>
           </button>
         </div>
-      </CardBox>
+      </div>
 
       {/* 2-Column Responsive Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+      <div className="animate-ui-enter grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Left Column: Form Controls (5 Cols) */}
         <div className="xl:col-span-5 space-y-4">
           {/* 1. Template Selector Card */}

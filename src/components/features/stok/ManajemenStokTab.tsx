@@ -14,7 +14,6 @@ import {
   Save,
   Search,
 } from "lucide-react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
@@ -168,6 +167,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
 
   // Filters & search
   const [saldoSearch, setSaldoSearch] = useState("");
+  const [saldoStatusFilter, setSaldoStatusFilter] = useState<"all" | "kritis">("all");
   const [opnameSearch, setOpnameSearch] = useState("");
   const [ledgerItemFilter, setLedgerItemFilter] = useState("");
   const [ledgerSearch, setLedgerSearch] = useState("");
@@ -597,21 +597,101 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
     .join(", ");
 
   const filteredBalances = useMemo(() => {
-    if (!saldoSearch.trim()) return balances;
-    const q = saldoSearch.toLowerCase();
-    return balances.filter(
-      (b) =>
+    const q = saldoSearch.trim().toLowerCase();
+    return balances.filter((b) => {
+      if (saldoStatusFilter === "kritis" && Number(b.qty_saldo) > Number(b.min_stok || 5)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         b.nama_barang.toLowerCase().includes(q) ||
         (b.item_code || "").toLowerCase().includes(q)
-    );
-  }, [balances, saldoSearch]);
+      );
+    });
+  }, [balances, saldoSearch, saldoStatusFilter]);
 
   const lowStockCount = balances.filter((b) => Number(b.qty_saldo) <= Number(b.min_stok || 5)).length;
+  const safeStockCount = Math.max(0, balances.length - lowStockCount);
+
+  const activeFlatTab: "tersedia" | "opname" | "masuk" | "keluar" | "kartu" =
+    mainSubTab === "masuk"
+      ? "masuk"
+      : mainSubTab === "keluar"
+      ? "keluar"
+      : saldoSubTab;
+
+  const handleSelectFlatTab = (tab: "tersedia" | "opname" | "masuk" | "keluar" | "kartu") => {
+    if (tab === "masuk" || tab === "keluar") {
+      setMainSubTab(tab);
+    } else {
+      setMainSubTab("saldo");
+      setSaldoSubTab(tab);
+    }
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="print:hidden space-y-4">
-        <PageBreadCrumb pageTitle="Manajemen Stok Gudang" />
+    <div className="space-y-5">
+      <div className="print:hidden space-y-5">
+        {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+              Manajemen Stok Gudang
+            </h2>
+            <div className="inline-flex rounded-[7px] bg-muted p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setItemType("bahan_baku")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] transition-all duration-150 ${
+                  itemType === "bahan_baku"
+                    ? "bg-card text-primary shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon icon="solar:box-linear" width={14} height={14} />
+                <span>Bahan Baku</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setItemType("operasional")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] transition-all duration-150 ${
+                  itemType === "operasional"
+                    ? "bg-card text-primary shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon icon="solar:layers-linear" width={14} height={14} />
+                <span>Operasional</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {itemType === "operasional" && balances.length === 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={seedingOps}
+                startIcon={<Database className="w-3.5 h-3.5" />}
+                onClick={handleSeedOperasional}
+                className="h-10 sm:h-9"
+              >
+                {seedingOps ? "Mengimpor..." : "Import Master Operasional"}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
+              onClick={() => void fetchAll(true)}
+              className="h-10 sm:h-9"
+            >
+              Muat Ulang
+            </Button>
+          </div>
+        </div>
 
         {needsMigration && (
           <div className="rounded-[7px] border border-warning/30 bg-lightwarning p-3.5 flex items-start gap-3">
@@ -625,181 +705,173 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
           </div>
         )}
 
-        {/* 3 COMPACT PASTEL KPI CARDS (TailwindAdmin style) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+        {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Total Item {itemType === "bahan_baku" ? "Bahan" : "Ops"}
+              </span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+                <Icon icon="solar:box-linear" width={17} height={17} />
+              </span>
+            </div>
             <div>
-              <p className="text-[11px] font-medium text-primary">
-                Total Item ({itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})
-              </p>
-              <h4 className="text-lg font-semibold text-primary mt-0.5">
+              <p className="text-lg font-bold tabular-nums text-foreground">
                 {balances.length.toLocaleString("id-ID")}
-              </h4>
-            </div>
-            <Icon icon="solar:box-linear" width={26} height={26} className="text-primary opacity-80 shrink-0" />
-          </div>
-
-          <div
-            className={`rounded-[7px] px-4 py-3 flex items-center justify-between ${
-              lowStockCount > 0 ? "bg-lighterror" : "bg-lightsuccess"
-            }`}
-          >
-            <div>
-              <p className={`text-[11px] font-medium ${lowStockCount > 0 ? "text-error" : "text-success"}`}>
-                Stok Kosong / Kritis
               </p>
-              <h4 className={`text-lg font-semibold mt-0.5 ${lowStockCount > 0 ? "text-error" : "text-success"}`}>
-                {lowStockCount} Item
-              </h4>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Terdaftar di gudang</p>
             </div>
-            <Icon
-              icon={lowStockCount > 0 ? "solar:danger-triangle-linear" : "solar:check-circle-linear"}
-              width={26}
-              height={26}
-              className={`opacity-80 shrink-0 ${lowStockCount > 0 ? "text-error" : "text-success"}`}
-            />
           </div>
 
-          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Stok Aman</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+                <Icon icon="solar:check-circle-linear" width={17} height={17} />
+              </span>
+            </div>
             <div>
-              <p className="text-[11px] font-medium text-secondary">Riwayat Mutasi Tercatat</p>
-              <h4 className="text-lg font-semibold text-secondary mt-0.5">
+              <p className="text-lg font-bold tabular-nums text-success">
+                {safeStockCount.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Di atas batas minimum</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Kosong / Kritis</span>
+              <span
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-[7px] shrink-0 ${
+                  lowStockCount > 0 ? "bg-lighterror text-error" : "bg-lightsuccess text-success"
+                }`}
+              >
+                <Icon
+                  icon={lowStockCount > 0 ? "solar:danger-triangle-linear" : "solar:shield-check-linear"}
+                  width={17}
+                  height={17}
+                />
+              </span>
+            </div>
+            <div>
+              <p className={`text-lg font-bold tabular-nums ${lowStockCount > 0 ? "text-error" : "text-success"}`}>
+                {lowStockCount.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Perlu restock / cek fisik</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Mutasi Periode</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+                <Icon icon="solar:clipboard-list-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-lg font-bold tabular-nums text-foreground">
                 {filteredLedgerByType.length.toLocaleString("id-ID")}
-              </h4>
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Catatan keluar-masuk</p>
             </div>
-            <Icon icon="solar:clipboard-list-linear" width={26} height={26} className="text-secondary opacity-80 shrink-0" />
           </div>
         </div>
 
-        {/* UNIFIED NAVIGATION BAR: CATEGORY (LEFT) + SUBTABS (RIGHT) */}
-        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-md bg-muted p-1">
+        {/* 1-LEVEL FLAT UNDERLINE TAB BAR (NO 3-LEVEL NESTING!) */}
+        <div className="border-b border-border flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {[
+            { id: "tersedia" as const, label: "Saldo Stok", icon: "solar:layers-minimalistic-linear", count: balances.length },
+            { id: "opname" as const, label: "Opname Fisik", icon: "solar:checklist-minimalistic-linear" },
+            { id: "masuk" as const, label: "Stok Masuk", icon: "solar:arrow-left-down-linear" },
+            { id: "keluar" as const, label: "Stok Keluar", icon: "solar:arrow-right-up-linear" },
+            { id: "kartu" as const, label: "Kartu & Mutasi", icon: "solar:document-text-linear", count: filteredLedgerByType.length },
+          ].map((tab) => {
+            const active = activeFlatTab === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setItemType("bahan_baku")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-                  itemType === "bahan_baku"
-                    ? "bg-primary text-white"
-                    : "text-muted-foreground hover:text-foreground"
+                onClick={() => handleSelectFlatTab(tab.id)}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+                  active
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
                 }`}
               >
-                <Icon icon="solar:box-linear" width={15} height={15} />
-                <span>Bahan Baku</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setItemType("operasional")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-                  itemType === "operasional"
-                    ? "bg-primary text-white"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Icon icon="solar:layers-linear" width={15} height={15} />
-                <span>Operasional</span>
-              </button>
-            </div>
-
-            {itemType === "operasional" && balances.length === 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={seedingOps}
-                startIcon={<Database className="w-3.5 h-3.5" />}
-                onClick={handleSeedOperasional}
-              >
-                {seedingOps ? "Mengimpor..." : "Import Master Operasional"}
-              </Button>
-            )}
-          </div>
-
-          <div className="inline-flex flex-wrap items-center gap-1.5">
-            {[
-              { id: "saldo", label: "Saldo Aktif", icon: "solar:layers-minimalistic-linear" },
-              { id: "masuk", label: "Stok Masuk", icon: "solar:arrow-left-down-linear" },
-              { id: "keluar", label: "Stok Keluar", icon: "solar:arrow-right-up-linear" },
-            ].map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setMainSubTab(st.id as typeof mainSubTab)}
-                className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
-                  mainSubTab === st.id
-                    ? "bg-lightprimary text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <Icon icon={st.icon} width={15} height={15} />
-                <span>{st.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* ════════════════════════════════════════════════════════════════ */}
-        {/* SUBTAB 1: SALDO AKTIF                                           */}
-        {/* ════════════════════════════════════════════════════════════════ */}
-        {mainSubTab === "saldo" && (
-          <ComponentCard
-            title={`Saldo Aktif (${itemType === "bahan_baku" ? "Bahan Baku" : "Operasional"})`}
-            desc="Pantau stok tersedia, catat penyesuaian fisik (opname), atau cetak kartu stok."
-            actions={
-              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
-                {[
-                  { id: "tersedia", label: "Stok Tersedia" },
-                  { id: "opname", label: "Penyesuaian Fisik (Opname)" },
-                  { id: "kartu", label: "Kartu & Mutasi Stok" },
-                ].map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSaldoSubTab(s.id as typeof saldoSubTab)}
-                    className={`px-3 py-1.5 rounded-md transition-colors ${
-                      saldoSubTab === s.id
-                        ? "bg-primary text-white"
-                        : "text-gray-500"
+                <Icon icon={tab.icon} width={16} height={16} />
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+                      active ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
                     }`}
                   >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            }
-          >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* SUBTAB 1: SALDO AKTIF / OPNAME / KARTU (DIRECT CONTENT)         */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainSubTab === "saldo" && (
+          <div className="animate-ui-enter rounded-[7px] border border-border bg-card p-5 space-y-4">
             {saldoSubTab === "tersedia" && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="relative w-full sm:w-72">
-                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={saldoSearch}
-                      onChange={(e) => setSaldoSearch(e.target.value)}
-                      placeholder={
-                        itemType === "bahan_baku"
-                          ? "Cari nama atau kode bahan baku..."
-                          : "Cari nama barang..."
-                      }
-                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none focus:border-primary"
-                    />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 flex-1">
+                    <div className="relative w-full sm:w-72">
+                      <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={saldoSearch}
+                        onChange={(e) => setSaldoSearch(e.target.value)}
+                        placeholder={
+                          itemType === "bahan_baku"
+                            ? "Cari nama atau kode bahan baku..."
+                            : "Cari nama barang..."
+                        }
+                        className="h-10 sm:h-9 w-full pl-9 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      />
+                    </div>
+                    <div className="inline-flex rounded-[7px] bg-muted p-0.5 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setSaldoStatusFilter("all")}
+                        className={`px-3 py-1.5 rounded-[5px] transition-all duration-150 ${
+                          saldoStatusFilter === "all"
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Semua ({balances.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSaldoStatusFilter("kritis")}
+                        className={`px-3 py-1.5 rounded-[5px] transition-all duration-150 ${
+                          saldoStatusFilter === "kritis"
+                            ? "bg-card text-error shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Kritis ({lowStockCount})
+                      </button>
+                    </div>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
-                    onClick={() => void fetchAll(true)}
-                  >
-                    Refresh
-                  </Button>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    Menampilkan <strong className="text-foreground">{filteredBalances.length}</strong> item
+                  </span>
                 </div>
 
                 <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
+                      <tr className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         <th className="px-4 py-3">Kode</th>
                         <th className="px-4 py-3">
                           {itemType === "bahan_baku" ? "Nama Bahan Baku" : "Nama Barang"}
@@ -816,8 +888,8 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                     <tbody className="divide-y divide-border">
                       {filteredBalances.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-10 text-center text-gray-500">
-                            Belum ada data stok pada kategori ini.
+                          <td colSpan={6} className="py-10 text-center text-muted-foreground">
+                            Belum ada data stok pada filter ini.
                           </td>
                         </tr>
                       ) : (
@@ -828,21 +900,21 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                             keluar: 0,
                           };
                           return (
-                            <tr key={b.id} className="hover:bg-lightprimary/40">
-                              <td className="px-4 py-3 font-mono text-gray-500">
+                            <tr key={b.id} className="hover:bg-lightprimary/25 transition-colors">
+                              <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground">
                                 {b.item_code || `STK-${String(idx + 1).padStart(3, "0")}`}
                               </td>
                               <td className="px-4 py-3 font-semibold text-foreground">
                                 {b.nama_barang}
                               </td>
                               {itemType === "operasional" && (
-                                <td className="px-4 py-3 text-center font-mono">
-                                  <span className="text-success-600">+{io.masuk}</span>
+                                <td className="px-4 py-3 text-center tabular-nums">
+                                  <span className="text-success font-medium">+{io.masuk}</span>
                                   {" / "}
-                                  <span className="text-error-600">-{io.keluar}</span>
+                                  <span className="text-error font-medium">-{io.keluar}</span>
                                 </td>
                               )}
-                              <td className="px-4 py-3 text-right font-mono font-bold text-foreground">
+                              <td className="px-4 py-3 text-right tabular-nums font-bold text-foreground">
                                 {Number(b.qty_saldo).toLocaleString("id-ID")}
                                 {itemType === "operasional" ? ` ${b.satuan}` : ""}
                               </td>
@@ -853,7 +925,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                               )}
                               {itemType === "bahan_baku" && (
                                 <td className="px-4 py-3 text-center">
-                                  <Badge color={isCritical ? "error" : "success"}>
+                                  <Badge color={isCritical ? "error" : "success"} className="text-[11px]">
                                     {isCritical ? "KOSONG / KRITIS" : "TERSEDIA"}
                                   </Badge>
                                 </td>
@@ -1231,7 +1303,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                 )}
               </div>
             )}
-          </ComponentCard>
+          </div>
         )}
 
         {/* ════════════════════════════════════════════════════════════════ */}

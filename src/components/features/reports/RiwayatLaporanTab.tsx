@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import type { Report } from "@/types/report";
@@ -116,75 +115,94 @@ export default function RiwayatLaporanTab({
     status === "Draft" ? "warning" : status === "Approved" ? "primary" : "success";
 
   return (
-    <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Riwayat Laporan" />
-
-      {/* COMPACT PASTEL KPI STRIP */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-primary">Total Laporan</p>
-            <h4 className="text-lg font-semibold text-primary mt-0.5">
-              {stats.total.toLocaleString("id-ID")}
-            </h4>
-          </div>
-          <Icon icon="solar:documents-linear" width={26} height={26} className="text-primary opacity-80" />
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Riwayat Laporan
+          </h2>
         </div>
 
-        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-success">Terkirim (Sent)</p>
-            <h4 className="text-lg font-semibold text-success mt-0.5">
-              {stats.sent.toLocaleString("id-ID")}
-            </h4>
-          </div>
-          <Icon icon="solar:check-circle-linear" width={26} height={26} className="text-success opacity-80" />
-        </div>
-
-        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-warning">Draft Tersimpan</p>
-            <h4 className="text-lg font-semibold text-warning mt-0.5">
-              {stats.draft.toLocaleString("id-ID")}
-            </h4>
-          </div>
-          <Icon icon="solar:clock-circle-linear" width={26} height={26} className="text-warning opacity-80" />
-        </div>
-
-        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-secondary">Akumulasi Penerima</p>
-            <h4 className="text-lg font-semibold text-secondary mt-0.5">
-              {stats.totalPortions.toLocaleString("id-ID")}
-            </h4>
-          </div>
-          <Icon icon="solar:users-group-rounded-linear" width={26} height={26} className="text-secondary opacity-80" />
-        </div>
-      </div>
-
-      {/* MAIN REPORTS CARD */}
-      <CardBox className="p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
-          <div>
-            <h5 className="text-base font-semibold text-foreground">
-              Daftar Riwayat Laporan
-            </h5>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Kelola poster, caption WhatsApp, stiker ompreng, atau revisi laporan distribusi harian.
-            </p>
-          </div>
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onAddNewReport}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-4 text-xs font-medium text-white transition-colors"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-4 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
           >
             <Icon icon="solar:add-circle-linear" width={16} height={16} />
             <span>Buat Laporan Baru</span>
           </button>
         </div>
+      </div>
 
+      {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Total Laporan</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+              <Icon icon="solar:documents-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">
+              {stats.total.toLocaleString("id-ID")}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Laporan tersimpan</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Terkirim (Sent)</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+              <Icon icon="solar:check-circle-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-success">
+              {stats.sent.toLocaleString("id-ID")}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Sudah dipublikasikan</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Draft Tersimpan</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+              <Icon icon="solar:clock-circle-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-warning">
+              {stats.draft.toLocaleString("id-ID")}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Belum disetujui</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Akumulasi Penerima</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsecondary text-secondary shrink-0">
+              <Icon icon="solar:users-group-rounded-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">
+              {stats.totalPortions.toLocaleString("id-ID")}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Total porsi terlapor</p>
+          </div>
+        </div>
+      </div>
+
+      {/* MAIN REPORTS CARD */}
+      <CardBox className="animate-ui-enter p-5 space-y-4">
         {/* FILTER & VIEW TOOLBAR */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-border">
           {/* Status Filter Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
             {statusTabs.map((tab) => {

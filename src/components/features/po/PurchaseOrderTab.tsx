@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Icon } from "@iconify/react";
 import {
   Plus,
   Trash2,
@@ -12,13 +13,11 @@ import {
   ShoppingCart,
   Eye,
   ChevronDown,
-  Edit,
   Sparkles,
   ArrowLeft,
   ClipboardCheck,
   X,
 } from "lucide-react";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import Button from "@/components/ui/button/Button";
@@ -654,90 +653,37 @@ export default function PurchaseOrderTab({
   // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Preorder Bahan (PO)" />
-
-      {/* Compact Pastel KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-primary">Total Nota PO</p>
-            <h4 className="text-lg font-semibold text-primary mt-0.5">{periodOrders.length}</h4>
-          </div>
-          <ClipboardCheck className="w-5 h-5 text-primary opacity-75" />
-        </div>
-        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-secondary">Total Belanja</p>
-            <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
-              {formatRupiah(totalNilaiOrders)}
-            </h4>
-          </div>
-          <Sparkles className="w-5 h-5 text-secondary opacity-75 shrink-0" />
-        </div>
-        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-success">Ordered / Diterima</p>
-            <h4 className="text-lg font-semibold text-success mt-0.5">
-              {periodOrders.filter((p) => p.status === "ORDERED" || p.status === "RECEIVED").length}
-            </h4>
-          </div>
-          <Printer className="w-5 h-5 text-success opacity-75" />
-        </div>
-        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-warning">Draft PO</p>
-            <h4 className="text-lg font-semibold text-warning mt-0.5">
-              {periodOrders.filter((p) => !p.status || p.status === "DRAFT").length}
-            </h4>
-          </div>
-          <Edit className="w-5 h-5 text-warning opacity-75" />
-        </div>
-      </div>
-
-      {/* Unified Toolbar & Navigation */}
-      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex rounded-md bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => setActiveView("list")}
-            className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-              activeView === "list"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Daftar PO ({periodOrders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView("editor")}
-            className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-              activeView === "editor"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {editingPoId ? "Edit PO" : "Buat PO Baru"}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Preorder Bahan (PO)
+          </h2>
           {activePeriod && (
-            <span className="hidden sm:inline-flex items-center rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
+            <span className="inline-flex items-center rounded-full bg-lightprimary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
               {activePeriod.name}
             </span>
           )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {activeView === "list" ? (
-            <Button variant="primary" size="sm" startIcon={<Plus size={14} />} onClick={handleOpenNewPo}>
+            <Button
+              variant="primary"
+              size="sm"
+              startIcon={<Icon icon="solar:add-circle-linear" width={16} height={16} />}
+              onClick={handleOpenNewPo}
+              className="h-10 sm:h-9"
+            >
               Buat PO Baru
             </Button>
           ) : (
             <>
-              <Button variant="outline" size="sm" startIcon={<ClipboardCheck size={14} />} onClick={() => setShowReceiptModal(true)}>
+              <Button variant="outline" size="sm" startIcon={<ClipboardCheck size={14} />} onClick={() => setShowReceiptModal(true)} className="h-10 sm:h-9">
                 Form Penerimaan
               </Button>
-              <Button variant="outline" size="sm" startIcon={<Eye size={14} />} onClick={() => setShowPreviewModal(true)}>
+              <Button variant="outline" size="sm" startIcon={<Eye size={14} />} onClick={() => setShowPreviewModal(true)} className="h-10 sm:h-9">
                 Pratinjau Nota
               </Button>
               <Button
@@ -746,6 +692,7 @@ export default function PurchaseOrderTab({
                 startIcon={<Save size={14} />}
                 disabled={isSavingPo}
                 onClick={() => handleSavePO()}
+                className="h-10 sm:h-9"
               >
                 {isSavingPo ? "Menyimpan..." : "Simpan PO"}
               </Button>
@@ -754,124 +701,241 @@ export default function PurchaseOrderTab({
         </div>
       </div>
 
+      {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Total Nota PO</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+              <Icon icon="solar:clipboard-list-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">{periodOrders.length}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Periode aktif</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Total Nilai PO</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsecondary text-secondary shrink-0">
+              <Icon icon="solar:wallet-money-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-base sm:text-lg font-bold tabular-nums text-foreground truncate">
+              {formatRupiah(totalNilaiOrders)}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Sesuai filter aktif</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Ordered / Diterima</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+              <Icon icon="solar:check-circle-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-success">
+              {periodOrders.filter((p) => p.status === "ORDERED" || p.status === "RECEIVED").length}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Sudah diproses</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Draft PO</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+              <Icon icon="solar:pen-2-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-warning">
+              {periodOrders.filter((p) => !p.status || p.status === "DRAFT").length}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Menunggu finalisasi</p>
+          </div>
+        </div>
+      </div>
+
+      {/* CLEAN UNDERLINE TAB NAVIGATION */}
+      <div className="border-b border-border flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setActiveView("list")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            activeView === "list"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:list-linear" width={16} height={16} />
+          <span>Daftar PO</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+              activeView === "list" ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {periodOrders.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView("editor")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            activeView === "editor"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:document-add-linear" width={16} height={16} />
+          <span>{editingPoId ? "Edit PO" : "Editor PO Baru"}</span>
+        </button>
+      </div>
+
       {/* ─── VIEW 1: DAFTAR PO ──────────────────────────────────────────────── */}
       {activeView === "list" && (
-        <ComponentCard
-          title="Daftar Nota Pesanan (Purchase Order)"
-          desc="Kelola seluruh PO bahan baku SPPG"
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="animate-ui-enter rounded-[7px] border border-border bg-card overflow-hidden">
+          {/* Toolbar Filter Ringkas */}
+          <div className="p-4 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchPoQuery}
                   onChange={(e) => setSearchPoQuery(e.target.value)}
-                  placeholder="Cari nomor PO / supplier..."
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-border text-xs"
+                  placeholder="Cari nomor PO atau supplier..."
+                  className="h-10 sm:h-9 w-full pl-9 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
                 />
               </div>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-border text-xs"
-              >
-                <option value="ALL">Semua Status</option>
-                <option value="DRAFT">DRAFT</option>
-                <option value="ORDERED">ORDERED</option>
-                <option value="RECEIVED">RECEIVED</option>
-                <option value="CANCELLED">CANCELLED</option>
-              </select>
-              <Button variant="outline" size="sm" onClick={fetchOrders}>
-                <RefreshCw size={13} className={loadingOrders ? "animate-spin" : ""} />
-              </Button>
+
+              {/* Status Filter Pills */}
+              <div className="inline-flex flex-wrap rounded-[7px] bg-muted p-0.5 text-xs font-semibold">
+                {[
+                  { id: "ALL", label: "Semua" },
+                  { id: "DRAFT", label: "Draft" },
+                  { id: "ORDERED", label: "Ordered" },
+                  { id: "RECEIVED", label: "Received" },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStatusFilter(st.id)}
+                    className={`px-3 py-1.5 rounded-[5px] transition-all duration-150 ${
+                      statusFilter === st.id
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          }
-        >
-          <div className="overflow-hidden rounded-[7px] border border-border">
-            <div className="max-w-full overflow-x-auto">
-              <Table className="text-xs text-left">
-                <TableHeader className="border-b border-border bg-muted/40">
-                  <TableRow>
-                    <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground">Nomor PO</TableCell>
-                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground">Tanggal</TableCell>
-                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground">Supplier</TableCell>
-                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground text-right">Item</TableCell>
-                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground text-right">Total Nilai</TableCell>
-                    <TableCell isHeader className="px-3 py-2.5 text-xs font-semibold text-foreground text-center">Status</TableCell>
-                    <TableCell isHeader className="px-4 py-2.5 text-xs font-semibold text-foreground text-right">Aksi</TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-border">
-                  {filteredOrders.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                        Belum ada Nota Pesanan. Klik &quot;Buat PO Baru&quot; atau tarik dari Menu Planner.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredOrders.map((po) => (
-                      <TableRow key={po.id} className="hover:bg-lightprimary/40 transition-colors">
-                        <TableCell className="px-4 py-3 font-semibold text-foreground">{po.nomor_po}</TableCell>
-                        <TableCell className="px-3 py-3 font-mono text-muted-foreground">{po.tanggal_po}</TableCell>
-                        <TableCell className="px-3 py-3 font-medium text-foreground">{po.kepada}</TableCell>
-                        <TableCell className="px-3 py-3 text-right font-mono">{po.items?.length || 0}</TableCell>
-                        <TableCell className="px-3 py-3 text-right font-semibold font-mono text-foreground">{formatRupiah(po.total || 0)}</TableCell>
-                        <TableCell className="px-3 py-3 text-center">
-                          <Badge variant="solid" color={STATUS_BADGE[po.status || "DRAFT"] || "warning"} className="text-[11px] px-2.5 py-0.5">
-                            {po.status || "DRAFT"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleEditPo(po)}
-                              title="Edit PO"
-                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lightprimary text-primary hover:bg-primary hover:text-white transition-colors"
-                            >
-                              <Edit size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleEditPo(po);
-                                setShowPreviewModal(true);
-                              }}
-                              title="Cetak Nota PO"
-                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lightsuccess text-success hover:bg-success hover:text-white transition-colors"
-                            >
-                              <Printer size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleEditPo(po);
-                                setShowReceiptModal(true);
-                              }}
-                              title="Cetak Form Penerimaan (LPBP)"
-                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lightwarning text-warning hover:bg-warning hover:text-white transition-colors"
-                            >
-                              <ClipboardCheck size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => po.id && handleDeletePO(po.id)}
-                              title="Hapus PO"
-                              className="flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error hover:bg-error hover:text-white transition-colors"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+
+            <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0">
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                Menampilkan <strong className="text-foreground">{filteredOrders.length}</strong> nota
+              </span>
+              <button
+                type="button"
+                onClick={fetchOrders}
+                title="Muat ulang daftar PO"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-border bg-background text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
+              >
+                <RefreshCw size={14} className={loadingOrders ? "animate-spin" : ""} />
+              </button>
             </div>
           </div>
-        </ComponentCard>
+
+          <div className="max-w-full overflow-x-auto">
+            <Table className="text-xs text-left">
+              <TableHeader className="border-b border-border bg-muted/50">
+                <TableRow>
+                  <TableCell isHeader className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Nomor PO &amp; Tanggal</TableCell>
+                  <TableCell isHeader className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Supplier</TableCell>
+                  <TableCell isHeader className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground text-right">Item</TableCell>
+                  <TableCell isHeader className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground text-right">Total Nilai</TableCell>
+                  <TableCell isHeader className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground text-center">Status</TableCell>
+                  <TableCell isHeader className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground text-right">Aksi</TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-border">
+                {filteredOrders.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                      Belum ada Nota Pesanan pada filter ini. Klik <strong>Buat PO Baru</strong> atau tarik dari Menu Planner.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredOrders.map((po) => (
+                    <TableRow key={po.id} className="hover:bg-lightprimary/25 transition-colors">
+                      <TableCell className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-semibold text-foreground">{po.nomor_po}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground mt-0.5">{po.tanggal_po}</p>
+                      </TableCell>
+                      <TableCell className="px-3.5 py-3 font-medium text-foreground">{po.kepada}</TableCell>
+                      <TableCell className="px-3.5 py-3 text-right tabular-nums text-muted-foreground">{po.items?.length || 0}</TableCell>
+                      <TableCell className="px-3.5 py-3 text-right font-bold tabular-nums text-foreground whitespace-nowrap">{formatRupiah(po.total || 0)}</TableCell>
+                      <TableCell className="px-3.5 py-3 text-center">
+                        <Badge variant="solid" color={STATUS_BADGE[po.status || "DRAFT"] || "warning"} className="text-[11px] px-2.5 py-0.5">
+                          {po.status || "DRAFT"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleEditPo(po)}
+                            title="Edit PO"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.96]"
+                          >
+                            <Icon icon="solar:pen-2-linear" width={16} height={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleEditPo(po);
+                              setShowPreviewModal(true);
+                            }}
+                            title="Cetak Nota PO"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightsuccess hover:text-success transition-all duration-150 active:scale-[0.96]"
+                          >
+                            <Icon icon="solar:printer-linear" width={16} height={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleEditPo(po);
+                              setShowReceiptModal(true);
+                            }}
+                            title="Cetak Form Penerimaan (LPBP)"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightwarning hover:text-warning transition-all duration-150 active:scale-[0.96]"
+                          >
+                            <Icon icon="solar:clipboard-check-linear" width={16} height={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => po.id && handleDeletePO(po.id)}
+                            title="Hapus PO"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-all duration-150 active:scale-[0.96]"
+                          >
+                            <Icon icon="solar:trash-bin-trash-linear" width={16} height={16} />
+                          </button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
       )}
 
       {/* ─── VIEW 2: FORM BUAT / EDIT PO (SIMPEL & USER FRIENDLY) ───────────── */}

@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { Icon } from "@iconify/react";
 import {
-  ChefHat,
   Plus,
   Search,
   Trash2,
   Copy,
-  Calendar,
   Save,
   ShoppingCart,
   Bookmark,
@@ -19,12 +18,9 @@ import {
   SlidersHorizontal,
   ArrowLeftRight,
   CalendarOff,
-  Utensils,
   Calculator,
-  FileSpreadsheet,
   X,
 } from "lucide-react";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import Button from "@/components/ui/button/Button";
@@ -1074,13 +1070,13 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
   // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Toast Notification */}
       {toast && (
         <div
           className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-[7px] shadow-lg text-sm font-semibold text-white flex items-center gap-2 ${
             toast.type === "success"
-              ? "bg-emerald-600"
+              ? "bg-success"
               : toast.type === "error"
                 ? "bg-error"
                 : "bg-primary"
@@ -1090,116 +1086,39 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
         </div>
       )}
 
-      {/* Breadcrumb */}
-      <PageBreadcrumb pageTitle="Menu Planner" />
-
-      {/* Compact Pastel KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-secondary">Target Porsi Kecil</p>
-            <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
-              {targetPorsiKecil.toLocaleString("id-ID")}{" "}
-              <span className="text-[11px] font-normal opacity-80">
-                / {formatRupiah(periodConfig.price_portion_kecil)}
-              </span>
-            </h4>
-          </div>
-          <Utensils size={20} className="text-secondary opacity-70 shrink-0" />
-        </div>
-        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-success">Target Porsi Besar</p>
-            <h4 className="text-base font-semibold text-success mt-0.5 truncate">
-              {targetPorsiBesar.toLocaleString("id-ID")}{" "}
-              <span className="text-[11px] font-normal opacity-80">
-                / {formatRupiah(periodConfig.price_portion_besar)}
-              </span>
-            </h4>
-          </div>
-          <ChefHat size={20} className="text-success opacity-70 shrink-0" />
-        </div>
-        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-primary">Menu Terjadwal</p>
-            <h4 className="text-base font-semibold text-primary mt-0.5">
-              {filteredMenus.length} Hari
-            </h4>
-          </div>
-          <Calendar size={20} className="text-primary opacity-70 shrink-0" />
-        </div>
-        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-warning">Template Tersimpan</p>
-            <h4 className="text-base font-semibold text-warning mt-0.5">
-              {templates.length} Menu
-            </h4>
-          </div>
-          <Bookmark size={20} className="text-warning opacity-70 shrink-0" />
-        </div>
-      </div>
-
-      {/* Unified Navigation & Action Bar */}
-      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-md bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("calendar")}
-            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-              activeTab === "calendar"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Calendar size={13} /> Kalender
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("editor")}
-            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-              activeTab === "editor"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Utensils size={13} /> Penyusun Menu
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("compliance")}
-            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-              activeTab === "compliance"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <FileSpreadsheet size={13} /> Rekap &amp; Template
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Menu Planner
+          </h2>
           {activePeriod && (
-            <span className="hidden sm:inline-flex items-center rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
+            <span className="inline-flex items-center rounded-full bg-lightprimary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
               {activePeriod.name}
             </span>
           )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             variant="outline"
             size="sm"
-            startIcon={<SlidersHorizontal size={13} />}
+            startIcon={<SlidersHorizontal size={14} />}
             onClick={() => setShowConfigModal(true)}
+            className="h-10 sm:h-9"
           >
             Target &amp; Pagu
           </Button>
           <Button
             variant="outline"
             size="sm"
-            startIcon={<ArrowLeftRight size={13} />}
+            startIcon={<ArrowLeftRight size={14} />}
             onClick={() => {
               setTransferSourceDate(calendarDates[0] || formTanggal);
               setTransferTargetDate(calendarDates[1] || formTanggal);
               setShowTransferModal(true);
             }}
+            className="h-10 sm:h-9"
           >
             Salin / Tukar
           </Button>
@@ -1207,26 +1126,157 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
             type="button"
             onClick={fetchAll}
             title="Muat Ulang"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+            className="inline-flex h-10 sm:h-9 w-10 sm:w-9 items-center justify-center rounded-[7px] border border-border bg-card text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           </button>
+          <Button
+            variant="primary"
+            size="sm"
+            startIcon={<Icon icon="solar:add-circle-linear" width={16} height={16} />}
+            onClick={() => setActiveTab("editor")}
+            className="h-10 sm:h-9"
+          >
+            Susun Menu
+          </Button>
         </div>
+      </div>
+
+      {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Target Porsi Kecil</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsecondary text-secondary shrink-0">
+              <Icon icon="solar:cup-hot-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">
+              {targetPorsiKecil.toLocaleString("id-ID")}
+            </p>
+            <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+              Pagu {formatRupiah(periodConfig.price_portion_kecil)} / porsi
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Target Porsi Besar</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+              <Icon icon="solar:chef-hat-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-success">
+              {targetPorsiBesar.toLocaleString("id-ID")}
+            </p>
+            <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+              Pagu {formatRupiah(periodConfig.price_portion_besar)} / porsi
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Menu Terjadwal</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+              <Icon icon="solar:calendar-mark-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">
+              {filteredMenus.length} Hari
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Pada periode aktif</p>
+          </div>
+        </div>
+
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Template Menu</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+              <Icon icon="solar:bookmark-linear" width={17} height={17} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">
+              {templates.length} Menu
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Siap pakai ulang</p>
+          </div>
+        </div>
+      </div>
+
+      {/* CLEAN UNDERLINE TAB NAVIGATION */}
+      <div className="border-b border-border flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setActiveTab("calendar")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            activeTab === "calendar"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:calendar-linear" width={16} height={16} />
+          <span>Kalender</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+              activeTab === "calendar" ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {filteredMenus.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("editor")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            activeTab === "editor"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:chef-hat-linear" width={16} height={16} />
+          <span>Penyusun Menu</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("compliance")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            activeTab === "compliance"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:document-text-linear" width={16} height={16} />
+          <span>Rekap &amp; Template</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+              activeTab === "compliance" ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {templates.length}
+          </span>
+        </button>
       </div>
 
       {/* ─── TAB 1: KALENDER PERIODE (FOKUS HARI KERJA SENIN-JUMAT) ────────── */}
       {activeTab === "calendar" && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-500">
+        <div className="animate-ui-enter space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
               {showWeekends ? "Menampilkan seluruh hari (Senin–Minggu)" : "Menampilkan Hari Kerja Operasional (Senin–Jumat)"}
             </span>
             <button
               type="button"
               onClick={() => setShowWeekends((v) => !v)}
-              className="px-3 py-1.5 rounded-[7px] border border-border bg-card text-xs font-bold text-muted-foreground hover:bg-lightprimary/40"
+              className="inline-flex h-8 items-center gap-1.5 px-3 rounded-[7px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
             >
-              {showWeekends ? "Sembunyikan Akhir Pekan" : "Tampilkan Sabtu–Minggu"}
+              <Icon icon="solar:calendar-date-linear" width={14} height={14} />
+              <span>{showWeekends ? "Sembunyikan Akhir Pekan" : "Tampilkan Sabtu–Minggu"}</span>
             </button>
           </div>
 

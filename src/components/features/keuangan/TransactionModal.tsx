@@ -55,17 +55,19 @@ export default function TransactionModal({
       : "KELUAR"
   );
 
+  // Only sync initial flowMode when the modal opens (not on every field edit!)
   useEffect(() => {
     if (!open) return;
     const nextMode: "KELUAR" | "MASUK" | "MUTASI" =
       form.buku_pembantu === "mutasi_kas"
         ? "MUTASI"
-        : Number(form.debet) > 0
+        : Number(form.debet) > 0 || form.buku_pembantu === "banper"
         ? "MASUK"
         : "KELUAR";
     const t = setTimeout(() => setFlowMode(nextMode), 0);
     return () => clearTimeout(t);
-  }, [open, form.buku_pembantu, form.debet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open || !mounted) return;

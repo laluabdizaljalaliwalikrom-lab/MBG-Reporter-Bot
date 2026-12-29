@@ -16,7 +16,6 @@ import {
   UserCheck,
   Wallet,
 } from "lucide-react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
@@ -134,8 +133,8 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
   // Top-level Dapur Online /operations tabs
   const [mainTab, setMainTab] = useState<"belanja" | "gaji" | "laporan">("belanja");
 
-  // Belanja Barang subtabs
-  const [belanjaSubTab, setBelanjaSubTab] = useState<"buat" | "daftar">("buat");
+  // Belanja Barang subtabs (default to daftar so list is immediately visible)
+  const [belanjaSubTab, setBelanjaSubTab] = useState<"buat" | "daftar">("daftar");
   const [daftarFilter, setDaftarFilter] = useState<"draft" | "bku">("draft");
   const [poSearch, setPoSearch] = useState("");
   const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
@@ -605,107 +604,157 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
     .filter(Boolean)
     .join(", ");
 
+  const activeFlatOpsTab: "daftar" | "buat" | "gaji" | "laporan" =
+    mainTab === "gaji"
+      ? "gaji"
+      : mainTab === "laporan"
+      ? "laporan"
+      : belanjaSubTab;
+
+  const handleSelectFlatOpsTab = (tab: "daftar" | "buat" | "gaji" | "laporan") => {
+    if (tab === "daftar" || tab === "buat") {
+      setMainTab("belanja");
+      setBelanjaSubTab(tab);
+    } else {
+      setMainTab(tab);
+    }
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="print:hidden space-y-4">
-        <PageBreadCrumb pageTitle="Pengeluaran Operasional" />
-
-        {/* 4 COMPACT PASTEL KPI CARDS (TailwindAdmin style) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-medium text-primary">Nota Operasional</p>
-              <h4 className="text-lg font-semibold text-primary mt-0.5">{opsPos.length} Nota</h4>
-            </div>
-            <Icon icon="solar:cart-large-minimalistic-linear" width={24} height={24} className="text-primary opacity-80 shrink-0" />
+    <div className="space-y-5">
+      <div className="print:hidden space-y-5">
+        {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+              Pengeluaran Operasional
+            </h2>
+            {activePeriod && (
+              <span className="inline-flex items-center rounded-full bg-lightprimary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                {activePeriod.name}
+              </span>
+            )}
           </div>
 
-          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-secondary">Belanja Barang</p>
-              <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
-                {formatRupiah(reportSummary.barang)}
-              </h4>
-            </div>
-            <Icon icon="solar:bag-4-linear" width={24} height={24} className="text-secondary opacity-80 shrink-0" />
-          </div>
-
-          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-success">Beban Gaji Relawan</p>
-              <h4 className="text-base font-semibold text-success mt-0.5 truncate">
-                {formatRupiah(reportSummary.gaji)}
-              </h4>
-            </div>
-            <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-success opacity-80 shrink-0" />
-          </div>
-
-          <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-warning">Total Pengeluaran</p>
-              <h4 className="text-base font-semibold text-warning mt-0.5 truncate">
-                {formatRupiah(reportSummary.total)}
-              </h4>
-            </div>
-            <Icon icon="solar:wallet-money-linear" width={24} height={24} className="text-warning opacity-80 shrink-0" />
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
+              onClick={() => void loadAll()}
+              className="h-10 sm:h-9"
+            >
+              Muat Ulang
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              startIcon={<Icon icon="solar:add-circle-linear" width={16} height={16} />}
+              onClick={() => handleSelectFlatOpsTab("buat")}
+              className="h-10 sm:h-9"
+            >
+              Buat Nota Ops
+            </Button>
           </div>
         </div>
 
-        {/* UNIFIED NAVIGATION BAR */}
-        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap gap-1 rounded-md bg-muted p-1">
-            {[
-              { id: "belanja", label: "Belanja Barang", icon: "solar:cart-large-minimalistic-linear" },
-              { id: "gaji", label: "Gaji Relawan", icon: "solar:users-group-rounded-linear" },
-              { id: "laporan", label: "Laporan Biaya", icon: "solar:document-text-linear" },
-            ].map((t) => (
+        {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Nota Operasional</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+                <Icon icon="solar:cart-large-minimalistic-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-lg font-bold tabular-nums text-foreground">{opsPos.length} Nota</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Pengadaan non-makanan</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Belanja Barang</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsecondary text-secondary shrink-0">
+                <Icon icon="solar:bag-4-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-base sm:text-lg font-bold tabular-nums text-foreground truncate">
+                {formatRupiah(reportSummary.barang)}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Gas, APD, ATK, dll.</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Beban Gaji Relawan</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+                <Icon icon="solar:users-group-rounded-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-base sm:text-lg font-bold tabular-nums text-success truncate">
+                {formatRupiah(reportSummary.gaji)}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Honorarium tervalidasi</p>
+            </div>
+          </div>
+
+          <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Total Pengeluaran</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+                <Icon icon="solar:wallet-money-linear" width={17} height={17} />
+              </span>
+            </div>
+            <div>
+              <p className="text-base sm:text-lg font-bold tabular-nums text-foreground truncate">
+                {formatRupiah(reportSummary.total)}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Akumulasi biaya operasional</p>
+            </div>
+          </div>
+        </div>
+
+        {/* 1-LEVEL FLAT UNDERLINE TAB BAR */}
+        <div className="border-b border-border flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {[
+            { id: "daftar" as const, label: "Daftar Nota", icon: "solar:list-linear", count: opsPos.length },
+            { id: "buat" as const, label: "Buat Nota", icon: "solar:add-circle-linear" },
+            { id: "gaji" as const, label: "Gaji Relawan", icon: "solar:users-group-rounded-linear" },
+            { id: "laporan" as const, label: "Laporan Biaya", icon: "solar:document-text-linear" },
+          ].map((t) => {
+            const active = activeFlatOpsTab === t.id;
+            return (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setMainTab(t.id as typeof mainTab)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-                  mainTab === t.id
-                    ? "bg-primary text-white"
-                    : "text-muted-foreground hover:text-foreground"
+                onClick={() => handleSelectFlatOpsTab(t.id)}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+                  active
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
                 }`}
               >
-                <Icon icon={t.icon} width={15} height={15} />
+                <Icon icon={t.icon} width={16} height={16} />
                 <span>{t.label}</span>
+                {typeof t.count === "number" && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+                      active ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                )}
               </button>
-            ))}
-          </div>
-
-          {mainTab === "belanja" && (
-            <div className="inline-flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setBelanjaSubTab("buat")}
-                className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
-                  belanjaSubTab === "buat"
-                    ? "bg-lightprimary text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <Icon icon="solar:add-circle-linear" width={14} height={14} />
-                <span>Buat Nota</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setBelanjaSubTab("daftar")}
-                className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
-                  belanjaSubTab === "daftar"
-                    ? "bg-lightprimary text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <Icon icon="solar:list-linear" width={14} height={14} />
-                <span>Daftar Nota</span>
-                <span className="rounded-full bg-card px-1.5 py-0.5 text-[11px] leading-none text-foreground border border-border">
-                  {opsPos.length}
-                </span>
-              </button>
-            </div>
-          )}
+            );
+          })}
         </div>
 
         {/* ════════════════════════════════════════════════════════════════ */}

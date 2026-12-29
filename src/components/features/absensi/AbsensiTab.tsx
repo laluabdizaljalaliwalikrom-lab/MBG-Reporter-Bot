@@ -2,9 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
+import SbModal from "@/components/ui/SbModal";
 import type { SppgData } from "@/types/sppg";
 import type { KelompokData } from "@/types/penerima";
 import type { ToastCallback } from "@/types/dashboard";
@@ -43,6 +43,7 @@ export default function AbsensiTab({ sppgList, kelompokList, showToast }: Absens
 
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [ompreng, setOmpreng] = useState<OmprengRow[]>([]);
+  const [showManualModal, setShowManualModal] = useState(false);
 
   const [relawanForm, setRelawanForm] = useState({
     nama_relawan: "",
@@ -87,6 +88,7 @@ export default function AbsensiTab({ sppgList, kelompokList, showToast }: Absens
     if (res.ok && json.status === "success") {
       showToast("Absensi relawan dicatat!", "success");
       setRelawanForm((p) => ({ ...p, nama_relawan: "", catatan: "" }));
+      setShowManualModal(false);
       void fetchAll();
     } else {
       showToast(json.message || "Gagal menyimpan absensi.", "error");
@@ -188,8 +190,62 @@ export default function AbsensiTab({ sppgList, kelompokList, showToast }: Absens
   const totalOmprengToday = ompreng.reduce((a, b) => a + (Number(b.jumlah_ompreng) || 0), 0);
 
   return (
-    <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Absensi & Ompreng" />
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Absensi &amp; Ompreng
+          </h2>
+          <input
+            type="date"
+            value={tanggal}
+            onChange={(e) => setTanggal(e.target.value)}
+            className="h-9 rounded-[7px] border border-border bg-card px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+          />
+          <button
+            type="button"
+            onClick={fetchAll}
+            disabled={loading}
+            title="Muat ulang"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-border bg-card text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
+          >
+            <Icon icon="solar:refresh-linear" width={16} height={16} className={loading ? "animate-spin" : ""} />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {subTab === "relawan" ? (
+            <>
+              <button
+                type="button"
+                onClick={handleBulkFromUsers}
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98]"
+              >
+                <Icon icon="solar:check-read-linear" width={16} height={16} />
+                <span>Hadir Semua Relawan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowManualModal(true)}
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
+              >
+                <Icon icon="solar:add-circle-linear" width={16} height={16} />
+                <span>Catat Manual</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleInitOmpreng}
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
+            >
+              <Icon icon="solar:delivery-linear" width={16} height={16} />
+              <span>Muat {kelompokList.length} Unit Penerima</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {needsMigration && (
         <div className="rounded-[7px] border border-warning/30 bg-lightwarning p-3.5 flex items-start gap-3">
@@ -203,244 +259,245 @@ export default function AbsensiTab({ sppgList, kelompokList, showToast }: Absens
         </div>
       )}
 
-      {/* 4 COMPACT PASTEL KPI CARDS */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-success">Relawan Hadir</p>
-            <h4 className="text-lg font-semibold text-success mt-0.5">{hadirCount}</h4>
+      {/* 4 FLAT COMPACT TAILWINDADMIN KPI CARDS */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Relawan Hadir</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsuccess text-success shrink-0">
+              <Icon icon="solar:user-check-rounded-linear" width={17} height={17} />
+            </span>
           </div>
-          <Icon icon="solar:user-check-rounded-linear" width={24} height={24} className="text-success opacity-80" />
+          <div>
+            <p className="text-lg font-bold tabular-nums text-success">{hadirCount}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Hadir pada {tanggal}</p>
+          </div>
         </div>
 
-        <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-medium text-primary">Total Absen Tercatat</p>
-            <h4 className="text-lg font-semibold text-primary mt-0.5">{attendance.length}</h4>
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Total Absen</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightprimary text-primary shrink-0">
+              <Icon icon="solar:users-group-rounded-linear" width={17} height={17} />
+            </span>
           </div>
-          <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-primary opacity-80" />
+          <div>
+            <p className="text-lg font-bold tabular-nums text-foreground">{attendance.length}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Relawan &amp; staf tercatat</p>
+          </div>
         </div>
 
-        <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Unit Terkirim</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightsecondary text-secondary shrink-0">
+              <Icon icon="solar:delivery-linear" width={17} height={17} />
+            </span>
+          </div>
           <div>
-            <p className="text-[11px] font-medium text-secondary">Unit Ompreng Terkirim</p>
-            <h4 className="text-lg font-semibold text-secondary mt-0.5">
+            <p className="text-lg font-bold tabular-nums text-foreground">
               {terkirimCount} / {ompreng.length}
-            </h4>
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Progres pengiriman</p>
           </div>
-          <Icon icon="solar:delivery-linear" width={24} height={24} className="text-secondary opacity-80" />
         </div>
 
-        <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
+        <div className="rounded-[7px] border border-border bg-card p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Total Ompreng</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-lightwarning text-warning shrink-0">
+              <Icon icon="solar:bowl-spoon-linear" width={17} height={17} />
+            </span>
+          </div>
           <div>
-            <p className="text-[11px] font-medium text-warning">Total Ompreng Hari Ini</p>
-            <h4 className="text-lg font-semibold text-warning mt-0.5">
+            <p className="text-lg font-bold tabular-nums text-foreground">
               {totalOmprengToday.toLocaleString("id-ID")}
-            </h4>
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Porsi terdistribusi hari ini</p>
           </div>
-          <Icon icon="solar:bowl-spoon-linear" width={24} height={24} className="text-warning opacity-80" />
         </div>
       </div>
 
-      {/* UNIFIED NAVIGATION & DATE BAR */}
-      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="inline-flex rounded-md bg-muted p-1 self-start">
-          <button
-            type="button"
-            onClick={() => setSubTab("relawan")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-              subTab === "relawan"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
+      {/* CLEAN UNDERLINE TAB NAVIGATION */}
+      <div className="border-b border-border flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setSubTab("relawan")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            subTab === "relawan"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:user-check-rounded-linear" width={16} height={16} />
+          <span>Absensi Relawan &amp; Staf</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+              subTab === "relawan" ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
             }`}
           >
-            <Icon icon="solar:user-check-rounded-linear" width={15} height={15} />
-            <span>Absensi Relawan &amp; Staf</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("ompreng")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-              subTab === "ompreng"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
+            {attendance.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("ompreng")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            subTab === "ompreng"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:delivery-linear" width={16} height={16} />
+          <span>Tracking Ompreng</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${
+              subTab === "ompreng" ? "bg-lightprimary text-primary" : "bg-muted text-muted-foreground"
             }`}
           >
-            <Icon icon="solar:delivery-linear" width={15} height={15} />
-            <span>Tracking Ompreng</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            value={tanggal}
-            onChange={(e) => setTanggal(e.target.value)}
-            className="h-8 rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary"
-          />
-          <button
-            type="button"
-            onClick={fetchAll}
-            disabled={loading}
-            title="Muat ulang"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
-          >
-            <Icon icon="solar:refresh-linear" width={15} height={15} className={loading ? "animate-spin" : ""} />
-          </button>
-          {subTab === "relawan" ? (
-            <button
-              type="button"
-              onClick={handleBulkFromUsers}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-lightwarning hover:bg-warning hover:text-white px-3 text-xs font-medium text-warning transition-colors"
-            >
-              <Icon icon="solar:check-read-linear" width={15} height={15} />
-              <span>Hadir Semua Relawan</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleInitOmpreng}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-3 text-xs font-medium text-white transition-colors"
-            >
-              <Icon icon="solar:delivery-linear" width={15} height={15} />
-              <span>Muat {kelompokList.length} Unit Penerima</span>
-            </button>
-          )}
-        </div>
+            {ompreng.length}
+          </span>
+        </button>
       </div>
 
-      {/* 1. ABSENSI RELAWAN */}
+      {/* 1. ABSENSI RELAWAN (FULL WIDTH TABLE + MODAL INPUT) */}
       {subTab === "relawan" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-4">
-            <CardBox className="p-4 space-y-3.5">
-              <div className="pb-3 border-b border-border">
-                <h5 className="text-sm font-semibold text-foreground">Catat Kehadiran</h5>
-                <p className="text-xs text-muted-foreground">Tanggal: {tanggal}</p>
-              </div>
-              <form onSubmit={handleSubmitRelawan} className="space-y-3">
-                <div>
-                  <label className="text-xs font-medium text-foreground block mb-1">
-                    Nama Relawan / Staf
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Masukkan nama lengkap..."
-                    value={relawanForm.nama_relawan}
-                    onChange={(e) => setRelawanForm({ ...relawanForm, nama_relawan: e.target.value })}
-                    className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="text-xs font-medium text-foreground block mb-1">Jam Masuk</label>
-                    <input
-                      type="text"
-                      value={relawanForm.clock_in}
-                      onChange={(e) => setRelawanForm({ ...relawanForm, clock_in: e.target.value })}
-                      className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground outline-none focus:border-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-foreground block mb-1">Jam Pulang</label>
-                    <input
-                      type="text"
-                      value={relawanForm.clock_out}
-                      onChange={(e) => setRelawanForm({ ...relawanForm, clock_out: e.target.value })}
-                      className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs text-foreground outline-none focus:border-primary"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-foreground block mb-1">Status</label>
-                  <select
-                    value={relawanForm.status}
-                    onChange={(e) => setRelawanForm({ ...relawanForm, status: e.target.value })}
-                    className="h-9 w-full rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
-                  >
-                    <option value="Hadir">Hadir</option>
-                    <option value="Izin">Izin</option>
-                    <option value="Sakit">Sakit</option>
-                    <option value="Alpha">Alpha</option>
-                  </select>
-                </div>
-                <button
-                  type="submit"
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis text-xs font-medium text-white transition-colors"
-                >
-                  <Icon icon="solar:add-circle-linear" width={16} height={16} />
-                  <span>Simpan Kehadiran</span>
-                </button>
-              </form>
-            </CardBox>
+        <div className="animate-ui-enter rounded-[7px] border border-border bg-card overflow-hidden">
+          <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+            <div>
+              <h5 className="text-sm font-semibold text-foreground">Daftar Kehadiran Relawan</h5>
+              <p className="text-xs text-muted-foreground">
+                {attendance.length} relawan &amp; staf tercatat pada {tanggal}
+              </p>
+            </div>
           </div>
-
-          <div className="lg:col-span-8">
-            <CardBox className="p-4 space-y-3">
-              <div className="pb-3 border-b border-border flex items-center justify-between">
-                <div>
-                  <h5 className="text-sm font-semibold text-foreground">Daftar Kehadiran Relawan</h5>
-                  <p className="text-xs text-muted-foreground">
-                    {attendance.length} tercatat pada {tanggal}
-                  </p>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-border text-xs font-semibold text-foreground">
-                      <th className="py-2.5 px-3 ps-0">Nama Relawan</th>
-                      <th className="py-2.5 px-3">Jam</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3 pe-0 text-right">Aksi</th>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <th className="py-3 px-4">Nama Relawan</th>
+                  <th className="py-3 px-4">Jam Kerja</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right w-20">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {attendance.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-12 px-4 text-center text-muted-foreground">
+                      Belum ada absensi pada tanggal ini. Klik <strong>Hadir Semua Relawan</strong> atau <strong>Catat Manual</strong>.
+                    </td>
+                  </tr>
+                ) : (
+                  attendance.map((a) => (
+                    <tr key={a.id} className="hover:bg-lightprimary/25 transition-colors">
+                      <td className="py-3 px-4 font-semibold text-foreground">
+                        {a.nama_relawan}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-muted-foreground tabular-nums">
+                        {a.clock_in || "-"} – {a.clock_out || "-"}
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge
+                          variant="solid"
+                          color={a.status === "Hadir" ? "success" : a.status === "Alpha" ? "error" : "warning"}
+                          className="text-[11px] px-2.5 py-0.5"
+                        >
+                          {a.status}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAttendance(a.id)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-all duration-150 active:scale-[0.96]"
+                          title="Hapus"
+                        >
+                          <Icon icon="solar:trash-bin-trash-linear" width={16} height={16} />
+                        </button>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {attendance.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-8 text-center text-muted-foreground">
-                          Belum ada absensi pada tanggal ini.
-                        </td>
-                      </tr>
-                    ) : (
-                      attendance.map((a) => (
-                        <tr key={a.id} className="hover:bg-lightprimary/40 transition-colors">
-                          <td className="py-2.5 px-3 ps-0 font-semibold text-foreground">
-                            {a.nama_relawan}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono text-muted-foreground">
-                            {a.clock_in || "-"} – {a.clock_out || "-"}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <Badge
-                              variant="solid"
-                              color={a.status === "Hadir" ? "success" : a.status === "Alpha" ? "error" : "warning"}
-                              className="text-[11px] px-2.5 py-0.5"
-                            >
-                              {a.status}
-                            </Badge>
-                          </td>
-                          <td className="py-2.5 px-3 pe-0 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAttendance(a.id)}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error hover:bg-error hover:text-white transition-colors"
-                              title="Hapus"
-                            >
-                              <Icon icon="solar:trash-bin-trash-linear" width={14} height={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </CardBox>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
+
+      {/* MODAL CATAT KEHADIRAN MANUAL */}
+      <SbModal
+        open={showManualModal}
+        onClose={() => setShowManualModal(false)}
+        title="Catat Kehadiran Manual"
+        subtitle={`Tanggal absensi: ${tanggal}`}
+        widthClassName="max-w-md"
+      >
+        <form onSubmit={handleSubmitRelawan} className="space-y-4">
+          <div>
+            <label className="text-xs font-semibold text-foreground block mb-1">
+              Nama Relawan / Staf
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="Masukkan nama lengkap..."
+              value={relawanForm.nama_relawan}
+              onChange={(e) => setRelawanForm({ ...relawanForm, nama_relawan: e.target.value })}
+              className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Jam Masuk</label>
+              <input
+                type="text"
+                value={relawanForm.clock_in}
+                onChange={(e) => setRelawanForm({ ...relawanForm, clock_in: e.target.value })}
+                className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs tabular-nums text-foreground outline-none focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Jam Pulang</label>
+              <input
+                type="text"
+                value={relawanForm.clock_out}
+                onChange={(e) => setRelawanForm({ ...relawanForm, clock_out: e.target.value })}
+                className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs tabular-nums text-foreground outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-foreground block mb-1">Status</label>
+            <select
+              value={relawanForm.status}
+              onChange={(e) => setRelawanForm({ ...relawanForm, status: e.target.value })}
+              className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+            >
+              <option value="Hadir">Hadir</option>
+              <option value="Izin">Izin</option>
+              <option value="Sakit">Sakit</option>
+              <option value="Alpha">Alpha</option>
+            </select>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <button
+              type="button"
+              onClick={() => setShowManualModal(false)}
+              className="inline-flex h-9 items-center justify-center rounded-[7px] border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-4 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
+            >
+              <Icon icon="solar:check-circle-linear" width={15} height={15} />
+              <span>Simpan Kehadiran</span>
+            </button>
+          </div>
+        </form>
+      </SbModal>
 
       {/* 2. TRACKING PENGIRIMAN OMPRENG */}
       {subTab === "ompreng" && (

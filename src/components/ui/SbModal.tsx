@@ -65,7 +65,7 @@ export default function SbModal({
 
       <div
         className={cn(
-          "relative z-10 w-full bg-card border border-border rounded-[12px] shadow-lg overflow-hidden",
+          "relative z-10 w-full bg-card border border-border rounded-[12px] shadow-lg overflow-hidden animate-modal-enter",
           widthClassName,
           className
         )}

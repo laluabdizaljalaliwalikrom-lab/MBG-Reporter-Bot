@@ -56,10 +56,12 @@ export default function LoginPage() {
 
           {/* Minimalist Top Bar */}
           <div className="relative z-10 flex items-center justify-between p-6">
-            <SiGiziLogo size="md" inverted showSubtitle subtitle="Badan Gizi Nasional" />
+            <div className="rounded-xl bg-slate-950/55 backdrop-blur-md border border-white/20 px-3.5 py-2 shadow-sm">
+              <SiGiziLogo size="md" inverted showSubtitle subtitle="Badan Gizi Nasional" />
+            </div>
             <Link
               href="/menu"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-md border border-white/20 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 hover:bg-slate-950/75 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-md border border-white/20 transition-colors"
             >
               <span>Portal Menu</span>
               <Icon icon="solar:arrow-right-up-linear" width={14} height={14} />

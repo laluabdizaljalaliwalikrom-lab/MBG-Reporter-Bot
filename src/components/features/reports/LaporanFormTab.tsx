@@ -556,7 +556,7 @@ export default function LaporanFormTab({
                                 }
                                 className="h-8 w-full rounded-md border border-border bg-transparent pl-2.5 pr-10 text-right text-xs font-semibold text-foreground tabular-nums outline-none focus:border-primary"
                               />
-                              <span className="pointer-events-none absolute right-2.5 text-[10px] font-medium text-muted-foreground">
+                              <span className="pointer-events-none absolute right-2.5 text-[11px] font-medium text-muted-foreground">
                                 {unit}
                               </span>
                             </div>
@@ -578,7 +578,7 @@ export default function LaporanFormTab({
                                 }
                                 className="h-8 w-full rounded-md border border-border bg-transparent pl-2.5 pr-10 text-right text-xs font-semibold text-foreground tabular-nums outline-none focus:border-primary"
                               />
-                              <span className="pointer-events-none absolute right-2.5 text-[10px] font-medium text-muted-foreground">
+                              <span className="pointer-events-none absolute right-2.5 text-[11px] font-medium text-muted-foreground">
                                 {unit}
                               </span>
                             </div>
@@ -654,7 +654,7 @@ export default function LaporanFormTab({
                   />
 
                   {/* Status Pill di pojok */}
-                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-card/90 backdrop-blur-sm border border-border px-2.5 py-0.5 text-[10px] font-semibold text-foreground">
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-card/90 backdrop-blur-sm border border-border px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
                         isCuttingOut ? "bg-warning animate-pulse" : "bg-success"

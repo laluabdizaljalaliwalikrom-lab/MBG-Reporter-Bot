@@ -38,8 +38,8 @@ const Button: React.FC<ButtonProps> = ({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] font-medium transition-colors ${sizeClasses[size]} ${variantClasses[variant]} ${
-        disabled ? "cursor-not-allowed opacity-50" : ""
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${sizeClasses[size]} ${variantClasses[variant]} ${
+        disabled ? "cursor-not-allowed opacity-50 active:scale-100" : ""
       } ${className}`}
       onClick={onClick}
       disabled={disabled}

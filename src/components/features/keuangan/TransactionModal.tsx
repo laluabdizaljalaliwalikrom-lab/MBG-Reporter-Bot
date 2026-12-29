@@ -213,7 +213,7 @@ export default function TransactionModal({
                   <Icon icon={m.icon} width={18} height={18} className="shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold leading-tight">{m.label}</p>
-                    <p className="text-[10px] opacity-80 truncate">{m.sub}</p>
+                    <p className="text-[11px] opacity-80 truncate">{m.sub}</p>
                   </div>
                 </button>
               ))}

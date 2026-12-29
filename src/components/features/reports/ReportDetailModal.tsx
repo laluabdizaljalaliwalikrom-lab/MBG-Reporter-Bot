@@ -206,7 +206,7 @@ export default function ReportDetailModal({
                       ? "primary"
                       : "success"
                   }
-                  className="text-[10px] px-2 py-0.5"
+                  className="text-[11px] px-2 py-0.5"
                 >
                   {report.status === "Draft"
                     ? "Draft"
@@ -338,7 +338,7 @@ export default function ReportDetailModal({
                     Ganti Template Poster
                   </span>
                   {isGeneratingPoster && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-primary animate-pulse">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary animate-pulse">
                       <Icon icon="solar:refresh-linear" width={12} height={12} className="animate-spin" />
                       Memproses...
                     </span>
@@ -369,7 +369,7 @@ export default function ReportDetailModal({
                               />
                             ))}
                           </div>
-                          <span className="text-[9px] font-semibold text-muted-foreground">
+                          <span className="text-[11px] font-semibold text-muted-foreground">
                             {tpl.tag}
                           </span>
                         </div>
@@ -392,7 +392,7 @@ export default function ReportDetailModal({
                     <Icon icon="solar:calendar-linear" width={16} height={16} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-medium text-muted-foreground">Tanggal Laporan</p>
+                    <p className="text-[11px] font-medium text-muted-foreground">Tanggal Laporan</p>
                     <p className="text-xs font-semibold text-foreground truncate">{formattedDate}</p>
                   </div>
                 </div>
@@ -402,7 +402,7 @@ export default function ReportDetailModal({
                     <Icon icon="solar:user-linear" width={16} height={16} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-medium text-muted-foreground">Petugas Pelapor</p>
+                    <p className="text-[11px] font-medium text-muted-foreground">Petugas Pelapor</p>
                     <p className="text-xs font-semibold text-foreground truncate">
                       {report.picName || "Petugas SPPG"} ({report.picPhone || "Dashboard"})
                     </p>
@@ -417,7 +417,7 @@ export default function ReportDetailModal({
                           <Icon icon="solar:clock-circle-linear" width={16} height={16} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-medium text-muted-foreground">Waktu</p>
+                          <p className="text-[11px] font-medium text-muted-foreground">Waktu</p>
                           <p className="text-xs font-semibold text-foreground font-mono truncate">
                             {report.distributionTime}
                           </p>
@@ -430,7 +430,7 @@ export default function ReportDetailModal({
                           <Icon icon="solar:temperature-linear" width={16} height={16} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-medium text-muted-foreground">Suhu Saji</p>
+                          <p className="text-[11px] font-medium text-muted-foreground">Suhu Saji</p>
                           <p className="text-xs font-semibold text-foreground font-mono truncate">
                             {report.temperatureServed}
                           </p>
@@ -481,21 +481,21 @@ export default function ReportDetailModal({
                     <p className="text-lg font-semibold text-secondary mt-0.5 leading-tight">
                       {report.largePortions.toLocaleString("id-ID")}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">SD 4-6, SMP, SMA</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">SD 4-6, SMP, SMA</p>
                   </div>
                   <div className="rounded-[7px] bg-lightsuccess p-3 text-center">
                     <p className="text-[11px] font-medium text-success">Porsi Kecil</p>
                     <p className="text-lg font-semibold text-success mt-0.5 leading-tight">
                       {report.smallPortions.toLocaleString("id-ID")}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">PAUD, TK, SD 1-3</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">PAUD, TK, SD 1-3</p>
                   </div>
                   <div className="rounded-[7px] bg-lightwarning p-3 text-center">
                     <p className="text-[11px] font-medium text-warning">PMT B3</p>
                     <p className="text-lg font-semibold text-warning mt-0.5 leading-tight">
                       {totalB3.toLocaleString("id-ID")}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Balita, Bumil, Busui</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Balita, Bumil, Busui</p>
                   </div>
                 </div>
 

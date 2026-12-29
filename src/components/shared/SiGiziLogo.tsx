@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 
 interface SiGiziLogoProps {
   compact?: boolean;
@@ -17,6 +17,8 @@ export default function SiGiziLogo({
   size = "md",
   inverted = false,
 }: SiGiziLogoProps) {
+  const uid = useId().replace(/:/g, "");
+  const gradId = `sigizi-grad-${uid}`;
   const iconDim = size === "lg" ? 42 : size === "sm" ? 32 : 36;
   const titleCls =
     size === "lg"
@@ -38,16 +40,16 @@ export default function SiGiziLogo({
         aria-label="Logo SiGizi"
       >
         <defs>
-          <linearGradient id="sigiziGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={inverted ? "#FFFFFF" : "#5D87FF"} />
-            <stop offset="100%" stopColor={inverted ? "#DCE7FF" : "#49BEFF"} />
+          <linearGradient id={gradId} x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#5D87FF" />
+            <stop offset="100%" stopColor="#49BEFF" />
           </linearGradient>
         </defs>
         <rect
           width="40"
           height="40"
           rx="11"
-          fill={inverted ? "rgba(255,255,255,0.16)" : "url(#sigiziGrad)"}
+          fill={`url(#${gradId})`}
           stroke={inverted ? "rgba(255,255,255,0.35)" : "none"}
           strokeWidth={inverted ? "1.2" : "0"}
         />

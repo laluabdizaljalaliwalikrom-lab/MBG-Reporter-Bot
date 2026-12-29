@@ -202,7 +202,7 @@ export default function RiwayatLaporanTab({
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none ${
                       active ? "bg-white/25 text-white" : "bg-card text-muted-foreground"
                     }`}
                   >
@@ -342,7 +342,7 @@ export default function RiwayatLaporanTab({
                     ) : (
                       <div className="flex flex-col items-center gap-0.5 text-muted-foreground">
                         <Icon icon="solar:chef-hat-linear" width={22} height={22} />
-                        <span className="text-[10px]">Tidak ada foto</span>
+                        <span className="text-[11px]">Tidak ada foto</span>
                       </div>
                     )}
 
@@ -350,14 +350,14 @@ export default function RiwayatLaporanTab({
                       <Badge
                         variant="solid"
                         color={getStatusColor(report.status)}
-                        className="text-[10px] px-2 py-0.5"
+                        className="text-[11px] px-2 py-0.5"
                       >
                         {report.status}
                       </Badge>
                     </div>
 
                     {posterUrl && (
-                      <div className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                      <div className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white">
                         <Icon icon="solar:gallery-check-linear" width={11} height={11} className="text-warning" />
                         <span>Poster</span>
                       </div>
@@ -372,7 +372,7 @@ export default function RiwayatLaporanTab({
                         {formatTanggalPendek(report.date)}
                       </span>
                       {energi > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-muted-foreground">
+                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground">
                           <Icon icon="solar:flame-linear" width={11} height={11} className="text-warning" />
                           {energi} kkal
                         </span>
@@ -386,7 +386,7 @@ export default function RiwayatLaporanTab({
                       {toTitleCase(report.menu || "-")}
                     </h6>
 
-                    <div className="flex flex-wrap items-center gap-x-2 text-[10px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-0.5 font-medium">
                         <Icon icon="solar:users-group-rounded-linear" width={11} height={11} />
                         {report.totalBeneficiaries.toLocaleString("id-ID")}

@@ -10,7 +10,7 @@ import type { Report } from "@/types/report";
 const ReactApexChart = dynamic(() => import("react-apexcharts"), {
   ssr: false,
   loading: () => (
-    <div className="h-[280px] w-full animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800/60" />
+    <div className="h-[280px] w-full animate-pulse rounded-xl bg-muted/60" />
   ),
 });
 

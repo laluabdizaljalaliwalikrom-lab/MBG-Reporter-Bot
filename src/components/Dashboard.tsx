@@ -16,6 +16,7 @@ import { useSidebar } from "@/context/SidebarContext";
 import AppSidebar from "@/layout/AppSidebar";
 import AppHeader from "@/layout/AppHeader";
 import Backdrop from "@/layout/Backdrop";
+import MobileBottomNav from "@/layout/MobileBottomNav";
 
 import { useLaporanRealtime } from "@/lib/hooks/useLaporanRealtime";
 import { useSppgManager } from "@/hooks/useSppgManager";
@@ -899,16 +900,16 @@ export default function Dashboard() {
           />
 
           {/* Main Body Content */}
-          <main className="flex-1 mx-auto w-full max-w-(--breakpoint-2xl) p-4 md:p-6 space-y-6">
+          <main className="flex-1 mx-auto w-full max-w-(--breakpoint-2xl) p-4 md:p-6 pb-24 lg:pb-6 space-y-5">
             {/* Toast Notification */}
             {settingsToast.show && (
               <div
-                className={`fixed top-20 right-6 z-50 p-4 rounded-md shadow-lg border text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-top-2 duration-200 ${
+                className={`fixed top-20 right-4 sm:right-6 z-50 px-4 py-3 rounded-[7px] shadow-md border text-xs font-semibold flex items-center gap-2 animate-modal-enter ${
                   settingsToast.type === "success"
-                    ? "bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                    ? "bg-lightsuccess text-success border-success/30"
                     : settingsToast.type === "info"
-                    ? "bg-blue-50 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-700"
-                    : "bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-700"
+                    ? "bg-lightprimary text-primary border-primary/30"
+                    : "bg-lighterror text-error border-error/30"
                 }`}
               >
                 {settingsToast.type === "success" ? <CheckCircle2 size={16} /> : <Info size={16} />}
@@ -916,6 +917,7 @@ export default function Dashboard() {
               </div>
             )}
 
+            <div key={activeTab} className="animate-ui-enter space-y-5">
             {/* TAB: DASHBOARD */}
             {activeTab === "dashboard" && (
               <DashboardOverviewTab
@@ -1168,14 +1170,18 @@ export default function Dashboard() {
                 handleTestModel={handleTestModel}
               />
             )}
+            </div>
           </main>
 
-          {/* Sticky Footer (SB Admin 2) */}
-          <footer className="bg-card py-3.5 border-t border-border text-center mt-auto">
+          {/* Footer (hidden on mobile where bottom thumb nav sits) */}
+          <footer className="hidden lg:block bg-card py-3.5 border-t border-border text-center mt-auto print:hidden">
             <div className="container mx-auto px-4 text-center text-xs text-muted-foreground font-medium">
               <span>&copy; 2026 SiGizi &bull; Satuan Pelayanan Pemenuhan Gizi &bull; Badan Gizi Nasional</span>
             </div>
           </footer>
+
+          {/* Mobile Thumb-Zone Bottom Navigation */}
+          <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
           {/* Report Detail Modal */}
           <ReportDetailModal
@@ -1374,7 +1380,7 @@ export default function Dashboard() {
                   </span>
                   <div className="grid grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
+                      <label className="text-[11px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
                         Balita
                       </label>
                       <input
@@ -1392,7 +1398,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
+                      <label className="text-[11px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
                         Bumil
                       </label>
                       <input
@@ -1410,7 +1416,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
+                      <label className="text-[11px] font-bold text-[#858796] dark:text-gray-400 uppercase tracking-wider">
                         Busui
                       </label>
                       <input
@@ -1560,7 +1566,7 @@ export default function Dashboard() {
                       { key: "busui", label: "Busui" },
                     ].map((f) => (
                       <div key={f.key}>
-                        <label className="text-[10px] font-semibold text-muted-foreground block">{f.label}</label>
+                        <label className="text-[11px] font-semibold text-muted-foreground block">{f.label}</label>
                         <input
                           type="number"
                           min="0"

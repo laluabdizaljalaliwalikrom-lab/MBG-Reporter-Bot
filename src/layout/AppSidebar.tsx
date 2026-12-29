@@ -111,7 +111,7 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
                 {showFull && item.badge && (
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase leading-none",
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase leading-none",
                       isActive
                         ? "bg-white/25 text-white"
                         : "bg-lightsecondary text-secondary"

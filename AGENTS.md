@@ -124,10 +124,16 @@ src/
 
 ---
 
-## Konvensi UI / Design System (TailwindAdmin)
-- **WAJIB pakai token semantik TailwindAdmin** (`bg-card`, `bg-background`, `bg-muted`, `border-border`, `text-foreground`, `text-muted-foreground`, `bg-primary` `#5d87ff`, `bg-primaryemphasis`, `bg-lightprimary`, `bg-success`, `bg-lightsuccess`, `bg-warning`, `bg-lightwarning`, `bg-error`, `bg-lighterror`).
-- **JANGAN gunakan token lama** (`bg-brand-*`, `bgn-gold`, `#e3e6f0`, `#858796`, atau hardcoded `bg-white dark:bg-gray-900` / `rounded-3xl` / `shadow-2xl`).
-- Radius standar kartu & tombol: `rounded-[7px]` (modal: `rounded-[12px]`).
+## Konvensi UI / Design System (TailwindAdmin & 6 Prinsip UI/UX SiGizi)
+Setiap pengembangan antarmuka **WAJIB** menerapkan 6 prinsip berikut secara konsisten:
+1. **Visual Hierarchy**: Maksimal **1 tombol Primary (`bg-primary`)** per blok/modal; aksi pendamping memakai `outline` (`border-border bg-card`); angka KPI & finansial wajib memakai `tabular-nums` dengan kontras ukuran tegas terhadap labelnya.
+2. **Spacing System (Grid 4px / 8px)**: Jarak antar-bagian `space-y-5` / `space-y-4`; padding kartu utama `p-5`, kartu KPI `p-4`; grid gap `gap-4` / `gap-5`. Radius standar kartu & tombol `rounded-[7px]`, modal `rounded-[12px]`.
+3. **Type Scale Minimum**: Judul halaman/modal `text-lg`–`text-xl` (`font-bold tracking-tight`); sub-judul `text-sm`–`text-base` (`font-semibold`); body/tabel/input `text-xs`–`text-sm`; metadata/badge **minimum `text-[11px]`** (**dilarang** memakai `text-[8px]`–`text-[10px]` untuk teks informatif).
+4. **Semantic Color (100% TailwindAdmin)**: WAJIB memakai token semantik (`bg-card`, `bg-background`, `bg-muted`, `border-border`, `text-foreground`, `text-muted-foreground`, `bg-primary` `#5d87ff`, `bg-primaryemphasis`, `bg-lightprimary`, `bg-success`, `bg-lightsuccess`, `bg-warning`, `bg-lightwarning`, `bg-error`, `bg-lighterror`). **JANGAN** gunakan token legacy (`bg-brand-*`, `bgn-gold`, `#e3e6f0`, `#858796`, atau hardcoded `bg-white dark:bg-gray-900` / `rounded-3xl` / `shadow-2xl`, kecuali pratinjau cetak kertas A4).
+5. **Thumb Zone (Mobile Ergonomics)**: Navigasi cepat mobile berada di zona jempol bawah (`src/layout/MobileBottomNav.tsx`, `lg:hidden`, `h-[60px]`); target sentuh tombol & input utama di mobile minimal `40px` (`h-10` / `min-h-[40px]`).
+6. **Micro-Interactions**: Tombol & kartu interaktif memakai `transition-all duration-150 active:scale-[0.98]` serta `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30`; modal memakai `animate-modal-enter` dan panel tab memakai `animate-ui-enter` (menghormati `prefers-reduced-motion`).
+
+Aturan tambahan:
 - Loading state standar: `<TailwindSpinner />` (bukan kotak skeleton abu-abu).
 - **Periode operasional bersifat universal** melalui `usePeriod()` (dropdown di `AppHeader.tsx`, tampil di desktop & mobile) — jangan buat tombol filter periode duplikat di dalam tab fitur.
 - **Single-SPPG app**: SPPG aktif adalah `sppgList[0]` (`Lombok Timur Sikur Sikur 2`). Jangan tambah dropdown multi-SPPG yang tidak perlu.

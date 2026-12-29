@@ -451,25 +451,25 @@ export default function DashboardOverviewTab({
       </CardBox>
 
       {/* =====================================================================
-          ROW 2: 4 COMPACT EXECUTIVE KPI CARDS
+          ROW 2: 4 COMPACT EXECUTIVE KPI CARDS (1 BARIS)
          ===================================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {/* KPI 1: Saldo Kas BKU */}
         <button
           type="button"
           onClick={() => onNavigateTab?.("keuangan")}
-          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+          className="text-left rounded-[7px] border border-border bg-card p-3.5 hover:border-primary/40 transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 group min-w-0"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Saldo Kas BKU</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightprimary text-primary">
-              <Icon icon="solar:wallet-money-bold-duotone" width={18} height={18} />
+            <span className="text-xs font-medium text-muted-foreground truncate">Saldo Kas BKU</span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightprimary text-primary">
+              <Icon icon="solar:wallet-money-bold-duotone" width={16} height={16} />
             </span>
           </div>
-          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+          <p className="mt-1.5 text-base sm:text-lg font-bold text-foreground tabular-nums tracking-tight truncate">
             {erpLoading ? "..." : formatRupiah(bpk.saldoAkhirBku)}
           </p>
-          <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+          <div className="mt-1.5 flex items-center justify-between gap-1.5 text-[11px]">
             <span className="text-muted-foreground truncate">
               Bank {formatCompactRp(bpk.saldoAkhirBank)} · Petty {formatCompactRp(bpk.saldoAkhirPetty)}
             </span>
@@ -483,21 +483,21 @@ export default function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => onNavigateTab?.("keuangan")}
-          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+          className="text-left rounded-[7px] border border-border bg-card p-3.5 hover:border-primary/40 transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 group min-w-0"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Realisasi Belanja</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightsecondary text-secondary">
-              <Icon icon="solar:chart-2-bold-duotone" width={18} height={18} />
+            <span className="text-xs font-medium text-muted-foreground truncate">Realisasi Belanja</span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightsecondary text-secondary">
+              <Icon icon="solar:chart-2-bold-duotone" width={16} height={16} />
             </span>
           </div>
-          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+          <p className="mt-1.5 text-base sm:text-lg font-bold text-foreground tabular-nums tracking-tight truncate">
             {erpLoading ? "..." : formatRupiah(bpk.totalPengeluaran)}
           </p>
-          <div className="mt-2 space-y-1">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-muted-foreground">{periodTransactions.length} trx periode ini</span>
-              <span className="font-semibold text-primary">{serapanPct}% pagu</span>
+          <div className="mt-1.5 space-y-1">
+            <div className="flex items-center justify-between text-[11px] gap-1">
+              <span className="text-muted-foreground truncate">{periodTransactions.length} trx</span>
+              <span className="font-semibold text-primary shrink-0">{serapanPct}% pagu</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
               <div
@@ -512,25 +512,25 @@ export default function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => onNavigateTab?.("penerima")}
-          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+          className="text-left rounded-[7px] border border-border bg-card p-3.5 hover:border-primary/40 transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 group min-w-0"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Penerima Manfaat</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightsuccess text-success">
-              <Icon icon="solar:users-group-rounded-bold-duotone" width={18} height={18} />
+            <span className="text-xs font-medium text-muted-foreground truncate">Penerima Manfaat</span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightsuccess text-success">
+              <Icon icon="solar:users-group-rounded-bold-duotone" width={16} height={16} />
             </span>
           </div>
-          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+          <p className="mt-1.5 text-base sm:text-lg font-bold text-foreground tabular-nums tracking-tight truncate">
             {totalPorsiHarian.toLocaleString("id-ID")}{" "}
-            <span className="text-xs font-medium text-muted-foreground">porsi/hari</span>
+            <span className="text-[11px] font-medium text-muted-foreground">porsi/hari</span>
           </p>
-          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-            <span>
-              Besar {totalBesar.toLocaleString("id-ID")} · Kecil {totalKecil.toLocaleString("id-ID")} · B3 {totalB3.toLocaleString("id-ID")}
+          <div className="mt-1.5 flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
+            <span className="truncate">
+              B:{totalBesar.toLocaleString("id-ID")} · K:{totalKecil.toLocaleString("id-ID")} · B3:{totalB3.toLocaleString("id-ID")}
             </span>
             {todayCount > 0 && (
               <Badge color="success" size="sm">
-                +{todayCount} hari ini
+                +{todayCount}
               </Badge>
             )}
           </div>
@@ -540,23 +540,23 @@ export default function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => onNavigateTab?.("stok")}
-          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+          className="text-left rounded-[7px] border border-border bg-card p-3.5 hover:border-primary/40 transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 group min-w-0"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Gudang &amp; PO</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightwarning text-warning">
-              <Icon icon="solar:box-bold-duotone" width={18} height={18} />
+            <span className="text-xs font-medium text-muted-foreground truncate">Gudang &amp; PO</span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightwarning text-warning">
+              <Icon icon="solar:box-bold-duotone" width={16} height={16} />
             </span>
           </div>
-          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+          <p className="mt-1.5 text-base sm:text-lg font-bold text-foreground tabular-nums tracking-tight truncate">
             {stockStats.availableCount}{" "}
-            <span className="text-xs font-medium text-muted-foreground">
-              / {stockStats.total} item tersedia
+            <span className="text-[11px] font-medium text-muted-foreground">
+              / {stockStats.total} item
             </span>
           </p>
-          <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-muted-foreground">
-              {poStats.total} PO ({poStats.received} diterima)
+          <div className="mt-1.5 flex items-center justify-between gap-1.5 text-[11px]">
+            <span className="text-muted-foreground truncate">
+              {poStats.total} PO ({poStats.received} ok)
             </span>
             {stockStats.lowCount > 0 ? (
               <Badge color="warning" size="sm">
@@ -752,7 +752,7 @@ export default function DashboardOverviewTab({
                         <span>{(trx.tanggal || "").slice(0, 10)}</span>
                         <span>&middot;</span>
                         <span>{getBukuPembantuLabel(trx.buku_pembantu)}</span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
                           {meta.kasAkun === "bp_petty" ? "Petty" : "Bank"}
                         </span>
                       </div>

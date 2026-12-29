@@ -275,7 +275,7 @@ export default function StikerTab({
                       <Icon icon={tpl.icon} width={14} height={14} className="shrink-0" />
                       <span className="truncate">{tpl.title}</span>
                     </div>
-                    <p className="text-[10px] text-muted-foreground mt-1 leading-tight">
+                    <p className="text-[11px] text-muted-foreground mt-1 leading-tight">
                       {tpl.desc}
                     </p>
                   </button>
@@ -367,7 +367,7 @@ export default function StikerTab({
                     <Icon icon="solar:tuning-2-linear" width={14} height={14} className="text-success" />
                     Ukuran Kertas Roll Thermal
                   </span>
-                  <span className="text-[10px] font-medium text-success">Standar: 70×50 mm</span>
+                  <span className="text-[11px] font-medium text-success">Standar: 70×50 mm</span>
                 </div>
 
                 {/* Preset Roll Size */}
@@ -441,7 +441,7 @@ export default function StikerTab({
                     }`}
                   >
                     <div className="text-[11px] font-semibold">↔ Horizontal (70mm)</div>
-                    <div className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                    <div className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
                       Keluar mendatar sejajar desain
                     </div>
                   </button>
@@ -455,7 +455,7 @@ export default function StikerTab({
                     }`}
                   >
                     <div className="text-[11px] font-semibold">↕ Vertikal (50mm)</div>
-                    <div className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                    <div className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
                       Keluar tegak (auto-rotate 90°)
                     </div>
                   </button>
@@ -501,7 +501,7 @@ export default function StikerTab({
                     <div className="mt-3 space-y-2.5">
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
-                          <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                          <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                             Geser X ({standaloneGrozziieXOffset > 0 ? `+${standaloneGrozziieXOffset}` : standaloneGrozziieXOffset}mm)
                           </label>
                           <input
@@ -515,7 +515,7 @@ export default function StikerTab({
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                          <label className="text-[11px] font-medium text-muted-foreground block mb-1">
                             Geser Y ({standaloneGrozziieYOffset > 0 ? `+${standaloneGrozziieYOffset}` : standaloneGrozziieYOffset}mm)
                           </label>
                           <input
@@ -739,7 +739,7 @@ export default function StikerTab({
                   <Icon icon="solar:phone-calling-linear" width={15} height={15} className="text-success" />
                   Informasi Segel &amp; Pengaduan SPPG
                 </h4>
-                <span className="text-[10px] text-muted-foreground">Auto dari SPPG</span>
+                <span className="text-[11px] text-muted-foreground">Auto dari SPPG</span>
               </div>
 
               <div>
@@ -845,7 +845,7 @@ export default function StikerTab({
                     ] as const
                   ).map(([field, label]) => (
                     <div key={field}>
-                      <span className="text-[10px] text-muted-foreground block text-center mb-0.5">{label}</span>
+                      <span className="text-[11px] text-muted-foreground block text-center mb-0.5">{label}</span>
                       <input
                         type="text"
                         value={standaloneStikerGiziBesar[field]}
@@ -874,7 +874,7 @@ export default function StikerTab({
                     ] as const
                   ).map(([field, label]) => (
                     <div key={field}>
-                      <span className="text-[10px] text-muted-foreground block text-center mb-0.5">{label}</span>
+                      <span className="text-[11px] text-muted-foreground block text-center mb-0.5">{label}</span>
                       <input
                         type="text"
                         value={standaloneStikerGiziKecil[field]}

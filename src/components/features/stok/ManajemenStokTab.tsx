@@ -1314,7 +1314,7 @@ export default function ManajemenStokTab({ sppgList, showToast }: ManajemenStokT
                           {formatDayPill(d)}
                         </span>
                         {isWeekend && (
-                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-muted text-[9px] font-bold uppercase">
+                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-muted text-[11px] font-bold uppercase">
                             LIBUR
                           </span>
                         )}

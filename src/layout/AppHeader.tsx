@@ -140,7 +140,7 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                 <Icon icon="solar:close-circle-linear" width={15} height={15} />
               </button>
             ) : (
-              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-lightprimary px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-lightprimary px-1.5 py-0.5 text-[11px] font-semibold text-primary">
                 Ctrl K
               </span>
             )}
@@ -160,7 +160,7 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                     className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-xs hover:bg-lightprimary hover:text-primary transition-colors"
                   >
                     <span className="font-semibold">{item.label}</span>
-                    <span className="text-[10px] text-muted-foreground">{item.group}</span>
+                    <span className="text-[11px] text-muted-foreground">{item.group}</span>
                   </button>
                 ))}
               </div>

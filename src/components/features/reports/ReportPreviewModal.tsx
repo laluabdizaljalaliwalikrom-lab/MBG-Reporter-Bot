@@ -108,7 +108,7 @@ export default function ReportPreviewModal({
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full max-w-5xl max-h-[92vh] overflow-hidden rounded-[12px] border border-border bg-card text-foreground shadow-lg flex flex-col">
+      <div className="relative z-10 w-full max-w-5xl max-h-[92vh] overflow-hidden rounded-[12px] border border-border bg-card text-foreground shadow-lg flex flex-col animate-modal-enter">
         {/* Top Header */}
         <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -232,7 +232,7 @@ export default function ReportPreviewModal({
                           ))}
                         </div>
                         <span
-                          className={`text-[9px] font-bold uppercase tracking-wider ${
+                          className={`text-[11px] font-bold uppercase tracking-wider ${
                             active ? "text-primary" : "text-muted-foreground"
                           }`}
                         >
@@ -246,7 +246,7 @@ export default function ReportPreviewModal({
                       >
                         {tpl.name}
                       </p>
-                      <p className="text-[10px] text-muted-foreground truncate mt-0.5">
+                      <p className="text-[11px] text-muted-foreground truncate mt-0.5">
                         {tpl.subtitle}
                       </p>
                     </button>

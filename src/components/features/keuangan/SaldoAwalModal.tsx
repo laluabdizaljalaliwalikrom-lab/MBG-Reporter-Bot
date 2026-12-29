@@ -107,7 +107,7 @@ export default function SaldoAwalModal({
                 value={formatRupiah(bpk.saldoAwalBku)}
                 className="w-full h-10 rounded-md border border-border bg-card px-3 text-sm font-mono font-bold text-primary"
               />
-              <span className="text-[10px] text-muted-foreground mt-1 block">
+              <span className="text-[11px] text-muted-foreground mt-1 block">
                 Otomatis dihitung dari Petty Cash + Kas di Bank
               </span>
             </div>
@@ -121,7 +121,7 @@ export default function SaldoAwalModal({
                   <button
                     type="button"
                     onClick={() => onOverrideChange("banper", bpk.saldoAwalBku)}
-                    className="text-[10px] font-semibold text-primary hover:underline"
+                    className="text-[11px] font-semibold text-primary hover:underline"
                   >
                     Samakan BKU
                   </button>
@@ -163,15 +163,15 @@ export default function SaldoAwalModal({
           {/* Real-time Ending Balances */}
           <div className="grid grid-cols-3 gap-2.5 text-xs">
             <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
-              <span className="text-[10px] text-muted-foreground block">Akhir Bank</span>
+              <span className="text-[11px] text-muted-foreground block">Akhir Bank</span>
               <strong className="font-mono text-foreground">{formatRupiah(bpk.saldoAkhirBank)}</strong>
             </div>
             <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
-              <span className="text-[10px] text-muted-foreground block">Akhir Petty Cash</span>
+              <span className="text-[11px] text-muted-foreground block">Akhir Petty Cash</span>
               <strong className="font-mono text-foreground">{formatRupiah(bpk.saldoAkhirPetty)}</strong>
             </div>
             <div className="rounded-md border border-primary/20 bg-lightprimary/40 px-3 py-2">
-              <span className="text-[10px] text-primary block">Akhir BKU</span>
+              <span className="text-[11px] text-primary block">Akhir BKU</span>
               <strong className="font-mono text-primary">{formatRupiah(bpk.saldoAkhirBku)}</strong>
             </div>
           </div>
@@ -198,7 +198,7 @@ export default function SaldoAwalModal({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
                 {BPK_SALDO_ACCOUNTS.filter((a) => a.group === "pajak").map((acc) => (
                   <div key={acc.akun}>
-                    <label className="block text-[10px] font-semibold uppercase text-muted-foreground mb-1 truncate">
+                    <label className="block text-[11px] font-semibold uppercase text-muted-foreground mb-1 truncate">
                       {acc.kode} {acc.nama.replace("Pungutan/Setoran ", "")}
                     </label>
                     <input

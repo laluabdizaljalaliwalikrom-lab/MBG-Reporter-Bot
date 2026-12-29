@@ -700,7 +700,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
               >
                 <Icon icon="solar:list-linear" width={14} height={14} />
                 <span>Daftar Nota</span>
-                <span className="rounded-full bg-card px-1.5 py-0.5 text-[10px] leading-none text-foreground border border-border">
+                <span className="rounded-full bg-card px-1.5 py-0.5 text-[11px] leading-none text-foreground border border-border">
                   {opsPos.length}
                 </span>
               </button>

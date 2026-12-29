@@ -1309,7 +1309,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <span
-                                    className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                    className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
                                       dm.status === "FINALIZED"
                                         ? "bg-lightsuccess text-success"
                                         : "bg-lightwarning text-warning"
@@ -1318,7 +1318,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                     {dm.status === "FINALIZED" ? "Final" : "Draft"}
                                   </span>
                                   {dishParts.length > 1 && (
-                                    <span className="text-[10px] text-muted-foreground">
+                                    <span className="text-[11px] text-muted-foreground">
                                       {dishParts.length} menu
                                     </span>
                                   )}
@@ -1342,7 +1342,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                       </li>
                                     ))}
                                     {dishParts.length > 5 && (
-                                      <li className="text-[10px] font-medium text-primary pl-3">
+                                      <li className="text-[11px] font-medium text-primary pl-3">
                                         +{dishParts.length - 5} hidangan lainnya
                                       </li>
                                     )}
@@ -1359,7 +1359,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                 <div className="flex flex-wrap gap-1 pt-0.5">
                                   {kStat.foodCost > 0 && (
                                     <span
-                                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                                         costKecilOk
                                           ? "bg-lightsuccess text-success"
                                           : "bg-lighterror text-error"
@@ -1370,7 +1370,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                   )}
                                   {bStat.foodCost > 0 && (
                                     <span
-                                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                                         costBesarOk
                                           ? "bg-lightsuccess text-success"
                                           : "bg-lighterror text-error"
@@ -1387,7 +1387,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                                 <button
                                   type="button"
                                   onClick={() => openEditorForDate(dateStr, dm)}
-                                  className="px-2.5 py-1 rounded-md bg-lightprimary text-primary hover:bg-primary hover:text-white text-[10px] font-semibold transition-colors"
+                                  className="px-2.5 py-1 rounded-md bg-lightprimary text-primary hover:bg-primary hover:text-white text-[11px] font-semibold transition-colors"
                                 >
                                   Edit
                                 </button>
@@ -1569,7 +1569,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                   ] as const
                 ).map(([field, label]) => (
                   <div key={field}>
-                    <label className="text-[10px] font-bold text-gray-500 block mb-1">{label}</label>
+                    <label className="text-[11px] font-bold text-gray-500 block mb-1">{label}</label>
                     <input
                       type="text"
                       value={formMenuData.dapur_online_meta?.[field] || ""}
@@ -1715,11 +1715,11 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                           <span className="text-xs font-bold text-foreground block truncate">
                             {item.kode} - {item.nama}
                           </span>
-                          <span className="text-[10px] text-gray-500">
+                          <span className="text-[11px] text-gray-500">
                             Satuan: {item.satuan} · BDD {item.bdd}%
                           </span>
                         </div>
-                        <span className="text-[10px] font-bold text-emerald-600 shrink-0">
+                        <span className="text-[11px] font-bold text-emerald-600 shrink-0">
                           {item.energi} kkal
                         </span>
                       </button>
@@ -1760,7 +1760,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
                             <td className="py-2 pr-2 font-bold text-foreground">
                               {row.bahan}
                               {row.kode_bahan && (
-                                <span className="block text-[10px] font-normal text-muted-foreground">{row.kode_bahan}</span>
+                                <span className="block text-[11px] font-normal text-muted-foreground">{row.kode_bahan}</span>
                               )}
                             </td>
                             <td className="py-2 px-2">

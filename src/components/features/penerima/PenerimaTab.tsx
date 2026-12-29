@@ -458,7 +458,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                 <h4 className="text-lg font-semibold text-primary mt-0.5">
                   {kelompokSummary.totalAktif.toLocaleString("id-ID")}
                 </h4>
-                <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                   {offUnitCount > 0
                     ? `-${(kelompokSummary.totalKapasitas - kelompokSummary.totalAktif).toLocaleString("id-ID")} porsi libur`
                     : "100% unit aktif"}
@@ -473,7 +473,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                 <h4 className="text-lg font-semibold text-success mt-0.5">
                   {(kelompokSummary.kecil + kelompokSummary.balita).toLocaleString("id-ID")}
                 </h4>
-                <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                   Sekolah {kelompokSummary.kecil} &middot; Balita {kelompokSummary.balita}
                 </p>
               </div>
@@ -486,7 +486,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                 <h4 className="text-lg font-semibold text-secondary mt-0.5">
                   {(kelompokSummary.besar + kelompokSummary.guru + kelompokSummary.bumil + kelompokSummary.busui).toLocaleString("id-ID")}
                 </h4>
-                <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                   Siswa {kelompokSummary.besar} &middot; Guru {kelompokSummary.guru} &middot; B3 {kelompokSummary.bumil + kelompokSummary.busui}
                 </p>
               </div>
@@ -499,7 +499,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                 <h4 className="text-lg font-semibold text-warning mt-0.5">
                   {activeUnitCount} / {periodKelompokList.length}
                 </h4>
-                <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                   {offUnitCount > 0 ? `${offUnitCount} unit libur` : "Semua unit ON"}
                 </p>
               </div>
@@ -518,9 +518,9 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                   : "bg-card border-border hover:border-primary/40"
               }`}
             >
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase block">Semua Jenjang</span>
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase block">Semua Jenjang</span>
               <span className="text-sm font-semibold text-foreground">{kelompokSummary.totalAktif.toLocaleString("id-ID")} porsi</span>
-              <span className="text-[10px] text-muted-foreground block">{activeUnitCount} unit aktif</span>
+              <span className="text-[11px] text-muted-foreground block">{activeUnitCount} unit aktif</span>
             </button>
             {kategoriRecap.map((cat) => (
               <button
@@ -533,9 +533,9 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                     : "bg-card border-border hover:border-primary/40"
                 }`}
               >
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase block truncate">{cat.jenis}</span>
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase block truncate">{cat.jenis}</span>
                 <span className="text-sm font-semibold text-foreground">{cat.totalPorsi.toLocaleString("id-ID")} porsi</span>
-                <span className="text-[10px] text-muted-foreground block">{cat.activeCount}/{cat.totalCount} unit ON</span>
+                <span className="text-[11px] text-muted-foreground block">{cat.activeCount}/{cat.totalCount} unit ON</span>
               </button>
             ))}
           </div>
@@ -714,13 +714,13 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                                   <span className="font-semibold text-foreground block">{mainName}</span>
                                   <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                                     {aliasName && (
-                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-lightprimary dark:bg-brand-950/50 text-primary">
+                                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-lightprimary dark:bg-brand-950/50 text-primary">
                                         Alias: {aliasName}
                                       </span>
                                     )}
-                                    {k.kode && <span className="text-[10px] font-mono text-gray-400">{k.kode}</span>}
+                                    {k.kode && <span className="text-[11px] font-mono text-gray-400">{k.kode}</span>}
                                     {indCount > 0 && (
-                                      <span className="text-[10px] font-semibold text-success">
+                                      <span className="text-[11px] font-semibold text-success">
                                         • {indCount} individu
                                       </span>
                                     )}
@@ -743,7 +743,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                           </td>
                           <td className="px-3 py-3">
                             <span className="font-medium text-foreground block">{k.nama_kader || "-"}</span>
-                            <span className="text-[10px] text-gray-400 block">
+                            <span className="text-[11px] text-gray-400 block">
                               {k.jabatan_pic ? `${k.jabatan_pic} • ` : ""}{k.telepon || ""}
                             </span>
                           </td>
@@ -752,7 +752,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                               type="button"
                               disabled={togglingId === k.id}
                               onClick={() => handleToggleKelompokActive(k)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black transition-all border ${
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black transition-all border ${
                                 isUnitOn
                                   ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
                                   : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
@@ -926,7 +926,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                             "-"}
                         </td>
                         <td className="px-4 py-3">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
                             b.status === "Aktif"
                               ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
                               : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"

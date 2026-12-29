@@ -39,7 +39,7 @@ export default function SbPageHeader({
           <span>{title}</span>
         </h1>
         {subtitle && (
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">{subtitle}</p>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">{subtitle}</p>
         )}
       </div>
       {actions && (

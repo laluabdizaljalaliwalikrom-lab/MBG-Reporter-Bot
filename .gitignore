@@ -20,18 +20,29 @@
 # production
 /build
 
-# misc
+# misc & OS
 .DS_Store
+Thumbs.db
+Desktop.ini
 *.pem
+*.tmp
+*.bak
 
-# debug
+# debug & logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+*.log
 
-# env files (can opt-in for committing if needed)
+# env files (keep safe template .env.example)
 .env*
+!.env.example
+
+# local scratch, cache & editor settings
+/scratch/
+/.cache/
+/.vscode/
 
 # vercel
 .vercel

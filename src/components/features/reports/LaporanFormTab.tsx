@@ -350,10 +350,10 @@ export default function LaporanFormTab({
             </div>
 
             <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
-              {/* 1. Tanggal dengan Navigasi Cepat + Nama Menu */}
+              {/* 1. Tanggal Distribusi & Tarik Menu Planner (Sejajar Rapi) + Nama Menu Full-Width */}
               <div className="space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-                  <div className="sm:w-[235px] shrink-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
                     <label className="text-xs font-semibold text-foreground block mb-1.5">
                       Tanggal Distribusi
                     </label>
@@ -383,48 +383,55 @@ export default function LaporanFormTab({
                       <button
                         type="button"
                         onClick={handleJumpToday}
-                        className="h-9 px-2 shrink-0 rounded-[7px] border border-border bg-muted/50 hover:bg-lightprimary hover:text-primary text-[11px] font-semibold text-foreground transition-colors"
+                        className="h-9 px-2.5 shrink-0 rounded-[7px] border border-border bg-muted/50 hover:bg-lightprimary hover:text-primary text-[11px] font-semibold text-foreground transition-colors"
                       >
                         Hari Ini
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex-1 min-w-0">
+                  <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label className="text-xs font-semibold text-foreground">
-                        Menu Makanan Harian
+                        Tarik dari Menu Planner
                       </label>
-                      {matchingMenuForDate ? (
+                      {matchingMenuForDate && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
                           <Icon icon="solar:check-circle-bold" width={13} height={13} />
-                          Auto dari Planner
+                          Terisi otomatis
                         </span>
-                      ) : (
-                        <select
-                          value={selectedPlannerMenuId}
-                          onChange={(e) => handleSelectPlannerMenu(e.target.value)}
-                          aria-label="Pilih menu dari Menu Planner"
-                          className="h-6 max-w-[190px] rounded border border-border bg-card px-1.5 text-[11px] font-medium text-primary outline-none focus:border-primary"
-                        >
-                          <option value="">Tarik Menu Planner ({periodMenus.length})</option>
-                          {periodMenus.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.tanggal ? `[${m.tanggal}] ` : ""}
-                              {m.nama_menu}
-                            </option>
-                          ))}
-                        </select>
                       )}
                     </div>
-                    <input
-                      type="text"
-                      value={formMenu}
-                      onChange={(e) => setFormMenu(e.target.value)}
-                      placeholder="Nasi Putih, Ayam Goreng, Tempe Orek, Sayur Sop, Jeruk"
-                      className="h-9 w-full rounded-[7px] border border-border bg-card px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
-                    />
+                    <select
+                      value={selectedPlannerMenuId}
+                      onChange={(e) => handleSelectPlannerMenu(e.target.value)}
+                      aria-label="Pilih menu dari Menu Planner"
+                      className="h-9 w-full rounded-[7px] border border-border bg-card px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+                    >
+                      <option value="">
+                        — Pilih menu periode ini ({periodMenus.length}) —
+                      </option>
+                      {periodMenus.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.tanggal ? `[${m.tanggal.slice(0, 10)}] ` : ""}
+                          {m.nama_menu}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1.5">
+                    Menu Makanan Harian
+                  </label>
+                  <input
+                    type="text"
+                    value={formMenu}
+                    onChange={(e) => setFormMenu(e.target.value)}
+                    placeholder="Contoh: Nasi Putih, Ayam Goreng, Tempe Orek, Sayur Sop, Jeruk"
+                    className="h-9 w-full rounded-[7px] border border-border bg-card px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                  />
                 </div>
               </div>
 
@@ -476,6 +483,8 @@ export default function LaporanFormTab({
                         type="number"
                         min={0}
                         value={val || 0}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onClick={(e) => e.currentTarget.select()}
                         onChange={(e) => setter(Number(e.target.value) || 0)}
                         className="mt-0.5 w-full bg-transparent text-sm font-bold text-foreground tabular-nums outline-none"
                       />
@@ -537,6 +546,8 @@ export default function LaporanFormTab({
                                 step="any"
                                 min={0}
                                 value={formGiziBesar[key] || 0}
+                                onFocus={(e) => e.currentTarget.select()}
+                                onClick={(e) => e.currentTarget.select()}
                                 onChange={(e) =>
                                   setFormGiziBesar({
                                     ...formGiziBesar,
@@ -557,6 +568,8 @@ export default function LaporanFormTab({
                                 step="any"
                                 min={0}
                                 value={formGiziKecil[key] || 0}
+                                onFocus={(e) => e.currentTarget.select()}
+                                onClick={(e) => e.currentTarget.select()}
                                 onChange={(e) =>
                                   setFormGiziKecil({
                                     ...formGiziKecil,

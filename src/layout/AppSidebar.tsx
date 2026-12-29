@@ -7,6 +7,7 @@ import { useSidebar } from "@/context/SidebarContext";
 import { cn } from "@/utils/cn";
 import SiGiziLogo from "@/components/shared/SiGiziLogo";
 import { prefetchJson } from "@/lib/client-cache";
+import { canAccessTab } from "@/lib/rbac";
 import type { DashboardTab } from "@/types/dashboard";
 
 interface NavItem {
@@ -46,9 +47,11 @@ const SISTEM_NAV: NavItem[] = [
 interface AppSidebarProps {
   activeTab: DashboardTab;
   onSelectTab: (tab: DashboardTab) => void;
+  permissions?: string[];
+  roleName?: string;
 }
 
-export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) {
+export default function AppSidebar({ activeTab, onSelectTab, permissions, roleName }: AppSidebarProps) {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered, closeMobileSidebar } = useSidebar();
 
   const showFull = isExpanded || isHovered || isMobileOpen;
@@ -76,7 +79,12 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
     }
   };
 
-  const renderGroup = (title: string, items: NavItem[]) => (
+  const renderGroup = (title: string, items: NavItem[]) => {
+    const allowedItems = permissions
+      ? items.filter((it) => canAccessTab(permissions, it.id, roleName))
+      : items;
+    if (allowedItems.length === 0) return null;
+    return (
     <div>
       <h5
         className={cn(
@@ -87,7 +95,7 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
         {showFull ? title : "•••"}
       </h5>
       <ul className="flex flex-col gap-0.5">
-        {items.map((item) => {
+        {allowedItems.map((item) => {
           const isActive = activeTab === item.id;
           return (
             <li key={item.id}>
@@ -126,7 +134,8 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
         })}
       </ul>
     </div>
-  );
+    );
+  };
 
   return (
     <aside

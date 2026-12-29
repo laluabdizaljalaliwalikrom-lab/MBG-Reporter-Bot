@@ -23,6 +23,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
+import { MODULE_PERMISSIONS } from "@/lib/rbac";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 
@@ -97,17 +98,6 @@ interface MasterCatalogItem {
   harga_satuan?: number;
   is_track_stock?: boolean;
 }
-
-const ALL_MODULES = [
-  "dashboard",
-  "menu",
-  "operasional",
-  "stok",
-  "keuangan",
-  "absensi",
-  "rekapan",
-  "sistem",
-];
 
 interface ManajemenSistemTabProps {
   sppgList: SppgData[];
@@ -476,23 +466,100 @@ export default function ManajemenSistemTab({
     fetchAll();
   };
 
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+
+  const handleToggleUserStatus = async (u: UserItem) => {
+    const nextStatus = u.status === "Aktif" ? "Nonaktif" : "Aktif";
+    try {
+      const res = await fetch("/api/sistem/users", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle_status", id: u.id, status: nextStatus }),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(`Status ${u.nama_lengkap} diubah ke ${nextStatus}.`, "success");
+        fetchAll();
+      } else {
+        showToast(json.message || "Gagal mengubah status.", "error");
+      }
+    } catch {
+      showToast("Gagal menghubungi server.", "error");
+    }
+  };
+
+  const handleResetUserPassword = async (u: UserItem) => {
+    const nextPw = window.prompt(
+      `Masukkan password baru untuk ${u.nama_lengkap} (${u.email}) — minimal 6 karakter:`
+    );
+    if (!nextPw) return;
+    if (nextPw.trim().length < 6) {
+      showToast("Password baru minimal 6 karakter.", "error");
+      return;
+    }
+    try {
+      const res = await fetch("/api/sistem/users", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_password", id: u.id, password: nextPw.trim() }),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast(json.message || "Password berhasil direset!", "success");
+      } else {
+        showToast(json.message || "Gagal mereset password.", "error");
+      }
+    } catch {
+      showToast("Gagal menghubungi server.", "error");
+    }
+  };
+
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       const res = await fetch("/api/sistem/roles", {
-        method: "POST",
+        method: editingRoleId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(roleForm),
+        body: JSON.stringify(editingRoleId ? { id: editingRoleId, ...roleForm } : roleForm),
       });
       const json = await res.json();
       if (json.status === "success") {
-        showToast("Peran berhasil ditambahkan!", "success");
+        showToast(editingRoleId ? "Peran berhasil diperbarui!" : "Peran berhasil ditambahkan!", "success");
         setShowRoleForm(false);
+        setEditingRoleId(null);
         setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard", "menu"] });
         fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan peran.", "error");
       }
     } catch {
       showToast("Gagal menyimpan peran.", "error");
+    }
+  };
+
+  const handleEditRole = (r: RoleItem) => {
+    setEditingRoleId(r.id);
+    setRoleForm({
+      nama_role: r.nama_role,
+      deskripsi: r.deskripsi || "",
+      permissions: Array.isArray(r.permissions) ? r.permissions : [],
+    });
+    setShowRoleForm(true);
+  };
+
+  const handleDeleteRole = async (r: RoleItem) => {
+    if (!confirm(`Hapus peran "${r.nama_role}"?`)) return;
+    try {
+      const res = await fetch(`/api/sistem/roles?id=${r.id}`, { method: "DELETE" });
+      const json = await res.json();
+      if (res.ok && json.status === "success") {
+        showToast("Peran dihapus.", "success");
+        fetchAll();
+      } else {
+        showToast(json.message || "Gagal menghapus peran.", "error");
+      }
+    } catch {
+      showToast("Gagal menghapus peran.", "error");
     }
   };
 
@@ -823,19 +890,39 @@ export default function ManajemenSistemTab({
                         )}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <Badge color={u.status === "Aktif" ? "success" : "warning"}>
-                          {u.status || "Aktif"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => handleDeleteUser(u.id)}
-                          className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
-                          title="Hapus"
+                          onClick={() => void handleToggleUserStatus(u)}
+                          title={u.status === "Aktif" ? "Klik untuk menonaktifkan akun" : "Klik untuk mengaktifkan akun"}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-all duration-150 active:scale-95 ${
+                            u.status === "Aktif"
+                              ? "bg-lightsuccess text-success border-success/30 hover:bg-success hover:text-white"
+                              : "bg-lightwarning text-warning border-warning/30 hover:bg-warning hover:text-white"
+                          }`}
                         >
-                          <Trash2 size={13} />
+                          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                          <span>{u.status || "Aktif"}</span>
                         </button>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleResetUserPassword(u)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                            title="Reset Password"
+                          >
+                            <Icon icon="solar:key-minimalistic-linear" width={15} height={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u.id)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-colors"
+                            title="Hapus Pengguna"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1342,112 +1429,239 @@ export default function ManajemenSistemTab({
 
           {masterSubTab === "peran" && (
             <ComponentCard
-              title="Peran (Role & Hak Akses)"
-              desc="Pengaturan peran pengguna dan modul yang dapat diakses."
+              title="Peran (Role & Hak Akses Modul)"
+              desc="Kelola izin akses modul untuk setiap role pengguna SiGizi."
               actions={
                 <Button
                   type="button"
                   variant="primary"
                   size="sm"
                   startIcon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => setShowRoleForm((v) => !v)}
+                  onClick={() => {
+                    setEditingRoleId(null);
+                    setRoleForm({ nama_role: "", deskripsi: "", permissions: ["dashboard"] });
+                    setShowRoleForm((v) => !v);
+                  }}
                 >
                   Tambah Peran
                 </Button>
               }
             >
               <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={roleSearch}
                   onChange={(e) => setRoleSearch(e.target.value)}
                   placeholder="Cari peran..."
-                  className="h-9 w-full pl-8 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
+                  className="h-9 w-full pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs text-foreground outline-none focus:border-primary"
                 />
               </div>
 
               {showRoleForm && (
                 <form
                   onSubmit={handleSaveRole}
-                  className="rounded-[7px] border border-brand-200 dark:border-primary/30 bg-brand-25/50 dark:bg-primary/10 p-4 space-y-3"
+                  className="rounded-[7px] border border-primary/30 bg-lightprimary/30 p-4 space-y-4 animate-ui-enter"
                 >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-foreground">
+                      {editingRoleId ? "Edit Peran & Hak Akses" : "Tambah Peran Baru"}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRoleForm((prev) => ({
+                            ...prev,
+                            permissions: MODULE_PERMISSIONS.map((m) => m.key),
+                          }))
+                        }
+                        className="text-[11px] font-semibold text-primary hover:underline"
+                      >
+                        Pilih Semua
+                      </button>
+                      <span className="text-muted-foreground">&middot;</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRoleForm((prev) => ({ ...prev, permissions: ["dashboard"] }))
+                        }
+                        className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       required
                       placeholder="Nama Peran *"
                       value={roleForm.nama_role}
                       onChange={(e) => setRoleForm({ ...roleForm, nama_role: e.target.value })}
-                      className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                      className="h-9 rounded-[7px] border border-border bg-card px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
                     <input
                       placeholder="Deskripsi Peran"
                       value={roleForm.deskripsi}
                       onChange={(e) => setRoleForm({ ...roleForm, deskripsi: e.target.value })}
-                      className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                      className="h-9 rounded-[7px] border border-border bg-card px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {ALL_MODULES.map((mod) => {
-                      const checked = roleForm.permissions.includes(mod);
-                      return (
-                        <label key={mod} className="inline-flex items-center gap-1.5 text-xs">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setRoleForm((prev) => ({
-                                ...prev,
-                                permissions: e.target.checked
-                                  ? [...prev.permissions, mod]
-                                  : prev.permissions.filter((m) => m !== mod),
-                              }))
-                            }
-                          />
-                          <span className="capitalize">{mod}</span>
-                        </label>
-                      );
-                    })}
+
+                  {/* Grouped Module Matrix */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(["Pelaporan", "Dapur & Logistik", "Keuangan & SDM", "Sistem"] as const).map(
+                      (grp) => (
+                        <div
+                          key={grp}
+                          className="rounded-[7px] border border-border bg-card p-3 space-y-2"
+                        >
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                            {grp}
+                          </p>
+                          <div className="space-y-1.5">
+                            {MODULE_PERMISSIONS.filter((m) => m.group === grp).map((mod) => {
+                              const checked =
+                                roleForm.permissions.includes("*") ||
+                                roleForm.permissions.includes(mod.key);
+                              return (
+                                <label
+                                  key={mod.key}
+                                  className="flex items-start gap-2 cursor-pointer text-xs text-foreground hover:text-primary"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setRoleForm((prev) => {
+                                        const base = prev.permissions.includes("*")
+                                          ? MODULE_PERMISSIONS.map((x) => x.key)
+                                          : prev.permissions;
+                                        return {
+                                          ...prev,
+                                          permissions: e.target.checked
+                                            ? Array.from(new Set([...base, mod.key]))
+                                            : base.filter((m) => m !== mod.key),
+                                        };
+                                      })
+                                    }
+                                    className="mt-0.5 h-3.5 w-3.5 rounded border-border text-primary"
+                                  />
+                                  <span className="min-w-0">
+                                    <span className="font-medium block leading-tight">{mod.label}</span>
+                                    <span className="text-[11px] text-muted-foreground block">
+                                      {mod.description}
+                                    </span>
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )
+                    )}
                   </div>
-                  <Button type="submit" variant="primary" size="sm">
-                    Simpan Peran
-                  </Button>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setShowRoleForm(false);
+                        setEditingRoleId(null);
+                      }}
+                    >
+                      Batal
+                    </Button>
+                    <Button type="submit" variant="primary" size="sm">
+                      {editingRoleId ? "Simpan Perubahan" : "Simpan Peran"}
+                    </Button>
+                  </div>
                 </form>
               )}
 
               <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
+                    <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-muted-foreground">
                       <th className="px-4 py-3">Nama Peran</th>
-                      <th className="px-4 py-3">Deskripsi</th>
-                      <th className="px-4 py-3">Hak Akses Halaman</th>
+                      <th className="px-3 py-3 text-center">Pengguna</th>
+                      <th className="px-4 py-3">Hak Akses Modul</th>
+                      <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-border bg-card">
                     {roles
                       .filter((r) =>
                         !roleSearch.trim()
                           ? true
                           : r.nama_role.toLowerCase().includes(roleSearch.toLowerCase())
                       )
-                      .map((r) => (
-                        <tr key={r.id}>
-                          <td className="px-4 py-3 font-bold text-foreground">
-                            {r.nama_role}
-                          </td>
-                          <td className="px-4 py-3 text-gray-500">{r.deskripsi || "-"}</td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1">
-                              {(r.permissions || []).map((p) => (
-                                <Badge key={p} color="primary">
-                                  {p}
-                                </Badge>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                      .map((r) => {
+                        const userCount = users.filter(
+                          (u) =>
+                            u.role_id === r.id ||
+                            (u.role_name || "").toLowerCase() === r.nama_role.toLowerCase()
+                        ).length;
+                        const isSuperAdmin = r.nama_role.toLowerCase().includes("super admin");
+                        return (
+                          <tr key={r.id} className="hover:bg-muted/30">
+                            <td className="px-4 py-3">
+                              <span className="font-bold text-foreground block">{r.nama_role}</span>
+                              <span className="text-[11px] text-muted-foreground block">
+                                {r.deskripsi || "-"}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-center tabular-nums">
+                              <Badge color="info" size="sm">
+                                {userCount} akun
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap gap-1">
+                                {isSuperAdmin || (r.permissions || []).includes("*") ? (
+                                  <Badge color="success" size="sm">
+                                    Akses Penuh Semua Modul
+                                  </Badge>
+                                ) : (
+                                  (r.permissions || []).map((p) => {
+                                    const meta = MODULE_PERMISSIONS.find((m) => m.key === p);
+                                    return (
+                                      <Badge key={p} color="primary" size="sm">
+                                        {meta?.label || p}
+                                      </Badge>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditRole(r)}
+                                  className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                                  title="Edit Hak Akses"
+                                >
+                                  <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                                </button>
+                                {!isSuperAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteRole(r)}
+                                    className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-colors"
+                                    title="Hapus Peran"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>

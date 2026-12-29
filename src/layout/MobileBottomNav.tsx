@@ -4,11 +4,14 @@ import React from "react";
 import { Icon } from "@iconify/react";
 import { useSidebar } from "@/context/SidebarContext";
 import { prefetchJson } from "@/lib/client-cache";
+import { canAccessTab } from "@/lib/rbac";
 import type { DashboardTab } from "@/types/dashboard";
 
 interface MobileBottomNavProps {
   activeTab: DashboardTab;
   onSelectTab: (tab: DashboardTab) => void;
+  permissions?: string[];
+  roleName?: string;
 }
 
 const THUMB_ITEMS: Array<{
@@ -47,8 +50,11 @@ const THUMB_ITEMS: Array<{
  * Ergonomic Mobile Thumb-Zone Bottom Navigation Bar (lg:hidden).
  * Targets >= 44px height for comfortable one-handed mobile operation.
  */
-export default function MobileBottomNav({ activeTab, onSelectTab }: MobileBottomNavProps) {
+export default function MobileBottomNav({ activeTab, onSelectTab, permissions, roleName }: MobileBottomNavProps) {
   const { isMobileOpen, toggleMobileSidebar } = useSidebar();
+  const visibleItems = permissions
+    ? THUMB_ITEMS.filter((it) => canAccessTab(permissions, it.id, roleName))
+    : THUMB_ITEMS;
 
   const handlePrefetch = (tab: DashboardTab) => {
     if (tab === "keuangan") {
@@ -69,8 +75,11 @@ export default function MobileBottomNav({ activeTab, onSelectTab }: MobileBottom
       className="fixed bottom-0 inset-x-0 z-40 lg:hidden border-t border-border bg-card/95 backdrop-blur-md print:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="grid grid-cols-5 h-[60px] max-w-lg mx-auto px-1">
-        {THUMB_ITEMS.map((item) => {
+      <div
+        className="grid h-[60px] max-w-lg mx-auto px-1"
+        style={{ gridTemplateColumns: `repeat(${visibleItems.length + 1}, minmax(0, 1fr))` }}
+      >
+        {visibleItems.map((item) => {
           const isActive = activeTab === item.id && !isMobileOpen;
           return (
             <button

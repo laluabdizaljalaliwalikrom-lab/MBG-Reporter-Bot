@@ -5,6 +5,7 @@ import { Icon } from "@iconify/react";
 import { useSidebar } from "@/context/SidebarContext";
 import { useTheme } from "@/context/ThemeContext";
 import { usePeriod } from "@/context/PeriodContext";
+import { canAccessTab } from "@/lib/rbac";
 import type { DashboardTab } from "@/types/dashboard";
 
 const QUICK_TABS: { id: DashboardTab; label: string; group: string }[] = [
@@ -28,11 +29,22 @@ const QUICK_TABS: { id: DashboardTab; label: string; group: string }[] = [
 interface AppHeaderProps {
   userName: string;
   userRole?: string;
+  permissions?: string[];
+  roleName?: string;
   onSelectTab: (tab: DashboardTab) => void;
+  onOpenChangePassword?: () => void;
   onLogout?: () => void;
 }
 
-export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", onSelectTab, onLogout }: AppHeaderProps) {
+export default function AppHeader({
+  userName,
+  userRole = "Admin SPPG • BGN",
+  permissions,
+  roleName,
+  onSelectTab,
+  onOpenChangePassword,
+  onLogout,
+}: AppHeaderProps) {
   const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar();
   const { theme, toggleTheme } = useTheme();
   const { periods, activePeriodId, setActivePeriodId } = usePeriod();
@@ -75,8 +87,12 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
     };
   }, []);
 
+  const allowedQuickTabs = permissions
+    ? QUICK_TABS.filter((t) => canAccessTab(permissions, t.id, roleName))
+    : QUICK_TABS;
+
   const filteredTabs = searchQuery.trim()
-    ? QUICK_TABS.filter(
+    ? allowedQuickTabs.filter(
         (t) =>
           t.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
           t.group.toLowerCase().includes(searchQuery.toLowerCase())
@@ -231,6 +247,20 @@ export default function AppHeader({ userName, userRole = "Admin SPPG • BGN", o
                     {userRole}
                   </span>
                 </div>
+                {onOpenChangePassword && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onOpenChangePassword();
+                    }}
+                    className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                  >
+                    <Icon icon="solar:lock-password-linear" width={16} height={16} />
+                    <span>Ganti Password</span>
+                  </button>
+                )}
                 {onLogout && (
                   <button
                     type="button"

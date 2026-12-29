@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { getRequiredApiPermission, hasModulePermission } from "@/lib/rbac";
 
 const PUBLIC_PAGES = ["/login", "/menu"];
 const PUBLIC_API_PREFIXES = [
@@ -49,6 +50,16 @@ export function proxy(request: NextRequest) {
         { status: "error", message: "Unauthorized. Silakan login terlebih dahulu." },
         { status: 401 }
       );
+    }
+    // Enforce module-level RBAC permission
+    if (!pathname.startsWith("/api/auth/")) {
+      const reqPerm = getRequiredApiPermission(pathname, request.method);
+      if (reqPerm && !hasModulePermission(session.permissions, reqPerm, session.role_name)) {
+        return NextResponse.json(
+          { status: "error", message: `Akses ditolak: role Anda tidak memiliki izin modul '${reqPerm}'.` },
+          { status: 403 }
+        );
+      }
     }
     return NextResponse.next();
   }

@@ -6,6 +6,7 @@ import {
   signSessionToken,
   verifyPassword,
 } from "@/lib/auth";
+import { normalizePermissions } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +32,14 @@ export async function POST(request: Request) {
       email: string;
       password_hash: string;
       role_name: string;
+      role_id?: string | null;
       sppg_id: string | null;
       status: string;
     } | null = null;
 
     const { data: foundUser, error: userErr } = await supabase
       .from("mbg_users")
-      .select("id, nama_lengkap, email, password_hash, role_name, sppg_id, status")
+      .select("id, nama_lengkap, email, password_hash, role_name, role_id, sppg_id, status")
       .eq("email", email)
       .maybeSingle();
 
@@ -120,13 +122,34 @@ export async function POST(request: Request) {
       );
     }
 
+    // Resolve real role permissions from mbg_roles
+    let rolePermsRaw: unknown = null;
+    if (userRecord.role_id) {
+      const { data: roleRow } = await supabase
+        .from("mbg_roles")
+        .select("permissions")
+        .eq("id", userRecord.role_id)
+        .maybeSingle();
+      if (roleRow?.permissions) rolePermsRaw = roleRow.permissions;
+    }
+    if (!rolePermsRaw && userRecord.role_name) {
+      const { data: roleRow } = await supabase
+        .from("mbg_roles")
+        .select("permissions")
+        .ilike("nama_role", userRecord.role_name.trim())
+        .maybeSingle();
+      if (roleRow?.permissions) rolePermsRaw = roleRow.permissions;
+    }
+
+    const resolvedPermissions = normalizePermissions(rolePermsRaw, userRecord.role_name);
+
     const token = signSessionToken({
       id: userRecord.id,
       nama_lengkap: userRecord.nama_lengkap,
       email: userRecord.email,
       role_name: userRecord.role_name || "Relawan",
       sppg_id: userRecord.sppg_id || null,
-      permissions: ["*"],
+      permissions: resolvedPermissions,
     });
 
     // Best-effort audit log
@@ -135,7 +158,7 @@ export async function POST(request: Request) {
       user_name: userRecord.nama_lengkap,
       action: "LOGIN",
       module: "Auth",
-      detail: `Login berhasil (${userRecord.email})`,
+      detail: `Login berhasil (${userRecord.email}) — Role: ${userRecord.role_name || "Relawan"}`,
     });
 
     const res = NextResponse.json({
@@ -146,6 +169,7 @@ export async function POST(request: Request) {
         email: userRecord.email,
         role_name: userRecord.role_name,
         sppg_id: userRecord.sppg_id,
+        permissions: resolvedPermissions,
       },
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, {

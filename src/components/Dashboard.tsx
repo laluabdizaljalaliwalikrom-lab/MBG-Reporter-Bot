@@ -19,6 +19,7 @@ import Backdrop from "@/layout/Backdrop";
 import MobileBottomNav from "@/layout/MobileBottomNav";
 
 import { useLaporanRealtime } from "@/lib/hooks/useLaporanRealtime";
+import { canAccessTab } from "@/lib/rbac";
 import { useSppgManager } from "@/hooks/useSppgManager";
 import { useReportForm } from "@/hooks/useReportForm";
 import { useStickerManager } from "@/hooks/useStickerManager";
@@ -120,14 +121,27 @@ export default function Dashboard() {
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
-  const [authUser, setAuthUser] = useState<{ nama_lengkap: string; role_name: string } | null>(null);
+  const [authUser, setAuthUser] = useState<{
+    id?: string;
+    nama_lengkap: string;
+    role_name: string;
+    permissions?: string[];
+  } | null>(null);
+  const [showChangePwModal, setShowChangePwModal] = useState(false);
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [savingPw, setSavingPw] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
         if (json?.status === "success" && json.data) {
-          setAuthUser({ nama_lengkap: json.data.nama_lengkap, role_name: json.data.role_name });
+          setAuthUser({
+            id: json.data.id,
+            nama_lengkap: json.data.nama_lengkap,
+            role_name: json.data.role_name,
+            permissions: Array.isArray(json.data.permissions) ? json.data.permissions : ["*"],
+          });
         }
       })
       .catch(() => {});
@@ -885,7 +899,12 @@ export default function Dashboard() {
   return (
     <>
       <div id="app-root" className="min-h-screen bg-background text-foreground xl:flex antialiased">
-        <AppSidebar activeTab={activeTab} onSelectTab={setActiveTab} />
+        <AppSidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          permissions={authUser?.permissions}
+          roleName={authUser?.role_name}
+        />
         <Backdrop />
 
         {/* --- MAIN CONTENT WRAPPER --- */}
@@ -895,7 +914,13 @@ export default function Dashboard() {
           <AppHeader
             userName={authUser?.nama_lengkap || userProfile.name}
             userRole={authUser?.role_name ? `${authUser.role_name} • BGN` : "Admin SPPG • BGN"}
+            permissions={authUser?.permissions}
+            roleName={authUser?.role_name}
             onSelectTab={setActiveTab}
+            onOpenChangePassword={() => {
+              setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+              setShowChangePwModal(true);
+            }}
             onLogout={handleLogout}
           />
 
@@ -918,6 +943,22 @@ export default function Dashboard() {
             )}
 
             <div key={activeTab} className="animate-ui-enter space-y-5">
+            {authUser && !canAccessTab(authUser.permissions, activeTab, authUser.role_name) ? (
+              <div className="rounded-[7px] border border-border bg-card p-8 text-center max-w-md mx-auto my-12 space-y-3">
+                <h2 className="text-base font-bold text-foreground">Akses Modul Dibatasi</h2>
+                <p className="text-xs text-muted-foreground">
+                  Role Anda (<strong>{authUser.role_name}</strong>) tidak memiliki izin untuk membuka modul ini. Hubungi Super Admin SPPG jika memerlukan akses.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("dashboard")}
+                  className="inline-flex h-9 items-center justify-center rounded-[7px] bg-primary hover:bg-primaryemphasis px-4 text-xs font-semibold text-white transition-all active:scale-[0.98]"
+                >
+                  Kembali ke Dashboard
+                </button>
+              </div>
+            ) : (
+            <>
             {/* TAB: DASHBOARD */}
             {activeTab === "dashboard" && (
               <DashboardOverviewTab
@@ -1170,6 +1211,8 @@ export default function Dashboard() {
                 handleTestModel={handleTestModel}
               />
             )}
+            </>
+            )}
             </div>
           </main>
 
@@ -1181,7 +1224,107 @@ export default function Dashboard() {
           </footer>
 
           {/* Mobile Thumb-Zone Bottom Navigation */}
-          <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
+          <MobileBottomNav
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            permissions={authUser?.permissions}
+            roleName={authUser?.role_name}
+          />
+
+          {/* Self-Service Change Password Modal */}
+          <SbModal
+            open={showChangePwModal}
+            onClose={() => setShowChangePwModal(false)}
+            title="Ganti Password Akun"
+            subtitle="Perbarui password login Anda secara mandiri"
+            widthClassName="max-w-md"
+          >
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (pwForm.newPassword.length < 6) {
+                  showSettingsToast("Password baru minimal 6 karakter.", "error");
+                  return;
+                }
+                if (pwForm.newPassword !== pwForm.confirmPassword) {
+                  showSettingsToast("Konfirmasi password baru tidak cocok.", "error");
+                  return;
+                }
+                setSavingPw(true);
+                try {
+                  const res = await fetch("/api/auth/change-password", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      currentPassword: pwForm.currentPassword,
+                      newPassword: pwForm.newPassword,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (res.ok && json.status === "success") {
+                    showSettingsToast("Password berhasil diperbarui!", "success");
+                    setShowChangePwModal(false);
+                  } else {
+                    showSettingsToast(json.message || "Gagal mengganti password.", "error");
+                  }
+                } catch {
+                  showSettingsToast("Gagal menghubungi server.", "error");
+                } finally {
+                  setSavingPw(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">Password Saat Ini</label>
+                <input
+                  type="password"
+                  required
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                  className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">Password Baru (min. 6 karakter)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                  className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">Konfirmasi Password Baru</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwForm.confirmPassword}
+                  onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                  className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowChangePwModal(false)}
+                  className="h-9 px-4 rounded-[7px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPw}
+                  className="h-9 px-4 rounded-[7px] bg-primary hover:bg-primaryemphasis text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {savingPw ? "Menyimpan..." : "Simpan Password"}
+                </button>
+              </div>
+            </form>
+          </SbModal>
 
           {/* Report Detail Modal */}
           <ReportDetailModal

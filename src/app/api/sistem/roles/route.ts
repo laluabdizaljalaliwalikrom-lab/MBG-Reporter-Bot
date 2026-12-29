@@ -81,6 +81,32 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ status: "error", message: "ID wajib diisi." }, { status: 400 });
+
+    const { data: roleRow } = await supabase
+      .from("mbg_roles")
+      .select("nama_role")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (roleRow?.nama_role?.toLowerCase().includes("super admin")) {
+      return NextResponse.json(
+        { status: "error", message: "Role Super Admin tidak boleh dihapus." },
+        { status: 400 }
+      );
+    }
+
+    const { count } = await supabase
+      .from("mbg_users")
+      .select("id", { count: "exact", head: true })
+      .or(`role_id.eq.${id}${roleRow?.nama_role ? `,role_name.eq.${roleRow.nama_role}` : ""}`);
+
+    if ((count || 0) > 0) {
+      return NextResponse.json(
+        { status: "error", message: `Role masih digunakan oleh ${count} pengguna. Pindahkan role mereka terlebih dahulu.` },
+        { status: 400 }
+      );
+    }
+
     const { error } = await supabase.from("mbg_roles").delete().eq("id", id);
     if (error) throw error;
     return NextResponse.json({ status: "success", message: "Role dihapus." });

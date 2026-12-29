@@ -7,6 +7,7 @@ import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import CutoutRefineModal from "@/components/features/reports/CutoutRefineModal";
 import { usePeriod } from "@/context/PeriodContext";
+import { fetchCachedJson } from "@/lib/client-cache";
 import type { SppgData } from "@/types/sppg";
 import type { Report } from "@/types/report";
 import type { useReportForm } from "@/hooks/useReportForm";
@@ -55,9 +56,19 @@ const GIZI_FIELDS = [
   { key: "Energi", label: "Energi", unit: "kkal" },
   { key: "Protein", label: "Protein", unit: "g" },
   { key: "Lemak", label: "Lemak", unit: "g" },
-  { key: "Karbohidrat", label: "Karbo", unit: "g" },
+  { key: "Karbohidrat", label: "Karbohidrat", unit: "g" },
   { key: "Serat", label: "Serat", unit: "g" },
 ] as const;
+
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const base = iso ? new Date(`${iso.slice(0, 10)}T00:00:00`) : new Date();
+  if (isNaN(base.getTime())) return new Date().toISOString().split("T")[0];
+  base.setDate(base.getDate() + deltaDays);
+  const y = base.getFullYear();
+  const m = String(base.getMonth() + 1).padStart(2, "0");
+  const d = String(base.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export default function LaporanFormTab({
   sppgList,
@@ -109,7 +120,7 @@ export default function LaporanFormTab({
   const lastAutoMenuDateRef = useRef<string>("");
   const hasAutoSyncedPortionsRef = useRef<boolean>(false);
 
-  // Auto-bind 1 SPPG saat form kosong
+  // Auto-bind single SPPG when empty
   useEffect(() => {
     if (!formSppgName && activeSppg?.nama_sppg) {
       const t = setTimeout(() => {
@@ -119,22 +130,19 @@ export default function LaporanFormTab({
     }
   }, [formSppgName, activeSppg?.nama_sppg, handleSelectSppg]);
 
-  // 1. Fetch Menu Planner untuk auto-fill Nama Menu sesuai tanggal berjalan
+  // 1. Fetch Menu Planner (cached) for auto-fill Nama Menu matching date
   const [plannerMenus, setPlannerMenus] = useState<PlannerMenuItem[]>([]);
   const [selectedPlannerMenuId, setSelectedPlannerMenuId] = useState<string>("");
 
   useEffect(() => {
     let isMounted = true;
-    fetch("/api/menus")
-      .then((r) => r.json())
+    fetchCachedJson<{ status?: string; data?: PlannerMenuItem[] }>("/api/menus")
       .then((json) => {
         if (isMounted && json.status === "success" && Array.isArray(json.data)) {
-          setPlannerMenus(json.data.filter((m: PlannerMenuItem) => !m.is_template));
+          setPlannerMenus(json.data.filter((m) => !m.is_template));
         }
       })
-      .catch(() => {
-        // ignore
-      });
+      .catch(() => {});
     return () => {
       isMounted = false;
     };
@@ -160,7 +168,7 @@ export default function LaporanFormTab({
     );
   }, [periodMenus, plannerMenus, formTanggal]);
 
-  // Otomatis isi Nama Menu sesuai hari berjalan (tanpa menimpa saat Mode Edit)
+  // Auto-fill Nama Menu matching active date (skip in edit mode)
   useEffect(() => {
     if (editingReportId || !formTanggal || !matchingMenuForDate) return;
     const key = `${formTanggal}:${matchingMenuForDate.id}`;
@@ -173,7 +181,7 @@ export default function LaporanFormTab({
     return () => clearTimeout(t);
   }, [editingReportId, formTanggal, matchingMenuForDate, setFormMenu]);
 
-  // 2. Fetch & sinkron otomatis Jumlah Distribusi dari Penerima Manfaat Aktif (ON)
+  // 2. Auto-sync Jumlah Distribusi from active Beneficiaries (ON)
   const [syncingPortions, setSyncingPortions] = useState(false);
   const [activeUnitsCount, setActiveUnitsCount] = useState<number | null>(null);
 
@@ -181,14 +189,15 @@ export default function LaporanFormTab({
     setSyncingPortions(true);
     try {
       const [kRes, psRes] = await Promise.all([
-        fetch("/api/kelompok-penerima-manfaat").then((r) => r.json()),
+        fetchCachedJson<{ status?: string; data?: KpmUnitRow[] }>("/api/kelompok-penerima-manfaat"),
         activePeriodId
-          ? fetch(`/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriodId)}`).then((r) => r.json())
-          : Promise.resolve({ status: "success", data: {} }),
+          ? fetchCachedJson<{ status?: string; data?: Record<string, KpmOverride> }>(
+              `/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriodId)}`
+            )
+          : Promise.resolve({ status: "success", data: {} as Record<string, KpmOverride> }),
       ]);
-      const units: KpmUnitRow[] = kRes?.status === "success" && Array.isArray(kRes.data) ? kRes.data : [];
-      const overrides: Record<string, KpmOverride> =
-        psRes?.status === "success" && psRes.data ? psRes.data : {};
+      const units = kRes?.status === "success" && Array.isArray(kRes.data) ? kRes.data : [];
+      const overrides = psRes?.status === "success" && psRes.data ? psRes.data : {};
 
       if (units.length === 0) return;
 
@@ -230,7 +239,6 @@ export default function LaporanFormTab({
     setFormBusui,
   ]);
 
-  // Auto-sync porsi saat halaman pertama dibuka (hanya jika bukan Mode Edit)
   useEffect(() => {
     if (editingReportId || hasAutoSyncedPortionsRef.current) return;
     hasAutoSyncedPortionsRef.current = true;
@@ -284,123 +292,152 @@ export default function LaporanFormTab({
     (formBumil || 0) +
     (formBusui || 0);
 
+  const totalB3 = (formBalita || 0) + (formBumil || 0) + (formBusui || 0);
   const hasPhoto = Boolean(formImageBase64 || editingExistingPhotoUrl);
-  const hasGizi = Boolean(
-    formGiziBesar.Energi > 0 ||
-      formGiziBesar.Protein > 0 ||
-      formGiziKecil.Energi > 0 ||
-      formGiziKecil.Protein > 0
+  const isCutoutShown = Boolean(autoCutoutEnabled && formCutoutImageBase64);
+
+  const menuChips = useMemo(
+    () =>
+      (formMenu || "")
+        .split(/[\n,*•]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [formMenu]
   );
 
-  const checklist = [
-    { label: "Tanggal distribusi", ok: Boolean(formTanggal), detail: formTanggal || "Belum dipilih" },
-    { label: "Nama menu harian", ok: Boolean(formMenu.trim()), detail: formMenu.trim() ? "Terisi" : "Belum diisi" },
-    {
-      label: "Jumlah porsi distribusi",
-      ok: totalBeneficiaries > 0,
-      detail: `${totalBeneficiaries.toLocaleString("id-ID")} porsi`,
-    },
-    {
-      label: "Nilai gizi (manual)",
-      ok: hasGizi,
-      detail: hasGizi ? `B: ${formGiziBesar.Energi} · K: ${formGiziKecil.Energi} kkal` : "Belum diisi",
-    },
-    {
-      label: "Foto dokumentasi",
-      ok: hasPhoto,
-      detail: hasPhoto ? "Siap untuk poster" : "Opsional / belum ada",
-    },
-  ];
-  const readyCount = checklist.filter((c) => c.ok).length;
+  const handleJumpToday = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    setFormTanggal(`${y}-${m}-${d}`);
+  };
 
   return (
     <div className="space-y-4">
       <PageBreadcrumb pageTitle="Laporan Harian" />
 
-      <div className="grid grid-cols-12 gap-4 items-start">
-        {/* ─── KOLOM KIRI: FORM INPUT LAPORAN (8 COLS) ────────────────────── */}
-        <div className="col-span-12 lg:col-span-8">
+      <div className="grid grid-cols-12 gap-5 items-start">
+        {/* ===================================================================
+            KOLOM KIRI (7 COLS): FORM RINGKAS — TANGGAL, MENU, PORSI, MATRIKS GIZI
+           =================================================================== */}
+        <div className="col-span-12 lg:col-span-7 space-y-4">
           <CardBox className="p-5">
+            {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-border">
-              <div>
-                <h5 className="text-base font-semibold text-foreground">
-                  {editingReportId ? "Edit Laporan Harian" : "Buat Laporan Distribusi Harian"}
-                </h5>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {activeSppg
-                    ? `${activeSppg.nama_sppg}${activePeriod ? ` · Periode: ${activePeriod.name}` : ""}`
-                    : "Nama menu & jumlah porsi terisi otomatis, nilai gizi disesuaikan manual."}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h5 className="text-base font-bold text-foreground">
+                    {editingReportId ? "Edit Laporan Harian" : "Input Laporan Harian"}
+                  </h5>
+                  {editingReportId && (
+                    <Badge color="warning" variant="solid" size="sm">
+                      Mode Edit
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                  {activeSppg ? activeSppg.nama_sppg : "SPPG Aktif"}
+                  {activePeriod ? ` · ${activePeriod.name}` : ""}
                 </p>
               </div>
-              {editingReportId ? (
-                <Badge color="warning" variant="solid">Mode Edit</Badge>
-              ) : (
-                <Badge color="primary">
-                  {totalBeneficiaries.toLocaleString("id-ID")} Porsi
-                </Badge>
-              )}
+              <div className="text-right">
+                <span className="text-[11px] text-muted-foreground block">Total Distribusi</span>
+                <span className="text-base font-bold text-primary tabular-nums">
+                  {totalBeneficiaries.toLocaleString("id-ID")} porsi
+                </span>
+              </div>
             </div>
 
-            <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
-              {/* 1. Tanggal & Nama Menu (Auto dari Menu Planner sesuai hari berjalan) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-medium text-foreground block mb-1.5">
-                    Tanggal Distribusi
-                  </label>
-                  <input
-                    type="date"
-                    value={formTanggal}
-                    onChange={(e) => setFormTanggal(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between mb-1.5 gap-2">
-                    <label className="text-xs font-medium text-foreground">
-                      Menu Makanan Harian
+            <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
+              {/* 1. Tanggal dengan Navigasi Cepat + Nama Menu */}
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                  <div className="sm:w-[235px] shrink-0">
+                    <label className="text-xs font-semibold text-foreground block mb-1.5">
+                      Tanggal Distribusi
                     </label>
-                    {matchingMenuForDate ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-lightsuccess px-2 py-0.5 text-[10px] font-medium text-success">
-                        <Icon icon="solar:check-circle-linear" width={12} height={12} />
-                        Otomatis dari Menu {formTanggal}
-                      </span>
-                    ) : (
-                      <select
-                        value={selectedPlannerMenuId}
-                        onChange={(e) => handleSelectPlannerMenu(e.target.value)}
-                        aria-label="Pilih menu dari Menu Planner"
-                        className="h-6 max-w-[200px] rounded border border-border bg-card px-2 text-[11px] font-medium text-primary outline-none focus:border-primary"
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setFormTanggal(shiftIsoDate(formTanggal, -1))}
+                        title="Hari sebelumnya"
+                        className="h-9 w-8 shrink-0 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary flex items-center justify-center text-muted-foreground transition-colors"
                       >
-                        <option value="">Tarik dari Menu Planner ({periodMenus.length})</option>
-                        {periodMenus.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.tanggal ? `[${m.tanggal}] ` : ""}{m.nama_menu}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                        <Icon icon="solar:alt-arrow-left-linear" width={15} height={15} />
+                      </button>
+                      <input
+                        type="date"
+                        value={formTanggal}
+                        onChange={(e) => setFormTanggal(e.target.value)}
+                        className="h-9 flex-1 min-w-0 rounded-[7px] border border-border bg-card px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setFormTanggal(shiftIsoDate(formTanggal, 1))}
+                        title="Hari berikutnya"
+                        className="h-9 w-8 shrink-0 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary flex items-center justify-center text-muted-foreground transition-colors"
+                      >
+                        <Icon icon="solar:alt-arrow-right-linear" width={15} height={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleJumpToday}
+                        className="h-9 px-2 shrink-0 rounded-[7px] border border-border bg-muted/50 hover:bg-lightprimary hover:text-primary text-[11px] font-semibold text-foreground transition-colors"
+                      >
+                        Hari Ini
+                      </button>
+                    </div>
                   </div>
-                  <input
-                    type="text"
-                    value={formMenu}
-                    onChange={(e) => setFormMenu(e.target.value)}
-                    placeholder="Contoh: Nasi Putih, Ayam Goreng, Tempe Orek, Sayur Sop, Jeruk"
-                    className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
-                  />
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="text-xs font-semibold text-foreground">
+                        Menu Makanan Harian
+                      </label>
+                      {matchingMenuForDate ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                          <Icon icon="solar:check-circle-bold" width={13} height={13} />
+                          Auto dari Planner
+                        </span>
+                      ) : (
+                        <select
+                          value={selectedPlannerMenuId}
+                          onChange={(e) => handleSelectPlannerMenu(e.target.value)}
+                          aria-label="Pilih menu dari Menu Planner"
+                          className="h-6 max-w-[190px] rounded border border-border bg-card px-1.5 text-[11px] font-medium text-primary outline-none focus:border-primary"
+                        >
+                          <option value="">Tarik Menu Planner ({periodMenus.length})</option>
+                          {periodMenus.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.tanggal ? `[${m.tanggal}] ` : ""}
+                              {m.nama_menu}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={formMenu}
+                      onChange={(e) => setFormMenu(e.target.value)}
+                      placeholder="Nasi Putih, Ayam Goreng, Tempe Orek, Sayur Sop, Jeruk"
+                      className="h-9 w-full rounded-[7px] border border-border bg-card px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* 2. Jumlah Porsi Distribusi (Auto dari Penerima Manfaat Aktif ON) */}
-              <div className="space-y-2 pt-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* 2. Strip Ringkas Jumlah Porsi Distribusi */}
+              <div className="space-y-2 pt-3 border-t border-border">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <label className="text-xs font-semibold text-foreground">
-                      Jumlah Porsi Distribusi
-                    </label>
+                    <span className="text-xs font-semibold text-foreground">
+                      Distribusi Porsi
+                    </span>
                     {activeUnitsCount !== null && (
-                      <span className="rounded-full bg-lightprimary px-2 py-0.5 text-[10px] font-medium text-primary">
-                        {activeUnitsCount} unit ON
+                      <span className="text-[11px] text-muted-foreground">
+                        ({activeUnitsCount} unit penerima aktif)
                       </span>
                     )}
                   </div>
@@ -408,7 +445,7 @@ export default function LaporanFormTab({
                     type="button"
                     disabled={syncingPortions}
                     onClick={syncPortionsFromBeneficiaries}
-                    className="inline-flex h-7 items-center gap-1 rounded-md bg-lightprimary hover:bg-primary hover:text-white px-2.5 text-[11px] font-medium text-primary transition-colors disabled:opacity-50"
+                    className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[11px] font-semibold text-primary hover:bg-lightprimary transition-colors disabled:opacity-50"
                   >
                     <Icon
                       icon="solar:refresh-linear"
@@ -416,11 +453,11 @@ export default function LaporanFormTab({
                       height={13}
                       className={syncingPortions ? "animate-spin" : ""}
                     />
-                    <span>{syncingPortions ? "Menyinkronkan..." : "Sinkron Porsi Aktif"}</span>
+                    <span>{syncingPortions ? "Menyinkronkan..." : "Sinkron Porsi"}</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {(
                     [
                       ["Porsi Besar", formPorsiBesar, setFormPorsiBesar],
@@ -430,139 +467,200 @@ export default function LaporanFormTab({
                       ["Busui", formBusui, setFormBusui],
                     ] as const
                   ).map(([label, val, setter]) => (
-                    <div
+                    <label
                       key={label}
-                      className="rounded-[7px] border border-border bg-muted/40 p-2.5"
+                      className="rounded-[7px] border border-border bg-card px-2.5 py-2 focus-within:border-primary transition-colors"
                     >
-                      <span className="text-[11px] font-medium text-muted-foreground block mb-1">
-                        {label}
-                      </span>
+                      <span className="text-[11px] text-muted-foreground block">{label}</span>
                       <input
                         type="number"
                         min={0}
                         value={val || 0}
                         onChange={(e) => setter(Number(e.target.value) || 0)}
-                        className="h-8 w-full rounded-md border border-border bg-card px-2 text-right text-xs font-semibold text-foreground outline-none focus:border-primary"
+                        className="mt-0.5 w-full bg-transparent text-sm font-bold text-foreground tabular-nums outline-none"
                       />
-                    </div>
+                    </label>
                   ))}
                 </div>
               </div>
 
-              {/* 3. Nilai Gizi Dual-Porsi (Disesuaikan Manual) */}
-              <div className="space-y-2 pt-1">
+              {/* 3. Tabel Matriks Nilai Gizi Dual-Porsi (Lega & Mudah Diketik) */}
+              <div className="space-y-2.5 pt-3 border-t border-border">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-foreground">
-                    Nilai Gizi per Porsi <span className="font-normal text-muted-foreground">(Input Manual)</span>
-                  </label>
+                  <div>
+                    <span className="text-xs font-semibold text-foreground block">
+                      Nilai Gizi per Porsi
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Sesuaikan manual berdasarkan hasil perhitungan ahli gizi
+                    </span>
+                  </div>
                   {matchingMenuForDate?.menu_data && (
                     <button
                       type="button"
                       onClick={() => handleApplyNutritionFromMenu(matchingMenuForDate)}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card hover:bg-lightprimary hover:text-primary px-2.5 text-[11px] font-medium text-muted-foreground transition-colors"
+                      className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary hover:border-primary/30 px-2.5 text-[11px] font-semibold text-foreground transition-colors"
                     >
                       <Icon icon="solar:magic-stick-3-linear" width={13} height={13} />
-                      <span>Tarik Referensi Gizi Menu</span>
+                      <span>Tarik Referensi Gizi</span>
                     </button>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="rounded-[7px] border border-border bg-muted/30 p-3 space-y-2">
-                    <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-primary" />
-                      Porsi Besar (SD 4–6, SMP, SMA, B3)
-                    </span>
-                    <div className="grid grid-cols-5 gap-1.5">
+                <div className="overflow-hidden rounded-[7px] border border-border">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-muted/50 border-b border-border text-muted-foreground">
+                        <th className="py-2 px-3 text-left font-semibold w-[36%]">Zat Gizi</th>
+                        <th className="py-2 px-3 text-left font-semibold w-[32%]">
+                          <span className="inline-flex items-center gap-1.5 text-foreground">
+                            <span className="h-2 w-2 rounded-full bg-primary" />
+                            Porsi Besar
+                          </span>
+                        </th>
+                        <th className="py-2 px-3 text-left font-semibold w-[32%]">
+                          <span className="inline-flex items-center gap-1.5 text-foreground">
+                            <span className="h-2 w-2 rounded-full bg-secondary" />
+                            Porsi Kecil
+                          </span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border bg-card">
                       {GIZI_FIELDS.map(({ key, label, unit }) => (
-                        <div key={key}>
-                          <label className="text-[10px] text-muted-foreground block mb-0.5 truncate">
-                            {label} <span className="opacity-70">({unit})</span>
-                          </label>
-                          <input
-                            type="number"
-                            step="any"
-                            min={0}
-                            value={formGiziBesar[key] || 0}
-                            onChange={(e) =>
-                              setFormGiziBesar({ ...formGiziBesar, [key]: Number(e.target.value) || 0 })
-                            }
-                            className="h-8 w-full rounded-md border border-border bg-card px-1.5 text-right text-xs font-semibold text-foreground outline-none focus:border-primary"
-                          />
-                        </div>
+                        <tr key={key} className="hover:bg-muted/20 transition-colors">
+                          <td className="py-2 px-3 font-medium text-foreground">{label}</td>
+                          <td className="py-1.5 px-2.5">
+                            <div className="relative flex items-center">
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                value={formGiziBesar[key] || 0}
+                                onChange={(e) =>
+                                  setFormGiziBesar({
+                                    ...formGiziBesar,
+                                    [key]: Number(e.target.value) || 0,
+                                  })
+                                }
+                                className="h-8 w-full rounded-md border border-border bg-transparent pl-2.5 pr-10 text-right text-xs font-semibold text-foreground tabular-nums outline-none focus:border-primary"
+                              />
+                              <span className="pointer-events-none absolute right-2.5 text-[10px] font-medium text-muted-foreground">
+                                {unit}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-1.5 px-2.5">
+                            <div className="relative flex items-center">
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                value={formGiziKecil[key] || 0}
+                                onChange={(e) =>
+                                  setFormGiziKecil({
+                                    ...formGiziKecil,
+                                    [key]: Number(e.target.value) || 0,
+                                  })
+                                }
+                                className="h-8 w-full rounded-md border border-border bg-transparent pl-2.5 pr-10 text-right text-xs font-semibold text-foreground tabular-nums outline-none focus:border-primary"
+                              />
+                              <span className="pointer-events-none absolute right-2.5 text-[10px] font-medium text-muted-foreground">
+                                {unit}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
                       ))}
-                    </div>
-                  </div>
-
-                  <div className="rounded-[7px] border border-border bg-muted/30 p-3 space-y-2">
-                    <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-secondary" />
-                      Porsi Kecil (Balita, PAUD/TK, SD 1–3)
-                    </span>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {GIZI_FIELDS.map(({ key, label, unit }) => (
-                        <div key={key}>
-                          <label className="text-[10px] text-muted-foreground block mb-0.5 truncate">
-                            {label} <span className="opacity-70">({unit})</span>
-                          </label>
-                          <input
-                            type="number"
-                            step="any"
-                            min={0}
-                            value={formGiziKecil[key] || 0}
-                            onChange={(e) =>
-                              setFormGiziKecil({ ...formGiziKecil, [key]: Number(e.target.value) || 0 })
-                            }
-                            className="h-8 w-full rounded-md border border-border bg-card px-1.5 text-right text-xs font-semibold text-foreground outline-none focus:border-primary"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            </form>
+          </CardBox>
+        </div>
 
-              {/* 4. Dropzone Upload Foto Makanan + Seleksi Objek Ompreng Otomatis */}
-              <div className="space-y-2 pt-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-foreground">
-                    Foto Dokumentasi Ompreng
-                  </label>
-                  <button
-                    type="button"
-                    disabled={isCuttingOut}
-                    onClick={() => void toggleAutoCutout()}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                      autoCutoutEnabled
-                        ? "bg-lightprimary text-primary border border-primary/30"
-                        : "bg-muted text-muted-foreground border border-border hover:text-foreground"
-                    }`}
-                  >
-                    <Icon icon="solar:magic-stick-3-linear" width={13} height={13} />
-                    <span>
-                      {autoCutoutEnabled
-                        ? "Seleksi Ompreng (BRIA RMBG-1.4): Aktif"
-                        : "Seleksi Ompreng (BRIA RMBG-1.4): Nonaktif"}
-                    </span>
-                  </button>
+        {/* ===================================================================
+            KOLOM KANAN (5 COLS, STICKY): STUDIO FOTO OMPRENG + LIVE PREVIEW
+           =================================================================== */}
+        <div className="col-span-12 lg:col-span-5 lg:sticky lg:top-[84px]">
+          <CardBox className="p-5 space-y-4">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageChange}
+              className="hidden"
+            />
+
+            {/* Header Studio Foto */}
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h5 className="text-sm font-bold text-foreground">Studio Foto Ompreng</h5>
+                <p className="text-[11px] text-muted-foreground">
+                  Otomatis potong latar (BRIA RMBG-1.4) untuk poster
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isCuttingOut}
+                onClick={() => void toggleAutoCutout()}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-50 ${
+                  autoCutoutEnabled
+                    ? "bg-lightprimary text-primary border-primary/30"
+                    : "bg-muted text-muted-foreground border-border hover:text-foreground"
+                }`}
+              >
+                <Icon icon="solar:magic-stick-3-linear" width={13} height={13} />
+                <span>AI Cutout: {autoCutoutEnabled ? "ON" : "OFF"}</span>
+              </button>
+            </div>
+
+            {/* Area Preview / Dropzone 4:3 */}
+            {hasPhoto ? (
+              <div className="space-y-2.5">
+                <div
+                  className="relative aspect-[4/3] w-full rounded-[7px] border border-border overflow-hidden flex items-center justify-center p-3"
+                  style={
+                    isCutoutShown
+                      ? {
+                          backgroundImage:
+                            "linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)",
+                          backgroundSize: "16px 16px",
+                          backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px",
+                          backgroundColor: "#f8fafc",
+                        }
+                      : { backgroundColor: "var(--muted)" }
+                  }
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={formImageBase64 || editingExistingPhotoUrl || ""}
+                    alt="Preview foto ompreng"
+                    className={`h-full w-full ${isCutoutShown ? "object-contain drop-shadow-md" : "object-cover"}`}
+                  />
+
+                  {/* Status Pill di pojok */}
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-card/90 backdrop-blur-sm border border-border px-2.5 py-0.5 text-[10px] font-semibold text-foreground">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isCuttingOut ? "bg-warning animate-pulse" : "bg-success"
+                      }`}
+                    />
+                    {isCuttingOut
+                      ? "Memproses AI Cutout..."
+                      : isCutoutShown
+                        ? "PNG Transparan Siap"
+                        : "Foto Utuh"}
+                  </span>
                 </div>
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                  className="hidden"
-                />
-
+                {/* Progress Bar AI Cutout */}
                 {isCuttingOut && cutoutProgress && (
-                  <div className="rounded-[7px] border border-primary/30 bg-lightprimary/50 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-medium text-primary">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Icon icon="solar:refresh-linear" width={14} height={14} className="animate-spin" />
-                        {cutoutProgress.label}
-                      </span>
-                      <span className="font-semibold">{cutoutProgress.percent}%</span>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-primary">
+                      <span>{cutoutProgress.label}</span>
+                      <span className="tabular-nums font-semibold">{cutoutProgress.percent}%</span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-primary/15 overflow-hidden">
                       <div
@@ -573,140 +671,107 @@ export default function LaporanFormTab({
                   </div>
                 )}
 
-                {hasPhoto ? (
-                  <div className="flex items-center justify-between gap-3 rounded-[7px] border border-success/30 bg-lightsuccess p-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="h-16 w-16 rounded-md border border-border shrink-0 overflow-hidden flex items-center justify-center p-1"
-                        style={
-                          autoCutoutEnabled && formCutoutImageBase64
-                            ? {
-                                backgroundImage:
-                                  "linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)",
-                                backgroundSize: "12px 12px",
-                                backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
-                                backgroundColor: "#ffffff",
-                              }
-                            : { backgroundColor: "#ffffff" }
-                        }
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={formImageBase64 || editingExistingPhotoUrl || ""}
-                          alt="Preview foto ompreng"
-                          className={`h-full w-full ${
-                            autoCutoutEnabled && formCutoutImageBase64
-                              ? "object-contain"
-                              : "object-cover rounded"
-                          }`}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-success">
-                          {isCuttingOut
-                            ? "Sedang menyeleksi objek ompreng..."
-                            : autoCutoutEnabled && formCutoutImageBase64
-                              ? "Objek ompreng berhasil dipotong rapi (PNG Transparan)"
-                              : formImageBase64
-                                ? "Foto utuh siap digunakan"
-                                : "Foto tersimpan siap digunakan"}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground truncate">
-                          {autoCutoutEnabled && formCutoutImageBase64
-                            ? "Background dihapus otomatis + bayangan studio untuk poster"
-                            : "Aktifkan tombol AI di atas untuk memotong objek ompreng otomatis"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {autoCutoutEnabled && formRawCutoutImageBase64 && (formOriginalImageBase64 || editingExistingPhotoUrl) && (
-                        <button
-                          type="button"
-                          disabled={isCuttingOut}
-                          onClick={() => setShowRefineModal(true)}
-                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary hover:bg-primaryemphasis px-3 text-xs font-medium text-white transition-colors disabled:opacity-50"
-                        >
-                          <Icon icon="solar:pen-new-round-linear" width={14} height={14} />
-                          <span>Rapikan</span>
-                        </button>
-                      )}
+                {/* Toolbar Aksi Foto */}
+                <div className="flex items-center gap-2">
+                  {autoCutoutEnabled &&
+                    formRawCutoutImageBase64 &&
+                    (formOriginalImageBase64 || editingExistingPhotoUrl) && (
                       <button
                         type="button"
                         disabled={isCuttingOut}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-card border border-border hover:bg-lightprimary hover:text-primary px-3 text-xs font-medium text-foreground transition-colors disabled:opacity-50"
+                        onClick={() => setShowRefineModal(true)}
+                        className="flex-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-[7px] bg-lightprimary hover:bg-primary hover:text-white text-xs font-semibold text-primary transition-colors disabled:opacity-50"
                       >
-                        <Icon icon="solar:camera-linear" width={14} height={14} />
-                        <span>Ganti Foto</span>
+                        <Icon icon="solar:pen-new-round-linear" width={14} height={14} />
+                        <span>Rapikan Kuas</span>
                       </button>
-                    </div>
-                  </div>
-                ) : (
+                    )}
                   <button
                     type="button"
+                    disabled={isCuttingOut}
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full rounded-[7px] border border-dashed border-border hover:border-primary bg-muted/30 hover:bg-lightprimary/40 px-4 py-5 flex flex-col items-center justify-center gap-1.5 text-center transition-colors"
+                    className="flex-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary text-xs font-semibold text-foreground transition-colors disabled:opacity-50"
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-lightprimary text-primary">
-                      <Icon icon="solar:camera-add-linear" width={20} height={20} />
-                    </div>
-                    <span className="text-xs font-semibold text-foreground">
-                      Klik untuk unggah foto ompreng makanan
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      Format JPG / PNG / WebP — objek ompreng otomatis diseleksi &amp; dihapus background-nya oleh AI
-                    </span>
+                    <Icon icon="solar:camera-linear" width={14} height={14} />
+                    <span>Ganti Foto</span>
                   </button>
-                )}
+                </div>
               </div>
-            </form>
-          </CardBox>
-        </div>
-
-        {/* ─── KOLOM KANAN: CHECKLIST KELENGKAPAN & AKSI PRATINJAU (4 COLS) ─── */}
-        <div className="col-span-12 lg:col-span-4 space-y-4 lg:sticky lg:top-[86px]">
-          <CardBox className="p-4 space-y-3.5">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div>
-                <h5 className="text-sm font-semibold text-foreground">Checklist Laporan</h5>
-                <p className="text-xs text-muted-foreground">
-                  {readyCount} dari {checklist.length} bagian siap
-                </p>
-              </div>
-              <Badge
-                variant="solid"
-                color={readyCount === checklist.length ? "success" : "primary"}
-                className="text-[11px] px-2.5 py-0.5"
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="aspect-[4/3] w-full rounded-[7px] border border-dashed border-border hover:border-primary bg-muted/30 hover:bg-lightprimary/30 p-5 flex flex-col items-center justify-center gap-2 text-center transition-colors group"
               >
-                {Math.round((readyCount / checklist.length) * 100)}%
-              </Badge>
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-lightprimary text-primary group-hover:scale-105 transition-transform">
+                  <Icon icon="solar:camera-add-linear" width={22} height={22} />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-foreground">
+                    Unggah Foto Ompreng Makanan
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 max-w-[260px]">
+                    JPG / PNG / WebP — latar belakang akan diseleksi otomatis oleh AI
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {/* Live Summary Ringkas */}
+            <div className="rounded-[7px] border border-border bg-muted/30 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-muted-foreground uppercase tracking-wider">
+                  Ringkasan Live
+                </span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {formTanggal || "Belum pilih tanggal"}
+                </span>
+              </div>
+
+              {menuChips.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {menuChips.map((item, idx) => (
+                    <span
+                      key={`${item}-${idx}`}
+                      className="rounded-md bg-card border border-border px-2 py-0.5 text-[11px] font-medium text-foreground"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] italic text-muted-foreground">
+                  Menu harian belum diisi...
+                </p>
+              )}
+
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-[11px]">
+                <div>
+                  <span className="text-muted-foreground block">Porsi</span>
+                  <span className="font-bold text-foreground tabular-nums">
+                    B:{formPorsiBesar || 0} · K:{formPorsiKecil || 0}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">B3</span>
+                  <span className="font-bold text-foreground tabular-nums">{totalB3} porsi</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Energi (B/K)</span>
+                  <span className="font-bold text-foreground tabular-nums">
+                    {formGiziBesar.Energi || 0}/{formGiziKecil.Energi || 0}
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <ul className="space-y-2.5">
-              {checklist.map((item) => (
-                <li key={item.label} className="flex items-start justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-2 text-foreground font-medium">
-                    <Icon
-                      icon={item.ok ? "solar:check-circle-bold" : "solar:clock-circle-linear"}
-                      width={16}
-                      height={16}
-                      className={item.ok ? "text-success shrink-0" : "text-muted-foreground shrink-0"}
-                    />
-                    {item.label}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground text-right truncate max-w-[140px]">
-                    {item.detail}
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="pt-3 border-t border-border space-y-2">
+            {/* Tombol Aksi Utama */}
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
                 disabled={formIsSubmitting || isCuttingOut}
                 onClick={handleManualSubmit}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary hover:bg-primaryemphasis text-xs font-semibold text-white transition-colors disabled:opacity-60"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[7px] bg-primary hover:bg-primaryemphasis text-xs font-semibold text-white transition-colors disabled:opacity-60"
               >
                 <Icon
                   icon={formIsSubmitting || isCuttingOut ? "solar:refresh-linear" : "solar:eye-linear"}
@@ -732,9 +797,9 @@ export default function LaporanFormTab({
                   hasAutoSyncedPortionsRef.current = false;
                   resetReportForm();
                 }}
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-transparent hover:bg-lightprimary hover:text-primary text-xs font-medium text-muted-foreground transition-colors"
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary text-xs font-medium text-muted-foreground transition-colors"
               >
-                <Icon icon="solar:restart-linear" width={15} height={15} />
+                <Icon icon="solar:restart-linear" width={14} height={14} />
                 <span>{editingReportId ? "Batal Edit" : "Reset Formulir"}</span>
               </button>
             </div>

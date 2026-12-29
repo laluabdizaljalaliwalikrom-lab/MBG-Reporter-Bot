@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { useSidebar } from "@/context/SidebarContext";
 import { cn } from "@/utils/cn";
+import SiGiziLogo from "@/components/shared/SiGiziLogo";
 import type { DashboardTab } from "@/types/dashboard";
 
 interface NavItem {
@@ -32,7 +33,7 @@ const DAPUR_LOGISTIK: NavItem[] = [
 const PENERIMA_SDM: NavItem[] = [
   { id: "penerima", label: "Penerima Manfaat", icon: "solar:users-group-rounded-linear" },
   { id: "absensi", label: "Absensi & Ompreng", icon: "solar:user-check-rounded-linear" },
-  { id: "keuangan", label: "Keuangan & LPDH", icon: "solar:wallet-money-linear" },
+  { id: "keuangan", label: "Keuangan BPK", icon: "solar:wallet-money-linear" },
   { id: "rekap", label: "Rekap Distribusi", icon: "solar:chart-square-linear" },
 ];
 
@@ -128,26 +129,9 @@ export default function AppSidebar({ activeTab, onSelectTab }: AppSidebarProps) 
         <button
           type="button"
           onClick={() => handleNavClick("dashboard")}
-          className="flex items-center gap-2.5 text-left overflow-hidden"
+          className="flex items-center text-left overflow-hidden"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icons/icon-96.png"
-            alt="Logo BGN"
-            width={36}
-            height={36}
-            className="h-9 w-9 shrink-0 rounded-full object-contain"
-          />
-          {showFull && (
-            <div className="leading-tight min-w-0">
-              <span className="text-[18px] font-semibold tracking-tight text-foreground block truncate">
-                MBG Reporter
-              </span>
-              <span className="text-[11px] text-muted-foreground block truncate">
-                Badan Gizi Nasional
-              </span>
-            </div>
-          )}
+          <SiGiziLogo compact={!showFull} showSubtitle={showFull} />
         </button>
 
         <button

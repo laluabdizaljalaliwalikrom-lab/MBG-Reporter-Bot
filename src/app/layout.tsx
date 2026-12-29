@@ -21,9 +21,9 @@ const geistMono = Geist_Mono({
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 
 export const metadata: Metadata = {
-  title: "MBG Reporter - Badan Gizi Nasional",
+  title: "SiGizi — Sistem Operasional & Keuangan SPPG",
   description:
-    "Sistem pelaporan Makanan Bergizi Gratis (MBG) untuk Satuan Pelayanan Pemenuhan Gizi (SPPG)",
+    "SiGizi: Sistem Operasional, Logistik, Gizi, dan Keuangan BPK Terpadu untuk Satuan Pelayanan Pemenuhan Gizi (SPPG) — Badan Gizi Nasional",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "MBG Reporter",
+    title: "SiGizi",
   },
 };
 

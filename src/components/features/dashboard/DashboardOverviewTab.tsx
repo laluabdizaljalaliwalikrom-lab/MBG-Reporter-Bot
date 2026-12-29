@@ -8,13 +8,23 @@ import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
 import { useTheme } from "@/context/ThemeContext";
+import {
+  computeBpkSummary,
+  extractTrxMeta,
+  filterTransactionsByPeriod,
+  formatRupiah,
+  getBukuPembantuLabel,
+  type BalanceRow,
+  type PoSummaryRow,
+  type TransactionRow,
+} from "@/components/features/keuangan/finance-utils";
 import type { Report } from "@/types/report";
 import type { DashboardMetrics, DashboardTab } from "@/types/dashboard";
 
 const ReactApexChart = dynamic(() => import("react-apexcharts"), {
   ssr: false,
   loading: () => (
-    <div className="h-[220px] w-full animate-pulse rounded-md bg-muted" />
+    <div className="h-[240px] w-full animate-pulse rounded-md bg-muted" />
   ),
 });
 
@@ -30,9 +40,35 @@ interface DashboardOverviewTabProps {
   onNavigateTab?: (tab: DashboardTab) => void;
 }
 
+interface PeriodBalanceEntry {
+  bku?: number;
+  petty?: number;
+  bank?: number;
+  banper?: number;
+  diajukan_bahan_baku?: number;
+  diajukan_operasional?: number;
+  diajukan_sewa?: number;
+}
+
+interface StockBalanceMini {
+  id: string;
+  nama_barang: string;
+  satuan: string;
+  qty_saldo: number;
+}
+
 interface TodayMenuInfo {
   id: string;
   nama_menu: string;
+}
+
+function formatCompactRp(val: number): string {
+  const abs = Math.abs(val);
+  const sign = val < 0 ? "-" : "";
+  if (abs >= 1_000_000_000) return `${sign}Rp ${(abs / 1_000_000_000).toFixed(2)} M`;
+  if (abs >= 1_000_000) return `${sign}Rp ${(abs / 1_000_000).toFixed(1)} Jt`;
+  if (abs >= 1_000) return `${sign}Rp ${(abs / 1_000).toFixed(0)} Rb`;
+  return `${sign}Rp ${abs}`;
 }
 
 export default function DashboardOverviewTab({
@@ -51,709 +87,761 @@ export default function DashboardOverviewTab({
 
   const [todayLabel, setTodayLabel] = useState("");
   const [todayMenu, setTodayMenu] = useState<TodayMenuInfo | null>(null);
-  const [chartRange, setChartRange] = useState<"7" | "14" | "all">("7");
-  const [erpSummary, setErpSummary] = useState<{
-    saldoKas: number | null;
-    lowStockCount: number;
-    omprengTerkirim: number;
-    omprengTotal: number;
-  }>({
-    saldoKas: null,
-    lowStockCount: 0,
-    omprengTerkirim: 0,
-    omprengTotal: 0,
-  });
+  const [chartScope, setChartScope] = useState<"period" | "all">("period");
+
+  // Live ERP state
+  const [balances, setBalances] = useState<BalanceRow[]>([]);
+  const [periodBalances, setPeriodBalances] = useState<Record<string, PeriodBalanceEntry>>({});
+  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [poList, setPoList] = useState<PoSummaryRow[]>([]);
+  const [stockItems, setStockItems] = useState<StockBalanceMini[]>([]);
+  const [kpmTotals, setKpmTotals] = useState<{ kecil: number; besar: number; b3: number } | null>(null);
+  const [erpLoading, setErpLoading] = useState(true);
 
   useEffect(() => {
-    const now = new Date();
-    const today = now.toISOString().split("T")[0];
-    const formattedToday = now.toLocaleDateString("id-ID", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    let active = true;
+    const timer = setTimeout(() => {
+      const now = new Date();
+      const todayIso = now.toISOString().split("T")[0];
+      setTodayLabel(
+        now.toLocaleDateString("id-ID", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+      );
 
-    const menuUrl = activePeriodId
-      ? `/api/menus?period_id=${encodeURIComponent(activePeriodId)}`
-      : "/api/menus";
+      const menuUrl = activePeriodId
+        ? `/api/menus?period_id=${encodeURIComponent(activePeriodId)}`
+        : "/api/menus";
 
-    Promise.allSettled([
-      fetch("/api/keuangan").then((r) => r.json()),
-      fetch("/api/stok").then((r) => r.json()),
-      fetch(`/api/absensi/ompreng?tanggal=${today}`).then((r) => r.json()),
-      fetch(menuUrl).then((r) => r.json()),
-    ]).then(([kRes, sRes, oRes, mRes]) => {
-      let saldoKas: number | null = null;
-      if (
-        kRes.status === "fulfilled" &&
-        kRes.value?.status === "success" &&
-        !kRes.value.needsMigration
-      ) {
-        const bals = kRes.value.data?.balances || [];
-        const trxs = kRes.value.data?.transactions || [];
-        const awal = bals.reduce(
-          (a: number, b: { saldo_awal?: number }) => a + (Number(b.saldo_awal) || 0),
-          0
-        );
-        const masuk = trxs
-          .filter((t: { tipe: string }) => t.tipe === "MASUK")
-          .reduce((a: number, b: { nominal?: number }) => a + (Number(b.nominal) || 0), 0);
-        const keluar = trxs
-          .filter((t: { tipe: string }) => t.tipe === "KELUAR")
-          .reduce((a: number, b: { nominal?: number }) => a + (Number(b.nominal) || 0), 0);
-        saldoKas = awal + masuk - keluar;
-      }
+      Promise.allSettled([
+        fetch("/api/keuangan").then((r) => r.json()),
+        fetch("/api/purchase-orders").then((r) => r.json()),
+        fetch("/api/stok").then((r) => r.json()),
+        fetch(menuUrl).then((r) => r.json()),
+        fetch("/api/kelompok-penerima-manfaat").then((r) => r.json()),
+      ]).then(([finRes, poRes, stkRes, menuRes, kpmRes]) => {
+        if (!active) return;
 
-      let lowStockCount = 0;
-      if (
-        sRes.status === "fulfilled" &&
-        sRes.value?.status === "success" &&
-        Array.isArray(sRes.value.data?.balances)
-      ) {
-        lowStockCount = sRes.value.data.balances.filter(
-          (b: { qty_saldo?: number; min_stok?: number }) =>
-            Number(b.qty_saldo) <= Number(b.min_stok || 5)
-        ).length;
-      }
+        if (finRes.status === "fulfilled" && finRes.value?.status === "success" && finRes.value?.data) {
+          setBalances(finRes.value.data.balances || []);
+          setPeriodBalances(finRes.value.data.periodBalances || {});
+          setTransactions(finRes.value.data.transactions || []);
+        }
 
-      let omprengTerkirim = 0;
-      let omprengTotal = 0;
-      if (
-        oRes.status === "fulfilled" &&
-        oRes.value?.status === "success" &&
-        Array.isArray(oRes.value.data)
-      ) {
-        omprengTotal = oRes.value.data.length;
-        omprengTerkirim = oRes.value.data.filter(
-          (o: { status: string }) => o.status !== "Belum Dikirim"
-        ).length;
-      }
+        if (poRes.status === "fulfilled" && poRes.value?.status === "success") {
+          setPoList(poRes.value.data || []);
+        }
 
-      let matchedMenu: TodayMenuInfo | null = null;
-      if (mRes.status === "fulfilled" && mRes.value?.status === "success") {
-        const rows = Array.isArray(mRes.value.data) ? mRes.value.data : [];
-        const found = rows.find(
-          (m: { tanggal?: string | null; is_template?: boolean }) =>
-            m.tanggal === today && !m.is_template
-        );
-        if (found) matchedMenu = { id: found.id, nama_menu: found.nama_menu };
-      }
+        if (stkRes.status === "fulfilled" && stkRes.value?.status === "success" && stkRes.value?.data) {
+          setStockItems(stkRes.value.data.balances || []);
+        }
 
-      setTodayLabel(formattedToday);
-      setTodayMenu(matchedMenu);
-      setErpSummary({ saldoKas, lowStockCount, omprengTerkirim, omprengTotal });
-    });
+        if (menuRes.status === "fulfilled" && menuRes.value?.status === "success" && Array.isArray(menuRes.value.data)) {
+          const list = menuRes.value.data as Array<{ id: string; nama_menu: string; tanggal?: string }>;
+          const exact = list.find((m) => (m.tanggal || "").slice(0, 10) === todayIso);
+          setTodayMenu(exact || list[0] || null);
+        }
+
+        if (kpmRes.status === "fulfilled" && kpmRes.value?.status === "success" && Array.isArray(kpmRes.value.data)) {
+          let kecil = 0;
+          let besar = 0;
+          let b3 = 0;
+          for (const u of kpmRes.value.data) {
+            kecil += Number(u.porsi_kecil || 0);
+            besar += Number(u.porsi_besar || 0) + Number(u.guru || 0);
+            b3 += Number(u.balita || 0) + Number(u.bumil || 0) + Number(u.busui || 0);
+          }
+          if (kecil + besar + b3 > 0) setKpmTotals({ kecil, besar, b3 });
+        }
+
+        setErpLoading(false);
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [activePeriodId]);
 
-  const totalPortions = metrics.large + metrics.small;
-  const totalB3 = b3Totals.balita + b3Totals.bumil + b3Totals.busui;
+  const activePeriodKey =
+    activePeriod?.start_date && activePeriod?.end_date
+      ? `${activePeriod.start_date.slice(0, 10)}|${activePeriod.end_date.slice(0, 10)}`
+      : "";
 
-  const go = (tab: DashboardTab) => {
-    if (onNavigateTab) onNavigateTab(tab);
-    else if (tab === "riwayat") onNavigateToRiwayat();
-  };
-
-  // Trend by selected range (matches TailwindAdmin Revenue Updates selector)
-  const dailyTrend = useMemo(() => {
-    const byDate = new Map<string, { besar: number; kecil: number; b3: number }>();
-    for (const r of reports) {
-      if (!r.date) continue;
-      const cur = byDate.get(r.date) || { besar: 0, kecil: 0, b3: 0 };
-      cur.besar += r.largePortions || 0;
-      cur.kecil += r.smallPortions || 0;
-      cur.b3 += (r.balita || 0) + (r.bumil || 0) + (r.busui || 0);
-      byDate.set(r.date, cur);
-    }
-    const allSorted = Array.from(byDate.keys()).sort((a, b) => a.localeCompare(b));
-    const sorted =
-      chartRange === "all"
-        ? allSorted.slice(-12)
-        : allSorted.slice(-Number(chartRange));
-    return {
-      categories: sorted.map((d) => {
-        const p = d.split("-");
-        return p.length === 3 ? `${p[2]}/${p[1]}` : d;
-      }),
-      besar: sorted.map((d) => byDate.get(d)?.besar || 0),
-      kecil: sorted.map((d) => byDate.get(d)?.kecil || 0),
-      total: sorted.map((d) => {
-        const v = byDate.get(d);
-        return (v?.besar || 0) + (v?.kecil || 0) + (v?.b3 || 0);
-      }),
+  const effectiveBalances = useMemo<BalanceRow[]>(() => {
+    if (!activePeriodKey || !periodBalances[activePeriodKey]) return balances;
+    const pb = periodBalances[activePeriodKey];
+    const map: Record<string, number> = {
+      bku: Number(pb.bku ?? 0),
+      petty: Number(pb.petty ?? 0),
+      bank: Number(pb.bank ?? 0),
+      banper: Number(pb.banper ?? 0),
     };
-  }, [reports, chartRange]);
+    const merged = balances.map((b) =>
+      b.akun in map ? { ...b, saldo_awal: map[b.akun] } : b
+    );
+    const seen = new Set(merged.map((b) => b.akun));
+    for (const [akun, val] of Object.entries(map)) {
+      if (!seen.has(akun)) merged.push({ id: `pb-${akun}`, akun, saldo_awal: val, keterangan: "" });
+    }
+    return merged;
+  }, [balances, periodBalances, activePeriodKey]);
 
-  const omprengPct =
-    erpSummary.omprengTotal > 0
-      ? Math.round((erpSummary.omprengTerkirim / erpSummary.omprengTotal) * 100)
-      : 0;
-  const sekolahPct =
-    metrics.total > 0 ? Math.round((totalPortions / metrics.total) * 100) : 0;
+  const periodTransactions = useMemo(
+    () =>
+      activePeriod
+        ? filterTransactionsByPeriod(transactions, activePeriod.start_date, activePeriod.end_date)
+        : transactions,
+    [transactions, activePeriod]
+  );
 
-  // 1. TailwindAdmin TopCards (6 pastel soft cards with original SVG icons)
-  const topCards: {
-    key: string;
-    title: string;
-    value: string;
-    bg: string;
-    text: string;
-    svg: string;
-    tab: DashboardTab;
-  }[] = [
-    {
-      key: "total",
-      title: "Total Penerima",
-      value: metrics.total.toLocaleString("id-ID"),
-      bg: "bg-primary/10 dark:bg-primary/15",
-      text: "text-primary",
-      svg: "/images/svgs/icon-user-male.svg",
-      tab: "penerima",
-    },
-    {
-      key: "besar",
-      title: "Porsi Besar",
-      value: metrics.large.toLocaleString("id-ID"),
-      bg: "bg-secondary/10 dark:bg-secondary/15",
-      text: "text-secondary",
-      svg: "/images/svgs/icon-briefcase.svg",
-      tab: "penerima",
-    },
-    {
-      key: "kecil",
-      title: "Porsi Kecil",
-      value: metrics.small.toLocaleString("id-ID"),
-      bg: "bg-success/10 dark:bg-success/15",
-      text: "text-success",
-      svg: "/images/svgs/icon-speech-bubble.svg",
-      tab: "laporan",
-    },
-    {
-      key: "b3",
-      title: "PMT B3",
-      value: totalB3.toLocaleString("id-ID"),
-      bg: "bg-info/10 dark:bg-info/15",
-      text: "text-info",
-      svg: "/images/svgs/icon-connect.svg",
-      tab: "penerima",
-    },
-    {
-      key: "kas",
-      title: "Saldo Kas SPPG",
-      value:
-        erpSummary.saldoKas !== null
-          ? `Rp ${(erpSummary.saldoKas / 1000000).toFixed(1)}jt`
-          : "Rp 0",
-      bg: "bg-warning/10 dark:bg-warning/15",
-      text: "text-warning",
-      svg: "/images/svgs/icon-mailbox.svg",
-      tab: "keuangan",
-    },
-    {
-      key: "stok",
-      title: "Stok Kritis",
-      value: `${erpSummary.lowStockCount} Item`,
-      bg: "bg-error/10 dark:bg-error/15",
-      text: "text-error",
-      svg: "/images/svgs/icon-favorites.svg",
-      tab: "stok",
-    },
-  ];
+  const bpk = useMemo(
+    () => computeBpkSummary(effectiveBalances, periodTransactions),
+    [effectiveBalances, periodTransactions]
+  );
 
-  // 2. SalesOverview Stacked Bar Chart (exact TailwindAdmin Revenue Updates style)
-  const salesOptions: ApexOptions = {
-    colors: ["#5d87ff", "#49beff"],
-    chart: {
-      fontFamily: "inherit",
-      foreColor: "#7C8FAC",
-      type: "bar",
-      height: 310,
-      stacked: true,
-      width: "100%",
-      offsetX: -12,
-      toolbar: { show: false },
-      background: "transparent",
-    },
-    plotOptions: {
-      bar: {
-        horizontal: false,
-        columnWidth: "24%",
-        borderRadius: 6,
-        borderRadiusApplication: "end",
-        borderRadiusWhenStacked: "all",
+  // Target pagu periode (from Dapur Online periodBalances if available, else Dana Tersedia)
+  const paguPeriode = useMemo(() => {
+    const pb = activePeriodKey ? periodBalances[activePeriodKey] : null;
+    if (pb) {
+      const sum =
+        Number(pb.diajukan_bahan_baku || 0) +
+        Number(pb.diajukan_operasional || 0) +
+        Number(pb.diajukan_sewa || 0);
+      if (sum > 0) return sum;
+    }
+    return Math.max(1, bpk.saldoAwalBku + bpk.totalPenerimaan);
+  }, [activePeriodKey, periodBalances, bpk]);
+
+  const serapanPct = Math.min(100, Math.round((bpk.totalPengeluaran / Math.max(1, paguPeriode)) * 100));
+
+  // Beneficiary totals
+  const totalB3 = kpmTotals ? kpmTotals.b3 : b3Totals.balita + b3Totals.bumil + b3Totals.busui;
+  const totalKecil = kpmTotals ? kpmTotals.kecil : metrics.small;
+  const totalBesar = kpmTotals ? kpmTotals.besar : metrics.large;
+  const totalPorsiHarian = totalKecil + totalBesar + totalB3;
+
+  // Warehouse & PO alerts
+  const stockStats = useMemo(() => {
+    const available = stockItems.filter((s) => Number(s.qty_saldo) > 0);
+    const low = stockItems.filter((s) => Number(s.qty_saldo) > 0 && Number(s.qty_saldo) <= 5);
+    const empty = stockItems.filter((s) => Number(s.qty_saldo) <= 0);
+    return {
+      total: stockItems.length,
+      availableCount: available.length,
+      lowCount: low.length,
+      emptyCount: empty.length,
+      lowPreview: low.slice(0, 3),
+    };
+  }, [stockItems]);
+
+  const poStats = useMemo(() => {
+    const draft = poList.filter((p) => p.status === "DRAFT").length;
+    const ordered = poList.filter((p) => p.status === "ORDERED").length;
+    const received = poList.filter((p) => p.status === "RECEIVED").length;
+    return { total: poList.length, draft, ordered, received, openCount: draft + ordered };
+  }, [poList]);
+
+  // Chart 1: Daily Cashflow Trend (Period vs All)
+  const cashflowSeries = useMemo(() => {
+    const src = chartScope === "period" ? periodTransactions : transactions;
+    const byKey = new Map<string, { keluar: number; masuk: number }>();
+
+    for (const t of src) {
+      const iso = (t.tanggal || "").slice(0, 10);
+      if (!iso) continue;
+      // Group by day for single period, or by YYYY-MM for all-time
+      const bucket = chartScope === "period" ? iso : iso.slice(0, 7);
+      const cur = byKey.get(bucket) || { keluar: 0, masuk: 0 };
+      if (t.tipe === "MASUK") cur.masuk += Number(t.nominal || 0);
+      else cur.keluar += Number(t.nominal || 0);
+      byKey.set(bucket, cur);
+    }
+
+    const sortedKeys = Array.from(byKey.keys()).sort();
+    const labels = sortedKeys.map((k) => {
+      if (chartScope === "all") {
+        const [y, m] = k.split("-");
+        const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+        return `${months[parseInt(m, 10) - 1] || m} ${y?.slice(2) || ""}`;
+      }
+      return `${k.slice(8, 10)}/${k.slice(5, 7)}`;
+    });
+
+    return {
+      labels,
+      keluar: sortedKeys.map((k) => Math.round((byKey.get(k)?.keluar || 0) / 1_000_000 * 100) / 100),
+      masuk: sortedKeys.map((k) => Math.round((byKey.get(k)?.masuk || 0) / 1_000_000 * 100) / 100),
+    };
+  }, [chartScope, periodTransactions, transactions]);
+
+  const cashflowOptions: ApexOptions = useMemo(
+    () => ({
+      chart: {
+        type: "area",
+        toolbar: { show: false },
+        fontFamily: "inherit",
+        background: "transparent",
       },
-    },
-    dataLabels: { enabled: false },
-    xaxis: {
-      categories: dailyTrend.categories.length > 0 ? dailyTrend.categories : ["-"],
-      axisBorder: { show: false },
-      axisTicks: { show: false },
-      labels: { style: { colors: isDark ? "#7c8fac" : "#5a6a85" } },
-    },
-    yaxis: {
-      labels: {
-        style: { colors: isDark ? "#7c8fac" : "#5a6a85" },
-        formatter: (val) => (val >= 1000 ? `${(val / 1000).toFixed(1)}k` : `${Math.round(val)}`),
+      colors: ["#5d87ff", "#13deb9"],
+      dataLabels: { enabled: false },
+      stroke: { curve: "smooth", width: 2.2 },
+      fill: {
+        type: "gradient",
+        gradient: {
+          shadeIntensity: 1,
+          opacityFrom: 0.32,
+          opacityTo: 0.04,
+          stops: [0, 95, 100],
+        },
       },
-    },
-    grid: {
-      borderColor: isDark ? "#333f55" : "rgba(0,0,0,0.08)",
-      strokeDashArray: 3,
-    },
-    legend: { show: false },
-    tooltip: {
-      theme: isDark ? "dark" : "light",
-      y: { formatter: (v) => `${(v ?? 0).toLocaleString("id-ID")} porsi` },
-    },
-  };
-
-  // 3. YearlyBreakup Donut Chart (exact TailwindAdmin YearlyBreakup style)
-  const donutOptions: ApexOptions = {
-    colors: ["#5d87ff", "#49beff", "#13deb9"],
-    labels: ["Porsi Besar", "Porsi Kecil", "PMT B3"],
-    chart: {
-      fontFamily: "inherit",
-      foreColor: "#adb0bb",
-      type: "donut",
-      height: 185,
-      toolbar: { show: false },
-      background: "transparent",
-    },
-    plotOptions: {
-      pie: {
-        startAngle: 0,
-        endAngle: 360,
-        donut: { size: "75%" },
+      grid: {
+        borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+        strokeDashArray: 4,
       },
-    },
-    dataLabels: { enabled: false },
-    stroke: { show: false },
-    legend: { show: false },
-    tooltip: {
-      theme: "dark",
-      fillSeriesColor: false,
-      y: { formatter: (val: number) => `${val.toLocaleString("id-ID")} porsi` },
-    },
-  };
-  const donutSeries = [metrics.large || 1, metrics.small || 1, totalB3 || 0];
-
-  // 4. MonthlyEarning Sparkline Area Chart (exact TailwindAdmin style)
-  const sparkOptions: ApexOptions = {
-    colors: ["#49beff"],
-    chart: {
-      id: "ompreng-sparkline",
-      type: "area",
-      height: 60,
-      sparkline: { enabled: true },
-      fontFamily: "inherit",
-      foreColor: "#adb0bb",
-      background: "transparent",
-    },
-    stroke: { curve: "smooth", width: 2 },
-    fill: {
-      type: "gradient",
-      gradient: {
-        shadeIntensity: 0,
-        inverseColors: false,
-        opacityFrom: 0.14,
-        opacityTo: 0,
-        stops: [20, 180],
+      xaxis: {
+        categories: cashflowSeries.labels,
+        labels: {
+          style: { colors: isDark ? "#94a3b8" : "#64748b", fontSize: "11px" },
+        },
+        axisBorder: { show: false },
+        axisTicks: { show: false },
       },
-    },
-    markers: { size: 0 },
-    tooltip: {
-      theme: "dark",
-      x: { show: false },
-      y: { formatter: (v) => `${(v ?? 0).toLocaleString("id-ID")} porsi` },
-    },
-  };
+      yaxis: {
+        labels: {
+          style: { colors: isDark ? "#94a3b8" : "#64748b", fontSize: "11px" },
+          formatter: (val: number) => `${val.toFixed(0)} Jt`,
+        },
+      },
+      tooltip: {
+        theme: isDark ? "dark" : "light",
+        y: { formatter: (val: number) => `Rp ${val.toFixed(2)} Juta` },
+      },
+      legend: {
+        position: "top",
+        horizontalAlign: "right",
+        labels: { colors: isDark ? "#cbd5e1" : "#475569" },
+      },
+    }),
+    [cashflowSeries.labels, isDark]
+  );
 
-  // 5. RecentTransaction Timeline items
-  const timelineItems: {
-    dot: string;
-    time: string;
-    title: string;
-    desc: string;
-    tab: DashboardTab;
-  }[] = [
-    {
-      dot: "border-primary",
-      time: "Hari Ini",
-      title: todayMenu ? todayMenu.nama_menu : "Belum ada menu terjadwal",
-      desc: todayMenu ? "Jadwal aktif di Menu Planner" : "Klik untuk menyusun menu",
-      tab: "menu",
-    },
-    {
-      dot: "border-secondary",
-      time: `${todayCount} Laporan`,
-      title: "Input Laporan Harian",
-      desc: "Buat poster otomatis & caption WA",
-      tab: "laporan",
-    },
-    {
-      dot: "border-success",
-      time: "Pengadaan",
-      title: "Buat Preorder (PO)",
-      desc: "Order bahan baku ke supplier",
-      tab: "po",
-    },
-    {
-      dot: "border-warning",
-      time: `${erpSummary.omprengTerkirim}/${erpSummary.omprengTotal}`,
-      title: "Absensi & Ompreng",
-      desc: "Catat distribusi ke sekolah/posyandu",
-      tab: "absensi",
-    },
-    {
-      dot: "border-info",
-      time: "Keuangan",
-      title: "BKU, LPDH & Kuitansi",
-      desc: "Pantau kas & laporan periode",
-      tab: "keuangan",
-    },
-  ];
+  // Chart 2: Donut Komposisi Pengeluaran BPK
+  const donutValues = [bpk.totalBahanBaku, bpk.totalOperasional, bpk.totalFasilitas];
+  const hasDonutData = donutValues.some((v) => v > 0);
+  const donutOptions: ApexOptions = useMemo(
+    () => ({
+      chart: {
+        type: "donut",
+        fontFamily: "inherit",
+        background: "transparent",
+      },
+      labels: ["Bahan Baku", "Operasional", "Insentif Fasilitas"],
+      colors: ["#5d87ff", "#49beff", "#13deb9"],
+      stroke: { width: 0 },
+      dataLabels: { enabled: false },
+      legend: { show: false },
+      plotOptions: {
+        pie: {
+          donut: {
+            size: "70%",
+            labels: {
+              show: true,
+              name: { show: true, fontSize: "11px", color: isDark ? "#94a3b8" : "#64748b" },
+              value: {
+                show: true,
+                fontSize: "13px",
+                fontWeight: 700,
+                color: isDark ? "#f8fafc" : "#0f172a",
+                formatter: (v: string) => formatCompactRp(Number(v) || 0),
+              },
+              total: {
+                show: true,
+                label: "Total Keluar",
+                fontSize: "11px",
+                color: isDark ? "#94a3b8" : "#64748b",
+                formatter: () => formatCompactRp(bpk.totalPengeluaran),
+              },
+            },
+          },
+        },
+      },
+      tooltip: {
+        theme: isDark ? "dark" : "light",
+        y: { formatter: (val: number) => formatRupiah(val) },
+      },
+    }),
+    [bpk.totalPengeluaran, isDark]
+  );
+
+  const recentTransactions = useMemo(
+    () => (periodTransactions.length > 0 ? periodTransactions : transactions).slice(0, 5),
+    [periodTransactions, transactions]
+  );
+
+  const recentReports = useMemo(() => reports.slice(0, 5), [reports]);
 
   return (
-    <div className="grid grid-cols-12 gap-4">
-      {/* 1. PROFILE WELCOME BANNER */}
-      <div className="col-span-12">
-        <div className="relative flex items-center justify-between rounded-[7px] bg-lightsecondary px-5 py-3.5 overflow-hidden">
-          <div className="flex items-center gap-3 min-w-0 z-10">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-white">
-              <Icon icon="solar:bowl-spoon-bold-duotone" className="w-5 h-5" />
+    <div className="space-y-5">
+      {/* =====================================================================
+          ROW 1: COMPACT SIGIZI COMMAND HEADER
+         ===================================================================== */}
+      <CardBox className="p-4 sm:p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+                Pusat Kendali <span className="text-primary">SiGizi</span>
+              </h1>
+              {activePeriod && (
+                <Badge color="primary" size="sm">
+                  {activePeriod.name}
+                </Badge>
+              )}
             </div>
-            <div className="flex flex-col min-w-0">
-              <h5 className="text-base font-semibold text-foreground truncate">
-                Selamat Datang di MBG Reporter! 👋
-              </h5>
-              <p className="text-xs text-muted-foreground" suppressHydrationWarning>
-                {todayLabel || "Operasional SPPG"} &middot; Periode:{" "}
-                <strong className="font-semibold text-foreground">
-                  {activePeriod ? activePeriod.name : "Belum dipilih"}
-                </strong>
-              </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1" suppressHydrationWarning>
+                <Icon icon="solar:calendar-linear" width={14} height={14} className="text-primary" />
+                {todayLabel || "Hari ini"}
+              </span>
+              {todayMenu && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab?.("menu")}
+                  className="inline-flex items-center gap-1 text-foreground hover:text-primary font-medium transition-colors truncate max-w-md"
+                >
+                  <Icon icon="solar:chef-hat-linear" width={14} height={14} className="text-secondary shrink-0" />
+                  <span className="truncate">Menu: {todayMenu.nama_menu}</span>
+                </button>
+              )}
             </div>
           </div>
-          <div className="hidden sm:block absolute right-6 bottom-0 pointer-events-none">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/dashboard/customer-support-img.png"
-              alt=""
-              className="h-[68px] w-auto object-contain"
-            />
-          </div>
-        </div>
-      </div>
 
-      {/* 2. TOP CARDS (6 COMPACT PASTEL CARDS) */}
-      <div className="col-span-12">
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-          {topCards.map((card) => (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              key={card.key}
               type="button"
-              onClick={() => go(card.tab)}
-              className={`rounded-[7px] px-3 py-3.5 text-center transition-transform hover:scale-[1.02] flex flex-col items-center ${card.bg}`}
+              onClick={() => onNavigateTab?.("laporan")}
+              className="inline-flex items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-3.5 py-2 text-xs font-semibold text-white transition-colors"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={card.svg} alt="" width={34} height={34} className="mb-2" />
-              <p className={`text-xs font-medium ${card.text} leading-tight`}>{card.title}</p>
-              <h5 className={`mt-0.5 text-base font-semibold ${card.text} leading-tight`}>{card.value}</h5>
+              <Icon icon="solar:document-add-linear" width={15} height={15} />
+              <span>+ Laporan Harian</span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.("keuangan")}
+              className="inline-flex items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary hover:border-primary/30 px-3 py-2 text-xs font-semibold text-foreground transition-colors"
+            >
+              <Icon icon="solar:wallet-money-linear" width={15} height={15} />
+              <span>+ Transaksi BKU</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.("po")}
+              className="inline-flex items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary hover:border-primary/30 px-3 py-2 text-xs font-semibold text-foreground transition-colors"
+            >
+              <Icon icon="solar:cart-large-minimalistic-linear" width={15} height={15} />
+              <span>+ Buat PO</span>
+            </button>
+          </div>
         </div>
+      </CardBox>
+
+      {/* =====================================================================
+          ROW 2: 4 COMPACT EXECUTIVE KPI CARDS
+         ===================================================================== */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Saldo Kas BKU */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("keuangan")}
+          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Saldo Kas BKU</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightprimary text-primary">
+              <Icon icon="solar:wallet-money-bold-duotone" width={18} height={18} />
+            </span>
+          </div>
+          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+            {erpLoading ? "..." : formatRupiah(bpk.saldoAkhirBku)}
+          </p>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-muted-foreground truncate">
+              Bank {formatCompactRp(bpk.saldoAkhirBank)} · Petty {formatCompactRp(bpk.saldoAkhirPetty)}
+            </span>
+            <Badge color={bpk.isKasBalanced && bpk.isBanperBalanced ? "success" : "warning"} size="sm">
+              {bpk.isKasBalanced && bpk.isBanperBalanced ? "BPK OK" : "Cek"}
+            </Badge>
+          </div>
+        </button>
+
+        {/* KPI 2: Realisasi Belanja Periode */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("keuangan")}
+          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Realisasi Belanja</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightsecondary text-secondary">
+              <Icon icon="solar:chart-2-bold-duotone" width={18} height={18} />
+            </span>
+          </div>
+          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+            {erpLoading ? "..." : formatRupiah(bpk.totalPengeluaran)}
+          </p>
+          <div className="mt-2 space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-muted-foreground">{periodTransactions.length} trx periode ini</span>
+              <span className="font-semibold text-primary">{serapanPct}% pagu</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+              <div
+                className="h-full rounded-full bg-primary transition-all"
+                style={{ width: `${serapanPct}%` }}
+              />
+            </div>
+          </div>
+        </button>
+
+        {/* KPI 3: Penerima Manfaat & Distribusi */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("penerima")}
+          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Penerima Manfaat</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightsuccess text-success">
+              <Icon icon="solar:users-group-rounded-bold-duotone" width={18} height={18} />
+            </span>
+          </div>
+          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+            {totalPorsiHarian.toLocaleString("id-ID")}{" "}
+            <span className="text-xs font-medium text-muted-foreground">porsi/hari</span>
+          </p>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>
+              Besar {totalBesar.toLocaleString("id-ID")} · Kecil {totalKecil.toLocaleString("id-ID")} · B3 {totalB3.toLocaleString("id-ID")}
+            </span>
+            {todayCount > 0 && (
+              <Badge color="success" size="sm">
+                +{todayCount} hari ini
+              </Badge>
+            )}
+          </div>
+        </button>
+
+        {/* KPI 4: Gudang & Purchase Order */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("stok")}
+          className="text-left rounded-[7px] border border-border bg-card p-4 hover:border-primary/40 transition-colors group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Gudang &amp; PO</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lightwarning text-warning">
+              <Icon icon="solar:box-bold-duotone" width={18} height={18} />
+            </span>
+          </div>
+          <p className="mt-2 text-xl font-bold text-foreground tabular-nums tracking-tight">
+            {stockStats.availableCount}{" "}
+            <span className="text-xs font-medium text-muted-foreground">
+              / {stockStats.total} item tersedia
+            </span>
+          </p>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-muted-foreground">
+              {poStats.total} PO ({poStats.received} diterima)
+            </span>
+            {stockStats.lowCount > 0 ? (
+              <Badge color="warning" size="sm">
+                {stockStats.lowCount} menipis
+              </Badge>
+            ) : (
+              <Badge color="info" size="sm">
+                {poStats.openCount} PO aktif
+              </Badge>
+            )}
+          </div>
+        </button>
       </div>
 
-      {/* 3. SALES OVERVIEW (8 COLS) + YEARLY BREAKUP & MONTHLY EARNING (4 COLS) */}
-      <div className="lg:col-span-8 col-span-12">
-        <CardBox className="p-4 pb-0 h-full w-full">
-          <div className="sm:flex items-center justify-between mb-3">
+      {/* =====================================================================
+          ROW 3: VISUAL ANALYTICS (8 : 4)
+         ===================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left 8 cols: Cashflow Trend */}
+        <CardBox className="lg:col-span-8 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
-              <h5 className="text-base font-semibold text-foreground">Distribusi Porsi Harian</h5>
-              <p className="text-xs text-muted-foreground font-normal">
-                Perbandingan porsi besar &amp; kecil ({totalPortions.toLocaleString("id-ID")} sekolah)
+              <h2 className="text-sm font-bold text-foreground">
+                Tren Arus Kas BKU (Dalam Juta Rupiah)
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {chartScope === "period"
+                  ? `Pengeluaran & penerimaan harian pada periode ${activePeriod?.name || "aktif"}`
+                  : `Rekap bulanan seluruh ${transactions.length} transaksi lintas 16 periode`}
               </p>
             </div>
-            <div className="sm:mt-0 mt-2">
-              <select
-                value={chartRange}
-                onChange={(e) => setChartRange(e.target.value as "7" | "14" | "all")}
-                aria-label="Rentang grafik"
-                className="w-[125px] rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary"
+            <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setChartScope("period")}
+                className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                  chartScope === "period"
+                    ? "bg-card text-primary shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <option value="7">7 Hari</option>
-                <option value="14">14 Hari</option>
-                <option value="all">Semua (12)</option>
-              </select>
+                Periode Aktif
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartScope("all")}
+                className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                  chartScope === "all"
+                    ? "bg-card text-primary shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Semua Periode
+              </button>
             </div>
           </div>
-          <ReactApexChart
-            options={salesOptions}
-            series={[
-              { name: "Porsi Besar", data: dailyTrend.besar.length > 0 ? dailyTrend.besar : [0] },
-              { name: "Porsi Kecil", data: dailyTrend.kecil.length > 0 ? dailyTrend.kecil : [0] },
-            ]}
-            type="bar"
-            height={235}
-            width="100%"
-          />
+
+          {cashflowSeries.labels.length > 0 ? (
+            <ReactApexChart
+              type="area"
+              height={255}
+              options={cashflowOptions}
+              series={[
+                { name: "Pengeluaran", data: cashflowSeries.keluar },
+                { name: "Penerimaan", data: cashflowSeries.masuk },
+              ]}
+            />
+          ) : (
+            <div className="h-[255px] flex flex-col items-center justify-center text-xs text-muted-foreground">
+              <Icon icon="solar:chart-linear" width={32} height={32} className="mb-2 opacity-40" />
+              Belum ada transaksi pada rentang ini.
+            </div>
+          )}
         </CardBox>
-      </div>
 
-      <div className="lg:col-span-4 col-span-12">
-        <div className="grid grid-cols-12 gap-4 h-full">
-          <div className="col-span-12">
-            <CardBox className="p-4">
-              <div className="grid grid-cols-12 items-center">
-                <div className="flex flex-col lg:col-span-7 md:col-span-6 col-span-7">
-                  <div>
-                    <h5 className="text-sm font-semibold text-foreground mb-1.5 lg:whitespace-nowrap">
-                      Proporsi Sasaran
-                    </h5>
-                    <h4 className="text-lg font-semibold text-foreground mb-1">
-                      {metrics.total.toLocaleString("id-ID")}
-                    </h4>
-                    <div className="flex items-center mb-2 gap-1.5">
-                      <span className="rounded-full p-0.5 bg-lightsuccess flex items-center justify-center">
-                        <Icon icon="tabler:arrow-up-left" className="text-success w-3 h-3" />
-                      </span>
-                      <p className="text-xs text-muted-foreground mb-0">{sekolahPct}% sekolah</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2.5 items-center mt-1">
-                    <div className="flex items-center">
-                      <Icon icon="tabler:point-filled" className="text-primary text-base me-0.5" />
-                      <span className="text-[11px] text-muted-foreground">Besar</span>
-                    </div>
-                    <div className="flex items-center">
-                      <Icon icon="tabler:point-filled" className="text-secondary text-base me-0.5" />
-                      <span className="text-[11px] text-muted-foreground">Kecil</span>
-                    </div>
-                    <div className="flex items-center">
-                      <Icon icon="tabler:point-filled" className="text-success text-base me-0.5" />
-                      <span className="text-[11px] text-muted-foreground">B3</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="lg:col-span-5 md:col-span-6 col-span-5">
-                  <div className="flex justify-center">
-                    <ReactApexChart
-                      options={donutOptions}
-                      series={donutSeries}
-                      type="donut"
-                      height={125}
-                      width={125}
-                    />
-                  </div>
-                </div>
+        {/* Right 4 cols: Komposisi BPK + Peringatan Cepat */}
+        <CardBox className="lg:col-span-4 p-5 flex flex-col justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">Komposisi Belanja BPK</h2>
+            <p className="text-xs text-muted-foreground">Proporsi realisasi periode aktif</p>
+
+            {hasDonutData ? (
+              <div className="mt-2">
+                <ReactApexChart
+                  type="donut"
+                  height={180}
+                  options={donutOptions}
+                  series={donutValues}
+                />
               </div>
-            </CardBox>
-          </div>
-
-          <div className="col-span-12">
-            <CardBox className="p-0! mt-0 overflow-hidden">
-              <div className="px-4 pt-4">
-                <div className="flex items-center justify-between mb-1">
-                  <h5 className="text-sm font-semibold text-foreground mb-0">Ompreng Terkirim</h5>
-                  <div className="text-white bg-secondary rounded-full h-8 w-8 flex items-center justify-center shrink-0">
-                    <Icon icon="solar:delivery-linear" className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="mb-2">
-                  <h4 className="text-lg font-semibold text-foreground mb-1">
-                    {erpSummary.omprengTerkirim}{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      / {erpSummary.omprengTotal}
-                    </span>
-                  </h4>
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`rounded-full p-0.5 flex items-center justify-center ${
-                        omprengPct >= 50 ? "bg-lightsuccess" : "bg-lighterror"
-                      }`}
-                    >
-                      <Icon
-                        icon={
-                          omprengPct >= 50
-                            ? "tabler:arrow-up-left"
-                            : "tabler:arrow-down-right"
-                        }
-                        className={`w-3 h-3 ${
-                          omprengPct >= 50 ? "text-success" : "text-error"
-                        }`}
-                      />
-                    </span>
-                    <p className="text-xs text-muted-foreground mb-0">{omprengPct}% hari ini</p>
-                  </div>
-                </div>
+            ) : (
+              <div className="h-[160px] flex items-center justify-center text-xs text-muted-foreground">
+                Belum ada pengeluaran periode ini.
               </div>
-              <ReactApexChart
-                options={sparkOptions}
-                series={[{ name: "Total Porsi", data: dailyTrend.total.length > 0 ? dailyTrend.total : [0, 0] }]}
-                type="area"
-                height={46}
-                width="100%"
-              />
-            </CardBox>
-          </div>
-        </div>
-      </div>
+            )}
 
-      {/* 4. RECENT TRANSACTION TIMELINE (4 COLS) + PRODUCT PERFORMANCE TABLE (8 COLS) */}
-      <div className="lg:col-span-4 col-span-12">
-        <CardBox className="p-4 h-full">
-          <div className="flex flex-col">
-            <h5 className="text-base font-semibold text-foreground">
-              Jadwal &amp; Aksi Cepat
-            </h5>
-            <p className="text-xs text-muted-foreground font-normal">
-              Pintasan operasional harian SPPG
-            </p>
-          </div>
-
-          <div className="mt-4">
-            {timelineItems.map((item, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => go(item.tab)}
-                className="flex w-full gap-x-2.5 text-left group"
-              >
-                <div className="w-1/4 shrink-0 text-end">
-                  <span className="text-xs font-medium text-foreground dark:text-muted-foreground">
-                    {item.time}
+            <div className="mt-2 space-y-1.5 text-xs">
+              {[
+                { label: "Bahan Baku", val: bpk.totalBahanBaku, dot: "bg-primary" },
+                { label: "Operasional", val: bpk.totalOperasional, dot: "bg-secondary" },
+                { label: "Insentif Fasilitas", val: bpk.totalFasilitas, dot: "bg-success" },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-muted-foreground">
+                    <span className={`h-2.5 w-2.5 rounded-full ${item.dot}`} />
+                    {item.label}
+                  </span>
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {formatRupiah(item.val)}
                   </span>
                 </div>
-                <div
-                  className={`relative ${
-                    idx === timelineItems.length - 1 ? "after:hidden" : ""
-                  } after:absolute after:top-5 after:bottom-0 after:start-3 after:w-px after:-translate-x-[0.5px] after:bg-border`}
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Operational Alerts */}
+          <div className="pt-3 border-t border-border space-y-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Perlu Perhatian
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {stockStats.lowCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab?.("stok")}
+                  className="inline-flex items-center gap-1 rounded-md bg-lightwarning px-2 py-1 text-[11px] font-medium text-warning hover:opacity-80"
                 >
-                  <div className="relative z-1 w-6 h-5 flex justify-center items-center">
-                    <div
-                      className={`h-2.5 w-2.5 rounded-full bg-transparent border-2 ${item.dot}`}
-                    />
-                  </div>
-                </div>
-                <div className="grow pb-3.5 min-w-0">
-                  <p className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                    {item.title}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {item.desc}
-                  </p>
-                </div>
-              </button>
-            ))}
+                  <Icon icon="solar:danger-triangle-linear" width={13} height={13} />
+                  {stockStats.lowCount} stok menipis
+                </button>
+              )}
+              {poStats.openCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab?.("po")}
+                  className="inline-flex items-center gap-1 rounded-md bg-lightprimary px-2 py-1 text-[11px] font-medium text-primary hover:opacity-80"
+                >
+                  <Icon icon="solar:cart-large-minimalistic-linear" width={13} height={13} />
+                  {poStats.openCount} PO belum diterima
+                </button>
+              )}
+              {stockStats.lowCount === 0 && poStats.openCount === 0 && (
+                <span className="text-xs text-success inline-flex items-center gap-1">
+                  <Icon icon="solar:check-circle-linear" width={14} height={14} />
+                  Operasional &amp; gudang terkendali
+                </span>
+              )}
+            </div>
           </div>
         </CardBox>
       </div>
 
-      <div className="col-span-12 lg:col-span-8">
-        <CardBox className="p-4 h-full">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      {/* =====================================================================
+          ROW 4: RECENT ACTIVITY (6 : 6)
+         ===================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left 6 cols: 5 Transaksi BKU Terbaru */}
+        <CardBox className="lg:col-span-6 p-5">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h5 className="text-base font-semibold text-foreground">
-                Laporan Harian Terbaru
-              </h5>
-              <p className="text-xs text-muted-foreground font-normal">
-                5 aktivitas pelaporan SPPG terkini
-              </p>
+              <h2 className="text-sm font-bold text-foreground">Transaksi BKU Terbaru</h2>
+              <p className="text-xs text-muted-foreground">5 jurnal kas terakhir</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.("keuangan")}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Buka Keuangan &rarr;
+            </button>
+          </div>
+
+          {recentTransactions.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              Belum ada transaksi tercatat.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {recentTransactions.map((trx) => {
+                const meta = extractTrxMeta(trx);
+                const isMasuk = trx.tipe === "MASUK";
+                return (
+                  <div
+                    key={trx.id}
+                    onClick={() => onNavigateTab?.("keuangan")}
+                    className="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-muted/30 -mx-2 px-2 rounded-md transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-foreground truncate">
+                        {trx.uraian}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span>{(trx.tanggal || "").slice(0, 10)}</span>
+                        <span>&middot;</span>
+                        <span>{getBukuPembantuLabel(trx.buku_pembantu)}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                          {meta.kasAkun === "bp_petty" ? "Petty" : "Bank"}
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-bold tabular-nums shrink-0 ${
+                        isMasuk ? "text-success" : "text-foreground"
+                      }`}
+                    >
+                      {isMasuk ? "+" : "-"}
+                      {formatRupiah(Number(trx.nominal || 0))}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardBox>
+
+        {/* Right 6 cols: 5 Laporan Distribusi / Poster Terbaru */}
+        <CardBox className="lg:col-span-6 p-5">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-sm font-bold text-foreground">Laporan &amp; Poster Terbaru</h2>
+              <p className="text-xs text-muted-foreground">Klik untuk pratinjau atau unduh poster</p>
             </div>
             <button
               type="button"
               onClick={onNavigateToRiwayat}
-              className="inline-flex items-center gap-1 rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary hover:text-white transition-colors"
+              className="text-xs font-semibold text-primary hover:underline"
             >
-              <span>Lihat Semua</span>
-              <Icon icon="solar:arrow-right-linear" className="w-3.5 h-3.5" />
+              Riwayat &rarr;
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-border text-xs font-semibold text-foreground">
-                  <th className="py-2.5 px-3 ps-0">Menu Makanan</th>
-                  <th className="py-2.5 px-3">Tanggal</th>
-                  <th className="py-2.5 px-3 text-right">Penerima</th>
-                  <th className="py-2.5 px-3 pe-0 text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-xs">
-                {reportsLoading ? (
-                  <tr>
-                    <td colSpan={4} className="p-6 text-center text-muted-foreground">
-                      Memuat laporan...
-                    </td>
-                  </tr>
-                ) : reports.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="p-6 text-center text-muted-foreground">
-                      Belum ada laporan harian tersedia.
-                    </td>
-                  </tr>
-                ) : (
-                  [...reports]
-                    .sort((a, b) => b.date.localeCompare(a.date))
-                    .slice(0, 5)
-                    .map((report) => (
-                      <tr
-                        key={report.id}
-                        onClick={() => onSelectReport(report)}
-                        className="cursor-pointer hover:bg-lightprimary/40 transition-colors"
-                      >
-                        <td className="py-2.5 px-3 ps-0 min-w-[200px]">
-                          <div className="flex items-center gap-2.5">
-                            <div className="h-8 w-8 shrink-0 rounded-md overflow-hidden bg-lightprimary flex items-center justify-center text-primary">
-                              {report.photoUrl ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={report.photoUrl}
-                                  alt=""
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <Icon icon="solar:chef-hat-linear" className="w-4 h-4" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <h6 className="text-xs font-semibold text-foreground truncate max-w-[240px]">
-                                {report.menu || "-"}
-                              </h6>
-                              <p className="text-[11px] font-medium text-muted-foreground">
-                                Besar: {report.largePortions} · Kecil: {report.smallPortions}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap text-muted-foreground font-medium">
-                          {report.date}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-semibold text-foreground">
-                          {report.totalBeneficiaries.toLocaleString("id-ID")}
-                        </td>
-                        <td className="py-2.5 px-3 pe-0 text-right">
-                          <Badge
-                            variant="solid"
-                            color={
-                              report.status === "Draft"
-                                ? "warning"
-                                : report.status === "Approved"
-                                ? "primary"
-                                : "success"
-                            }
-                            className="text-[11px] px-2.5 py-0.5"
-                          >
-                            {report.status}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          {reportsLoading ? (
+            <div className="space-y-2.5">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-12 rounded-md bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : recentReports.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted-foreground">
+              Belum ada laporan harian. Klik <strong>+ Laporan Harian</strong> untuk membuat.
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {recentReports.map((rep) => {
+                const thumb = rep.posterUrl || rep.photoUrl || "";
+                const totalPorsi = Number(rep.largePortions || 0) + Number(rep.smallPortions || 0);
+                return (
+                  <div
+                    key={rep.id}
+                    onClick={() => onSelectReport(rep)}
+                    className="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-muted/30 -mx-2 px-2 rounded-md transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {thumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={thumb}
+                          alt={rep.menu || "Poster"}
+                          className="h-10 w-10 rounded-md object-cover border border-border shrink-0"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 rounded-md bg-lightprimary text-primary flex items-center justify-center shrink-0">
+                          <Icon icon="solar:document-text-linear" width={18} height={18} />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {rep.menu || "Laporan Distribusi Harian"}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {(rep.date || "").slice(0, 10)} &middot; {totalPorsi.toLocaleString("id-ID")} porsi
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      color={rep.status === "Sent" || rep.status === "Approved" ? "success" : "warning"}
+                      size="sm"
+                    >
+                      {rep.status}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardBox>
       </div>
     </div>

@@ -3,10 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
 import {
+  FileSpreadsheet,
+  Pencil,
   Plus,
   Printer,
   RefreshCw,
-  Save,
   Search,
   Trash2,
 } from "lucide-react";
@@ -18,16 +19,25 @@ import { usePeriod } from "@/context/PeriodContext";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 import {
+  BPK_SALDO_ACCOUNTS,
   BUKU_PEMBANTU_TABS,
+  computeBpkSummary,
+  encodeTrxCatatan,
+  extractTrxMeta,
+  filterTransactionsByPeriod,
   formatKabupaten,
   formatRupiah,
   formatTanggalIndo,
+  getBukuPembantuLabel,
   type BalanceRow,
   type LpdhRow,
   type PayrollRow,
   type PoSummaryRow,
   type TransactionRow,
 } from "./finance-utils";
+import { exportBpkExcelWorkbook, type DailyAnggaranRow } from "@/lib/bpk-excel-export";
+import TransactionModal, { type TransactionFormState } from "./TransactionModal";
+import SaldoAwalModal from "./SaldoAwalModal";
 import KeuanganLaporanSubTab from "./KeuanganLaporanSubTab";
 import KeuanganLpdhKuitansiSubTab from "./KeuanganLpdhKuitansiSubTab";
 
@@ -41,18 +51,22 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const activeSppg = sppgList[0] || null;
   const today = new Date().toISOString().split("T")[0];
 
-  // 6 Main Dapur Online /finance tabs
+  // 4 Flat Executive Tabs (No 3-level nesting!)
   const [mainTab, setMainTab] = useState<
-    "transaksi" | "buku_pembantu" | "laporan" | "kuitansi" | "lpdh" | "triwulan"
+    "transaksi" | "anggaran" | "buku_pembantu" | "dokumen"
   >("transaksi");
 
-  // Transaksi subtabs
-  const [trxSubTab, setTrxSubTab] = useState<"anggaran" | "saldo" | "jurnal">("jurnal");
+  // Active document inside Tab 4 (2-column Document Center)
+  const [activeDoc, setActiveDoc] = useState<
+    "lp_anggaran" | "sp_tanggungjawab" | "bap_sisadana" | "catatan_harian" | "dafnom" | "kuitansi" | "lpdh" | "triwulan"
+  >("lp_anggaran");
+
+  // Anggaran focus card
   const [anggaranSubTab, setAnggaranSubTab] = useState<"bahan" | "ops" | "fasilitas">("bahan");
   const [opsRatePerPorsi, setOpsRatePerPorsi] = useState(3000);
   const [fasilitasRatePerDay, setFasilitasRatePerDay] = useState(6000000);
 
-  // Buku Pembantu subtabs
+  // Buku Pembantu state
   const [bpTab, setBpTab] = useState<string>("bku");
   const [bpViewMode, setBpViewMode] = useState<"tabel" | "cetak">("tabel");
   const [bpSearch, setBpSearch] = useState("");
@@ -61,46 +75,86 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const [loading, setLoading] = useState(false);
   const [needsMigration, setNeedsMigration] = useState(false);
   const [balances, setBalances] = useState<BalanceRow[]>([]);
+  const [periodBalances, setPeriodBalances] = useState<
+    Record<string, { bku?: number; petty?: number; bank?: number; banper?: number }>
+  >({});
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [lpdh, setLpdh] = useState<LpdhRow[]>([]);
   const [payroll, setPayroll] = useState<PayrollRow[]>([]);
   const [poList, setPoList] = useState<PoSummaryRow[]>([]);
   const [jurnalSearch, setJurnalSearch] = useState("");
+  const [jurnalPosFilter, setJurnalPosFilter] = useState<string>("all");
   const [showAddJurnal, setShowAddJurnal] = useState(false);
+  const [showSaldoModal, setShowSaldoModal] = useState(false);
+  const [savingJurnal, setSavingJurnal] = useState(false);
+  const [editingTrxId, setEditingTrxId] = useState<string | null>(null);
+  const [scopeByPeriod, setScopeByPeriod] = useState(true);
+  const [importingPos, setImportingPos] = useState(false);
 
-  // Saldo Awal 4 accounts override
+  // Active beneficiaries counts for BPK Anggaran (Rp8.000 kecil vs Rp10.000 besar)
+  const [kpmCounts, setKpmCounts] = useState<{ kecil: number; besar: number } | null>(null);
+
+  // Saldo Awal accounts override
   const [saldoOverrides, setSaldoOverrides] = useState<Record<string, number>>({});
   const [savingSaldo, setSavingSaldo] = useState(false);
 
-  // Add Jurnal Modal / Form
-  const [jurnalForm, setJurnalForm] = useState({
+  // Add / Edit Jurnal Modal Form
+  const [jurnalForm, setJurnalForm] = useState<TransactionFormState>({
     po_id: "",
     tanggal: today,
     nomor_bukti: `JRN-${today.replace(/-/g, "")}-01`,
     uraian: "",
     debet: 0,
     kredit: 0,
-    kas_akun: "bp_petty",
+    kas_akun: "bp_bank",
     buku_pembantu: "bp_bahan",
     penerima_dana: "",
+    catatan: "",
   });
 
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [finRes, poRes] = await Promise.all([
+      const [finRes, poRes, kpmRes, psRes] = await Promise.all([
         fetch("/api/keuangan").then((r) => r.json()),
         fetch("/api/purchase-orders").then((r) => r.json()),
+        fetch("/api/kelompok-penerima-manfaat").then((r) => r.json()).catch(() => null),
+        activePeriod?.id
+          ? fetch(`/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriod.id)}`)
+              .then((r) => r.json())
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
       setNeedsMigration(Boolean(finRes.needsMigration));
       if (finRes.status === "success" && finRes.data) {
         setBalances(finRes.data.balances || []);
+        setPeriodBalances(finRes.data.periodBalances || {});
         setTransactions(finRes.data.transactions || []);
         setLpdh(finRes.data.lpdh || []);
         setPayroll(finRes.data.payroll || []);
       }
       if (poRes.status === "success") {
         setPoList(poRes.data || []);
+      }
+      if (kpmRes?.status === "success" && Array.isArray(kpmRes.data) && kpmRes.data.length > 0) {
+        const ovMap = (psRes?.status === "success" && psRes?.data ? psRes.data : {}) as Record<
+          string,
+          { is_active?: boolean; porsi_kecil?: number; porsi_besar?: number; guru?: number; balita?: number; bumil?: number; busui?: number }
+        >;
+        let kecil = 0;
+        let besar = 0;
+        for (const u of kpmRes.data) {
+          const ov = ovMap[u.id] || {};
+          if (ov.is_active === false) continue;
+          // BPK Rule (Anggaran): Balita + PAUD/TK/RA + SD 1-3 @ Rp8.000; SD 4-6 + SMP + SMA + Guru + Bumil + Busui @ Rp10.000
+          kecil += Number(ov.porsi_kecil ?? u.porsi_kecil ?? 0) + Number(ov.balita ?? u.balita ?? 0);
+          besar +=
+            Number(ov.porsi_besar ?? u.porsi_besar ?? 0) +
+            Number(ov.guru ?? u.guru ?? 0) +
+            Number(ov.bumil ?? u.bumil ?? 0) +
+            Number(ov.busui ?? u.busui ?? 0);
+        }
+        setKpmCounts({ kecil, besar });
       }
     } catch {
       showToast("Gagal memuat data keuangan.", "error");
@@ -115,90 +169,176 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [activePeriod?.id]);
 
-  // Derived Saldo Awal for 4 accounts (BKU, Banper, Petty, Bank)
+  const activePeriodKey =
+    activePeriod?.start_date && activePeriod?.end_date
+      ? `${activePeriod.start_date.slice(0, 10)}|${activePeriod.end_date.slice(0, 10)}`
+      : "";
+
+  // Use exact per-period Dapur Online initial balances when available for the selected period
+  const effectiveBalances = useMemo<BalanceRow[]>(() => {
+    if (!scopeByPeriod || !activePeriodKey || !periodBalances[activePeriodKey]) {
+      return balances;
+    }
+    const pb = periodBalances[activePeriodKey];
+    const overrideMap: Record<string, number> = {
+      bku: Number(pb.bku ?? 0),
+      petty: Number(pb.petty ?? 0),
+      bank: Number(pb.bank ?? 0),
+      banper: Number(pb.banper ?? 0),
+    };
+    const merged = balances.map((b) =>
+      b.akun in overrideMap ? { ...b, saldo_awal: overrideMap[b.akun] } : b
+    );
+    const existingAkuns = new Set(merged.map((b) => b.akun));
+    for (const [akun, val] of Object.entries(overrideMap)) {
+      if (!existingAkuns.has(akun)) {
+        merged.push({ id: `pb-${akun}`, akun, saldo_awal: val, keterangan: "Periode Dapur Online" });
+      }
+    }
+    return merged;
+  }, [balances, periodBalances, scopeByPeriod, activePeriodKey]);
+
+  // Period-scoped transactions (BPK 2-week period)
+  const scopedTransactions = useMemo(
+    () =>
+      scopeByPeriod && activePeriod
+        ? filterTransactionsByPeriod(transactions, activePeriod.start_date, activePeriod.end_date)
+        : transactions,
+    [transactions, scopeByPeriod, activePeriod]
+  );
+
+  // Official BPK Summary & Cek Balance (BKU = Petty + Bank = Banper)
+  const bpk = useMemo(
+    () => computeBpkSummary(effectiveBalances, scopedTransactions, saldoOverrides),
+    [effectiveBalances, scopedTransactions, saldoOverrides]
+  );
+
   const getBal = (akun: string) => {
     if (saldoOverrides[akun] !== undefined) return saldoOverrides[akun];
-    return Number(balances.find((b) => b.akun === akun)?.saldo_awal || 0);
+    return Number(effectiveBalances.find((b) => b.akun === akun)?.saldo_awal || 0);
   };
-  const saldoBku = getBal("bku");
-  const saldoBanper = getBal("banper");
-  const saldoPetty = getBal("petty");
-  const saldoBank = getBal("bank");
-  const isKasMatch = saldoBku === saldoPetty + saldoBank;
-  const isBanperMatch = saldoBku === saldoBanper;
+  const saldoBku = bpk.saldoAwalBku;
+  const saldoBanper = bpk.saldoAwalBanper;
+  const saldoPetty = bpk.saldoAwalPetty;
+  const saldoBank = bpk.saldoAwalBank;
+  const isKasMatch = bpk.isKasBalanced;
+  const isBanperMatch = bpk.isBanperBalanced;
 
-  // Derived Pagu & Realisasi
-  const totalPorsiSppg =
-    (activeSppg?.porsi_besar || 0) +
-    (activeSppg?.porsi_kecil || 0) +
-    (activeSppg?.balita || 0) +
-    (activeSppg?.bumil || 0) +
-    (activeSppg?.busui || 0);
+  // Derived daily paket counts (BPK: Rp8.000 Kecil vs Rp10.000 Besar)
+  const dailyPaketKecil = kpmCounts
+    ? kpmCounts.kecil
+    : (activeSppg?.porsi_kecil || 0) + (activeSppg?.balita || 0);
+  const dailyPaketBesar = kpmCounts
+    ? kpmCounts.besar
+    : (activeSppg?.porsi_besar || 0) + (activeSppg?.bumil || 0) + (activeSppg?.busui || 0);
+  const totalPorsiSppg = dailyPaketKecil + dailyPaketBesar;
 
-  const activeDaysInPeriod = useMemo(() => {
-    if (!activePeriod?.start_date || !activePeriod?.end_date) return 10;
-    const s = new Date(activePeriod.start_date);
-    const e = new Date(activePeriod.end_date);
-    let count = 0;
+  // Daily dates in active period (Mon-Fri weekdays)
+  const periodDates = useMemo(() => {
+    const out: string[] = [];
+    if (!activePeriod?.start_date || !activePeriod?.end_date) return out;
+    const s = new Date(activePeriod.start_date.slice(0, 10) + "T00:00:00");
+    const e = new Date(activePeriod.end_date.slice(0, 10) + "T00:00:00");
     const cur = new Date(s);
-    while (cur <= e && count < 40) {
-      if (cur.getDay() !== 0 && cur.getDay() !== 6) count++;
+    while (cur <= e && out.length < 31) {
+      if (cur.getDay() !== 0 && cur.getDay() !== 6) {
+        const y = cur.getFullYear();
+        const m = String(cur.getMonth() + 1).padStart(2, "0");
+        const d = String(cur.getDate()).padStart(2, "0");
+        out.push(`${y}-${m}-${d}`);
+      }
       cur.setDate(cur.getDate() + 1);
     }
-    return Math.max(1, count);
+    return out;
   }, [activePeriod]);
 
-  const paguBahan =
-    ((activeSppg?.porsi_besar || 0) * 10000 +
-      (activeSppg?.porsi_kecil || 0) * 8000 +
-      ((activeSppg?.balita || 0) + (activeSppg?.bumil || 0) + (activeSppg?.busui || 0)) * 9000) *
-    activeDaysInPeriod;
+  const activeDaysInPeriod = Math.max(1, periodDates.length || 10);
+
+  // Daily BPK 3-Pos Anggaran Matrix (RAB vs Aktual per tanggal)
+  const dailyAnggaran: DailyAnggaranRow[] = useMemo(() => {
+    const rabBahanPerDay = dailyPaketKecil * 8000 + dailyPaketBesar * 10000;
+    const rabOpsPerDay = totalPorsiSppg * opsRatePerPorsi;
+    const dates = periodDates.length > 0 ? periodDates : [today];
+
+    return dates.map((tgl) => {
+      const dayTrx = scopedTransactions.filter(
+        (t) => t.tipe === "KELUAR" && (t.tanggal || "").slice(0, 10) === tgl
+      );
+      const aktualBahan = dayTrx
+        .filter((t) => t.buku_pembantu === "bp_bahan")
+        .reduce((s, t) => s + Number(t.nominal || 0), 0);
+      const aktualOps = dayTrx
+        .filter((t) => t.buku_pembantu === "bp_operasional")
+        .reduce((s, t) => s + Number(t.nominal || 0), 0);
+      const aktualFasilitas = dayTrx
+        .filter((t) => t.buku_pembantu === "bp_fasilitas")
+        .reduce((s, t) => s + Number(t.nominal || 0), 0);
+
+      return {
+        tanggal: tgl,
+        paketKecil: dailyPaketKecil,
+        paketBesar: dailyPaketBesar,
+        totalPaket: totalPorsiSppg,
+        rabBahan: rabBahanPerDay,
+        aktualBahan,
+        rabOps: rabOpsPerDay,
+        aktualOps,
+        rabFasilitas: fasilitasRatePerDay,
+        aktualFasilitas,
+      };
+    });
+  }, [
+    periodDates,
+    today,
+    scopedTransactions,
+    dailyPaketKecil,
+    dailyPaketBesar,
+    totalPorsiSppg,
+    opsRatePerPorsi,
+    fasilitasRatePerDay,
+  ]);
+
+  const paguBahan = (dailyPaketKecil * 8000 + dailyPaketBesar * 10000) * activeDaysInPeriod;
   const paguOps = totalPorsiSppg * activeDaysInPeriod * opsRatePerPorsi;
   const paguFasilitas = activeDaysInPeriod * fasilitasRatePerDay;
 
-  const realisasiBahan = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.buku_pembantu === "bp_bahan" && t.tipe === "KELUAR")
-        .reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
-  const realisasiOps = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.buku_pembantu === "bp_operasional" && t.tipe === "KELUAR")
-        .reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
-  const realisasiFasilitas = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.buku_pembantu === "bp_fasilitas" && t.tipe === "KELUAR")
-        .reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
+  const realisasiBahan = bpk.totalBahanBaku;
+  const realisasiOps = bpk.totalOperasional;
+  const realisasiFasilitas = bpk.totalFasilitas;
 
   // Handlers
   const handleSaveSaldoAwal = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSaldo(true);
     try {
-      for (const item of [
-        { akun: "bku", saldo_awal: saldoBku, keterangan: "Buku Kas Umum" },
-        { akun: "banper", saldo_awal: saldoBanper, keterangan: "Dana Bantuan Pemerintah" },
+      const toSave = [
+        { akun: "bku", saldo_awal: saldoPetty + saldoBank, keterangan: "Buku Kas Umum (Petty + Bank)" },
         { akun: "petty", saldo_awal: saldoPetty, keterangan: "Kas Tunai (Petty Cash)" },
         { akun: "bank", saldo_awal: saldoBank, keterangan: "Kas di Bank" },
-      ]) {
+        { akun: "banper", saldo_awal: saldoBanper, keterangan: "Dana Bantuan Pemerintah" },
+        ...BPK_SALDO_ACCOUNTS.filter((a) => a.group === "pajak").map((acc) => ({
+          akun: acc.akun,
+          saldo_awal: getBal(acc.akun),
+          keterangan: acc.nama,
+        })),
+      ];
+      for (const item of toSave) {
         await fetch("/api/keuangan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: "balance", sppg_id: activeSppg?.id || null, ...item }),
+          body: JSON.stringify({
+            kind: "balance",
+            sppg_id: activeSppg?.id || null,
+            period_key: activePeriodKey,
+            ...item,
+          }),
         });
       }
-      showToast("Saldo awal keuangan berhasil disimpan!", "success");
+      showToast("Saldo awal buku BPK berhasil disimpan!", "success");
       setSaldoOverrides({});
+      setShowSaldoModal(false);
       fetchAll();
     } catch {
       showToast("Gagal menyimpan saldo awal.", "error");
@@ -207,48 +347,140 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     }
   };
 
+  const resetJurnalForm = () => {
+    setEditingTrxId(null);
+    setJurnalForm({
+      po_id: "",
+      tanggal: activePeriod?.start_date?.slice(0, 10) || today,
+      nomor_bukti: `JRN-${today.replace(/-/g, "")}-01`,
+      uraian: "",
+      debet: 0,
+      kredit: 0,
+      kas_akun: "bp_bank",
+      buku_pembantu: "bp_bahan",
+      penerima_dana: "",
+      catatan: "",
+    });
+  };
+
+  const handleEditTrx = (trx: TransactionRow) => {
+    const meta = extractTrxMeta(trx);
+    setEditingTrxId(trx.id);
+    setJurnalForm({
+      po_id: meta.poId,
+      tanggal: (trx.tanggal || today).slice(0, 10),
+      nomor_bukti: trx.nomor_bukti || "",
+      uraian: trx.uraian || "",
+      debet: trx.tipe === "MASUK" ? Number(trx.nominal || 0) : 0,
+      kredit: trx.tipe === "KELUAR" ? Number(trx.nominal || 0) : 0,
+      kas_akun: meta.kasAkun,
+      buku_pembantu: trx.buku_pembantu || "bp_bahan",
+      penerima_dana: trx.penerima_dana || "",
+      catatan: meta.cleanCatatan,
+    });
+    setShowAddJurnal(true);
+  };
+
   const handleSaveJurnal = async (e: React.FormEvent) => {
     e.preventDefault();
     const isMasuk = Number(jurnalForm.debet) > 0;
     const nominal = isMasuk ? Number(jurnalForm.debet) : Number(jurnalForm.kredit);
     if (nominal <= 0) {
-      showToast("Isi nominal Debet atau Kredit > 0.", "error");
+      showToast("Isi nominal transaksi lebih dari Rp 0.", "error");
       return;
     }
+    setSavingJurnal(true);
     try {
+      const payload = {
+        id: editingTrxId || undefined,
+        sppg_id: activeSppg?.id || null,
+        tanggal: jurnalForm.tanggal,
+        nomor_bukti: jurnalForm.nomor_bukti,
+        buku_pembantu: jurnalForm.buku_pembantu,
+        tipe: isMasuk ? "MASUK" : "KELUAR",
+        uraian: jurnalForm.uraian,
+        penerima_dana: jurnalForm.penerima_dana,
+        nominal,
+        catatan: encodeTrxCatatan(jurnalForm.catatan, jurnalForm.kas_akun, jurnalForm.po_id),
+      };
       const res = await fetch("/api/keuangan", {
-        method: "POST",
+        method: editingTrxId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sppg_id: activeSppg?.id || null,
-          tanggal: jurnalForm.tanggal,
-          nomor_bukti: jurnalForm.nomor_bukti,
-          buku_pembantu: jurnalForm.buku_pembantu,
-          tipe: isMasuk ? "MASUK" : "KELUAR",
-          uraian: jurnalForm.uraian,
-          penerima_dana: jurnalForm.penerima_dana,
-          nominal,
-        }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (json.status === "success") {
-        showToast("Jurnal transaksi berhasil dicatat!", "success");
+        showToast(
+          editingTrxId ? "Transaksi berhasil diperbarui!" : "Transaksi berhasil dicatat!",
+          "success"
+        );
         setShowAddJurnal(false);
-        setJurnalForm({
-          po_id: "",
-          tanggal: today,
-          nomor_bukti: `JRN-${today.replace(/-/g, "")}-01`,
-          uraian: "",
-          debet: 0,
-          kredit: 0,
-          kas_akun: "bp_petty",
-          buku_pembantu: "bp_bahan",
-          penerima_dana: "",
-        });
+        resetJurnalForm();
         fetchAll();
+      } else {
+        showToast(json.message || "Gagal menyimpan transaksi.", "error");
       }
     } catch {
       showToast("Gagal menyimpan jurnal transaksi.", "error");
+    } finally {
+      setSavingJurnal(false);
+    }
+  };
+
+  const handleImportPeriodPos = async () => {
+    setImportingPos(true);
+    try {
+      const start = activePeriod?.start_date?.slice(0, 10);
+      const end = activePeriod?.end_date?.slice(0, 10);
+      const eligiblePos = poList.filter((po) => {
+        if (Number(po.total || 0) <= 0) return false;
+        if (activePeriod?.id && po.period_id) return po.period_id === activePeriod.id;
+        if (start && end && po.tanggal_po) {
+          const d = po.tanggal_po.slice(0, 10);
+          return d >= start && d <= end;
+        }
+        return true;
+      });
+
+      if (eligiblePos.length === 0) {
+        showToast("Tidak ada Nota PO ditemukan pada periode ini.", "error");
+        return;
+      }
+
+      const items = eligiblePos.map((po) => {
+        const isOps =
+          String(po.id_sppg || "").toUpperCase() === "OPERASIONAL" ||
+          String(po.jenis || "").toUpperCase() === "OPERASIONAL";
+        return {
+          sppg_id: activeSppg?.id || null,
+          tanggal: (po.tanggal_po || today).slice(0, 10),
+          nomor_bukti: po.nomor_po,
+          buku_pembantu: isOps ? "bp_operasional" : "bp_bahan",
+          tipe: "KELUAR",
+          uraian: `${isOps ? "Pembelian Barang Operasional" : "Pembelian Bahan Baku"} - Nota No. ${po.nomor_po} (${po.kepada})`,
+          penerima_dana: po.kepada || "",
+          nominal: Number(po.total || 0),
+          catatan: encodeTrxCatatan("Impor otomatis dari Nota PO", "bp_bank", po.id),
+        };
+      });
+
+      const res = await fetch("/api/keuangan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "batch_transactions", items }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        showToast(
+          `Impor PO selesai: ${json.inserted} nota ditambahkan (${json.skipped} sudah tercatat).`,
+          "success"
+        );
+        fetchAll();
+      }
+    } catch {
+      showToast("Gagal menarik Nota PO ke Transaksi.", "error");
+    } finally {
+      setImportingPos(false);
     }
   };
 
@@ -258,36 +490,75 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     fetchAll();
   };
 
-  // Buku Pembantu Ledger with running balance
+  // Buku Pembantu Ledger with accurate dual-dimension BPK rules
   const bpLedgerRows = useMemo(() => {
     const startSaldo =
       bpTab === "bku"
-        ? saldoBku || saldoPetty + saldoBank
+        ? saldoBku
         : bpTab === "bp_bank"
         ? saldoBank
         : bpTab === "bp_petty"
         ? saldoPetty
         : 0;
 
-    const list = transactions
-      .filter((t) => (bpTab === "bku" ? true : t.buku_pembantu === bpTab))
-      .filter((t) =>
-        !bpSearch.trim() ? true : t.uraian.toLowerCase().includes(bpSearch.toLowerCase())
-      )
+    const sorted = scopedTransactions
       .slice()
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
 
-    const acc = list.reduce<{
+    const mapped: Array<TransactionRow & { debet: number; kredit: number }> = [];
+    for (const t of sorted) {
+      const { kasAkun } = extractTrxMeta(t);
+      const nom = Number(t.nominal || 0);
+      if (bpTab === "bku") {
+        if (t.buku_pembantu === "mutasi_kas") continue;
+        mapped.push({ ...t, debet: t.tipe === "MASUK" ? nom : 0, kredit: t.tipe === "KELUAR" ? nom : 0 });
+      } else if (bpTab === "bp_bank" || bpTab === "bp_petty") {
+        if (t.buku_pembantu === "mutasi_kas") {
+          const isSource = kasAkun === bpTab;
+          if (t.tipe === "KELUAR") {
+            mapped.push({
+              ...t,
+              uraian: isSource
+                ? `${t.uraian} (Mutasi Keluar)`
+                : `${t.uraian} (Mutasi Masuk)`,
+              debet: isSource ? 0 : nom,
+              kredit: isSource ? nom : 0,
+            });
+          } else {
+            mapped.push({
+              ...t,
+              debet: isSource ? nom : 0,
+              kredit: isSource ? 0 : nom,
+            });
+          }
+        } else if (kasAkun === bpTab) {
+          mapped.push({ ...t, debet: t.tipe === "MASUK" ? nom : 0, kredit: t.tipe === "KELUAR" ? nom : 0 });
+        }
+      } else if (t.buku_pembantu === bpTab) {
+        mapped.push({ ...t, debet: t.tipe === "MASUK" ? nom : 0, kredit: t.tipe === "KELUAR" ? nom : 0 });
+      }
+    }
+
+    const filtered = !bpSearch.trim()
+      ? mapped
+      : mapped.filter(
+          (t) =>
+            t.uraian.toLowerCase().includes(bpSearch.toLowerCase()) ||
+            (t.nomor_bukti || "").toLowerCase().includes(bpSearch.toLowerCase())
+        );
+
+    const acc = filtered.reduce<{
       rows: Array<TransactionRow & { debet: number; kredit: number; saldo: number }>;
       running: number;
     }>(
       (state, t) => {
-        const debet = t.tipe === "MASUK" ? Number(t.nominal) || 0 : 0;
-        const kredit = t.tipe === "KELUAR" ? Number(t.nominal) || 0 : 0;
-        const nextSaldo = state.running + debet - kredit;
+        const nextSaldo =
+          bpTab === "bku" || bpTab === "bp_bank" || bpTab === "bp_petty"
+            ? state.running + t.debet - t.kredit
+            : state.running + t.kredit - t.debet;
         return {
           running: nextSaldo,
-          rows: [...state.rows, { ...t, debet, kredit, saldo: nextSaldo }],
+          rows: [...state.rows, { ...t, saldo: nextSaldo }],
         };
       },
       { rows: [], running: startSaldo }
@@ -297,7 +568,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       rows: acc.rows,
       endingSaldo: acc.running,
     };
-  }, [transactions, bpTab, bpSearch, saldoBku, saldoBank, saldoPetty]);
+  }, [scopedTransactions, bpTab, bpSearch, saldoBku, saldoBank, saldoPetty]);
 
   const cleanSppgName = (activeSppg?.nama_sppg || "Lombok Timur Sikur Sikur 2")
     .replace(/^SPPG\s+/i, "")
@@ -309,25 +580,30 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     .filter(Boolean)
     .join(", ");
 
-  const totalSaldoAwal = useMemo(
-    () => balances.reduce((s, b) => s + Number(b.saldo_awal || 0), 0),
-    [balances]
-  );
-  const totalMasuk = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.tipe === "MASUK")
-        .reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
-  const totalKeluar = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.tipe === "KELUAR")
-        .reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
-  const saldoKasAkhir = totalSaldoAwal + totalMasuk - totalKeluar;
+  const totalMasuk = bpk.totalPenerimaan;
+  const totalKeluar = bpk.totalPengeluaran;
+  const saldoKasAkhir = bpk.saldoAkhirBku;
+
+  const handleExportExcelBpk = () => {
+    try {
+      exportBpkExcelWorkbook({
+        activeSppg,
+        activePeriod,
+        balances,
+        transactions: scopedTransactions,
+        payroll,
+        dailyAnggaran,
+        paguBahan,
+        paguOps,
+        paguFasilitas,
+        opsRatePerPorsi,
+        fasilitasRatePerDay,
+      });
+      showToast("Workbook Excel Format BPK (.xlsx, 14 Sheet) berhasil diunduh!", "success");
+    } catch {
+      showToast("Gagal mengekspor Excel BPK.", "error");
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -346,65 +622,75 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
           </div>
         )}
 
-        {/* 4 COMPACT PASTEL KPI CARDS (TailwindAdmin style) */}
+        {/* 4 COMPACT PASTEL KPI CARDS (TailwindAdmin Executive Finance) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
+          <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-primary">Saldo Kas &amp; Bank</p>
-              <h4 className="text-base font-semibold text-primary mt-0.5 truncate">
+              <p className="text-[11px] font-medium text-primary">Saldo Akhir BKU</p>
+              <h4 className="text-base font-bold font-mono text-primary mt-0.5 truncate">
                 {formatRupiah(saldoKasAkhir)}
               </h4>
+              <p className="text-[10px] text-primary/80 truncate mt-0.5">
+                Bank {formatRupiah(bpk.saldoAkhirBank)} • Petty {formatRupiah(bpk.saldoAkhirPetty)}
+              </p>
             </div>
             <Icon icon="solar:wallet-money-linear" width={24} height={24} className="text-primary opacity-80 shrink-0" />
           </div>
 
-          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
+          <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-success">Total Pemasukan</p>
-              <h4 className="text-base font-semibold text-success mt-0.5 truncate">
+              <p className="text-[11px] font-medium text-success">Total Penerimaan</p>
+              <h4 className="text-base font-bold font-mono text-success mt-0.5 truncate">
                 {formatRupiah(totalMasuk)}
               </h4>
+              <p className="text-[10px] text-success/80 truncate mt-0.5">
+                Saldo Awal {formatRupiah(bpk.saldoAwalBku)}
+              </p>
             </div>
             <Icon icon="solar:arrow-left-down-linear" width={24} height={24} className="text-success opacity-80 shrink-0" />
           </div>
 
-          <div className="rounded-[7px] bg-lighterror px-4 py-3 flex items-center justify-between">
+          <div className="rounded-[7px] bg-lighterror px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-error">Total Pengeluaran</p>
-              <h4 className="text-base font-semibold text-error mt-0.5 truncate">
+              <h4 className="text-base font-bold font-mono text-error mt-0.5 truncate">
                 {formatRupiah(totalKeluar)}
               </h4>
+              <p className="text-[10px] text-error/80 truncate mt-0.5">
+                Bahan {formatRupiah(realisasiBahan)} • Ops {formatRupiah(realisasiOps)}
+              </p>
             </div>
             <Icon icon="solar:arrow-right-up-linear" width={24} height={24} className="text-error opacity-80 shrink-0" />
           </div>
 
-          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
+          <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-secondary">Jurnal Transaksi</p>
-              <h4 className="text-base font-semibold text-secondary mt-0.5 truncate">
-                {transactions.length.toLocaleString("id-ID")} Baris
+              <p className="text-[11px] font-medium text-secondary">Transaksi &amp; Balance</p>
+              <h4 className="text-base font-bold text-secondary mt-0.5 truncate">
+                {scopedTransactions.length.toLocaleString("id-ID")} Transaksi
               </h4>
+              <p className="text-[10px] text-secondary/80 truncate mt-0.5">
+                {isKasMatch && isBanperMatch ? "Cek Saldo BPK: Seimbang" : "Perlu cek Saldo Awal"}
+              </p>
             </div>
             <Icon icon="solar:book-2-linear" width={24} height={24} className="text-secondary opacity-80 shrink-0" />
           </div>
         </div>
 
-        {/* UNIFIED 6-TAB NAVIGATION BAR (DAPUR ONLINE /finance PARITY) */}
-        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        {/* UNIFIED 4-TAB FLAT NAVIGATION BAR */}
+        <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="inline-flex flex-wrap rounded-md bg-muted p-1 gap-1">
             {[
               { id: "transaksi", label: "Transaksi", icon: "solar:wallet-money-linear" },
-              { id: "buku_pembantu", label: "Buku Pembantu", icon: "solar:book-2-linear" },
-              { id: "laporan", label: "Laporan", icon: "solar:chart-square-linear" },
-              { id: "kuitansi", label: "Kuitansi", icon: "solar:bill-list-linear" },
-              { id: "lpdh", label: "LPDH", icon: "solar:document-text-linear" },
-              { id: "triwulan", label: "Triwulan", icon: "solar:calendar-mark-linear" },
+              { id: "anggaran", label: "Anggaran", icon: "solar:pie-chart-2-linear" },
+              { id: "buku_pembantu", label: "Buku Kas & Pembantu", icon: "solar:book-2-linear" },
+              { id: "dokumen", label: "Laporan & Dokumen", icon: "solar:document-text-linear" },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setMainTab(t.id as typeof mainTab)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors ${
                   mainTab === t.id
                     ? "bg-primary text-white"
                     : "text-muted-foreground hover:text-foreground"
@@ -416,408 +702,450 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
             ))}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {activePeriod && (
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
+              <button
+                type="button"
+                onClick={() => setScopeByPeriod((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold border transition-colors ${
+                  scopeByPeriod
+                    ? "bg-lightprimary border-primary/30 text-primary"
+                    : "bg-card border-border text-muted-foreground hover:text-foreground"
+                }`}
+                title="Klik untuk beralih antara filter Periode Aktif atau Semua Periode"
+              >
                 <Icon icon="solar:calendar-linear" width={13} height={13} />
-                {activePeriod.name}
-              </span>
+                <span>{scopeByPeriod ? activePeriod.name : "Semua Periode"}</span>
+              </button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
+              onClick={handleExportExcelBpk}
+            >
+              Excel BPK (.xlsx)
+            </Button>
           </div>
         </div>
 
         {/* ════════════════════════════════════════════════════════════════ */}
-        {/* 1. TRANSAKSI (ANGGARAN | SALDO AWAL | JURNAL TRANSAKSI)         */}
+        {/* TAB 1: TRANSAKSI (0 SUB-TAB, SALDO AWAL & INPUT VIA MODAL)      */}
         {/* ════════════════════════════════════════════════════════════════ */}
-        {mainTab === "transaksi" && (
-          <ComponentCard
-            title="Transaksi Keuangan & Jurnal BKU"
-            desc="Pantau pagu anggaran, atur saldo awal, dan catat jurnal transaksi kas/bank."
-            actions={
-              <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
-                {[
-                  { id: "anggaran", label: "Anggaran" },
-                  { id: "saldo", label: "Saldo Awal" },
-                  { id: "jurnal", label: "Jurnal Transaksi" },
-                ].map((st) => (
+        {mainTab === "transaksi" && (() => {
+          const filteredJurnal = scopedTransactions
+            .filter((t) => (jurnalPosFilter === "all" ? true : t.buku_pembantu === jurnalPosFilter))
+            .filter((t) =>
+              !jurnalSearch.trim()
+                ? true
+                : t.uraian.toLowerCase().includes(jurnalSearch.toLowerCase()) ||
+                  (t.nomor_bukti || "").toLowerCase().includes(jurnalSearch.toLowerCase()) ||
+                  (t.penerima_dana || "").toLowerCase().includes(jurnalSearch.toLowerCase())
+            );
+          const sumDebet = filteredJurnal
+            .filter((t) => t.tipe === "MASUK")
+            .reduce((s, t) => s + Number(t.nominal || 0), 0);
+          const sumKredit = filteredJurnal
+            .filter((t) => t.tipe === "KELUAR")
+            .reduce((s, t) => s + Number(t.nominal || 0), 0);
+
+          return (
+            <ComponentCard
+              title="Jurnal Transaksi Keuangan"
+              desc="Satu sumber pencatatan kas & bank yang otomatis mengalir ke BKU, Buku Pembantu, dan Laporan BPK."
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
                   <button
-                    key={st.id}
                     type="button"
-                    onClick={() => setTrxSubTab(st.id as typeof trxSubTab)}
-                    className={`px-3 py-1.5 rounded-md ${
-                      trxSubTab === st.id
-                        ? "bg-primary text-white"
-                        : "text-gray-500"
+                    onClick={() => setShowSaldoModal(true)}
+                    className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors ${
+                      isKasMatch && isBanperMatch
+                        ? "border-success/30 bg-lightsuccess text-success hover:bg-success hover:text-white"
+                        : "border-warning/40 bg-lightwarning text-warning hover:bg-warning hover:text-white"
                     }`}
                   >
-                    {st.label}
+                    <Icon icon="solar:wallet-money-linear" width={15} height={15} />
+                    <span>Saldo Awal BPK</span>
+                    <span className="text-[10px] opacity-90">
+                      ({isKasMatch && isBanperMatch ? "Seimbang" : "Selisih"})
+                    </span>
                   </button>
-                ))}
-              </div>
-            }
-          >
-            {trxSubTab === "anggaran" && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "bahan", label: "Bahan Baku" },
-                    { id: "ops", label: "Operasional" },
-                    { id: "fasilitas", label: "Insentif Fasilitas" },
-                  ].map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => setAnggaranSubTab(a.id as typeof anggaranSubTab)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
-                        anggaranSubTab === a.id
-                          ? "bg-primary text-white border-primary"
-                          : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
-                      }`}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-
-                {anggaranSubTab === "ops" && (
-                  <div className="flex flex-wrap items-center gap-3 p-3 rounded-[7px] bg-muted/40 border border-border text-xs">
-                    <span>
-                      Total Porsi Periode: <strong>{(totalPorsiSppg * activeDaysInPeriod).toLocaleString("id-ID")}</strong> &times; Tarif/Porsi (Rp):
-                    </span>
-                    <input
-                      type="number"
-                      value={opsRatePerPorsi}
-                      onChange={(e) => setOpsRatePerPorsi(Number(e.target.value))}
-                      className="w-28 h-8 rounded-lg border border-border bg-card px-2 font-mono font-bold"
-                    />
-                  </div>
-                )}
-
-                {anggaranSubTab === "fasilitas" && (
-                  <div className="flex flex-wrap items-center gap-3 p-3 rounded-[7px] bg-muted/40 border border-border text-xs">
-                    <span>
-                      Hari Aktif (Non-Libur): <strong>{activeDaysInPeriod} hari</strong> &times; Tarif Flat Harian (Rp):
-                    </span>
-                    <input
-                      type="number"
-                      value={fasilitasRatePerDay}
-                      onChange={(e) => setFasilitasRatePerDay(Number(e.target.value))}
-                      className="w-36 h-8 rounded-lg border border-border bg-card px-2 font-mono font-bold"
-                    />
-                  </div>
-                )}
-
-                {(() => {
-                  const pagu =
-                    anggaranSubTab === "bahan"
-                      ? paguBahan
-                      : anggaranSubTab === "ops"
-                      ? paguOps
-                      : paguFasilitas;
-                  const real =
-                    anggaranSubTab === "bahan"
-                      ? realisasiBahan
-                      : anggaranSubTab === "ops"
-                      ? realisasiOps
-                      : realisasiFasilitas;
-                  const sisa = pagu - real;
-                  const label =
-                    anggaranSubTab === "bahan"
-                      ? "BAHAN BAKU"
-                      : anggaranSubTab === "ops"
-                      ? "OPERASIONAL"
-                      : "FASILITAS";
-                  return (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="rounded-[7px] border border-border p-4">
-                        <span className="text-[11px] font-bold text-gray-500 uppercase">PAGU ANGGARAN {label}</span>
-                        <span className="text-xl font-bold font-mono text-foreground mt-1 block">
-                          {formatRupiah(pagu)}
-                        </span>
-                      </div>
-                      <div className="rounded-[7px] border border-border p-4">
-                        <span className="text-[11px] font-bold text-gray-500 uppercase">REALISASI {label}</span>
-                        <span className="text-xl font-bold font-mono text-error-600 mt-1 block">
-                          {formatRupiah(real)}
-                        </span>
-                      </div>
-                      <div className="rounded-[7px] border border-primary/30 bg-lightprimary p-4">
-                        <span className="text-[11px] font-bold text-primary uppercase">SISA ANGGARAN {label}</span>
-                        <span className="text-xl font-bold font-mono text-success mt-1 block">
-                          {formatRupiah(sisa)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-            {trxSubTab === "saldo" && (
-              <form onSubmit={handleSaveSaldoAwal} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {[
-                    { key: "bku", label: "Buku Kas Umum", val: saldoBku },
-                    { key: "banper", label: "Dana Bantuan Pemerintah", val: saldoBanper },
-                    { key: "petty", label: "Kas Tunai (Petty Cash)", val: saldoPetty },
-                    { key: "bank", label: "Kas di Bank", val: saldoBank },
-                  ].map((f) => (
-                    <div key={f.key}>
-                      <label className="block text-[11px] font-bold uppercase text-gray-500 mb-1">
-                        {f.label}
-                      </label>
-                      <input
-                        type="number"
-                        value={f.val}
-                        onChange={(e) =>
-                          setSaldoOverrides((prev) => ({ ...prev, [f.key]: Number(e.target.value) }))
-                        }
-                        className="w-full h-10 rounded-lg border border-border bg-transparent px-3 text-sm font-mono font-bold"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <Badge color={isKasMatch ? "success" : "warning"}>
-                    Status BKU = BP Kas (Petty + Bank): {isKasMatch ? "✓ Oke, Cocok" : "Selisih"}
-                  </Badge>
-                  <Badge color={isBanperMatch ? "success" : "warning"}>
-                    Status BKU = BP Banper: {isBanperMatch ? "✓ Oke, Cocok" : "Selisih"}
-                  </Badge>
-                </div>
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  disabled={savingSaldo}
-                  startIcon={<Save className="w-4 h-4" />}
-                >
-                  {savingSaldo ? "Menyimpan..." : "Simpan Saldo Awal"}
-                </Button>
-              </form>
-            )}
-
-            {trxSubTab === "jurnal" && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="relative w-full sm:w-72">
-                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={jurnalSearch}
-                      onChange={(e) => setJurnalSearch(e.target.value)}
-                      placeholder="Cari uraian transaksi..."
-                      className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-transparent text-xs outline-none"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
-                      onClick={fetchAll}
-                    >
-                      Refresh
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      startIcon={<Plus className="w-4 h-4" />}
-                      onClick={() => setShowAddJurnal((v) => !v)}
-                    >
-                      Tambah Jurnal
-                    </Button>
-                  </div>
-                </div>
-
-                {showAddJurnal && (
-                  <form
-                    onSubmit={handleSaveJurnal}
-                    className="rounded-[7px] border border-primary/30 bg-lightprimary p-4 space-y-3"
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={importingPos}
+                    startIcon={<RefreshCw className={`w-3.5 h-3.5 ${importingPos ? "animate-spin" : ""}`} />}
+                    onClick={handleImportPeriodPos}
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <select
-                        value={jurnalForm.po_id}
-                        onChange={(e) => {
-                          const pid = e.target.value;
-                          const po = poList.find((p) => p.id === pid);
-                          setJurnalForm((prev) => ({
-                            ...prev,
-                            po_id: pid,
-                            nomor_bukti: po ? po.nomor_po : prev.nomor_bukti,
-                            uraian: po ? `Pembayaran PO ${po.nomor_po} (${po.kepada})` : prev.uraian,
-                            kredit: po ? Number(po.total) || 0 : prev.kredit,
-                            debet: 0,
-                            penerima_dana: po ? po.kepada : prev.penerima_dana,
-                            buku_pembantu: po?.id_sppg === "OPERASIONAL" ? "bp_operasional" : "bp_bahan",
-                          }));
-                        }}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                      >
-                        <option value="">Tarik dari Nota Pesanan (Pilihan)...</option>
-                        {poList.map((po) => (
-                          <option key={po.id} value={po.id}>
-                            {po.nomor_po} — {po.kepada} ({formatRupiah(po.total)})
-                          </option>
-                        ))}
-                      </select>
+                    {importingPos ? "Menarik PO..." : "Tarik Nota PO"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    startIcon={<Plus className="w-4 h-4" />}
+                    onClick={() => {
+                      resetJurnalForm();
+                      setShowAddJurnal(true);
+                    }}
+                  >
+                    Tambah Transaksi
+                  </Button>
+                </div>
+              }
+            >
+              <div className="space-y-4">
+                {/* Baris Filter Ringkas (Search + Dropdown Pos + Refresh) */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                    <div className="relative w-full sm:w-72">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
-                        type="date"
-                        required
-                        value={jurnalForm.tanggal}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, tanggal: e.target.value })}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                      />
-                      <input
-                        placeholder="Nomor Bukti"
-                        value={jurnalForm.nomor_bukti}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, nomor_bukti: e.target.value })}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
+                        type="text"
+                        value={jurnalSearch}
+                        onChange={(e) => setJurnalSearch(e.target.value)}
+                        placeholder="Cari uraian, no. bukti, supplier..."
+                        className="h-9 w-full pl-9 pr-3 rounded-md border border-border bg-transparent text-xs outline-none focus:border-primary"
                       />
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                      <input
-                        required
-                        placeholder="Uraian Transaksi *"
-                        value={jurnalForm.uraian}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, uraian: e.target.value })}
-                        className="sm:col-span-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="Debet (Masuk)"
-                        value={jurnalForm.debet}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, debet: Number(e.target.value), kredit: 0 })}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="Kredit (Keluar)"
-                        value={jurnalForm.kredit}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, kredit: Number(e.target.value), debet: 0 })}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-mono"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <select
-                        value={jurnalForm.buku_pembantu}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, buku_pembantu: e.target.value })}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                      >
-                        {BUKU_PEMBANTU_TABS.filter((b) => b.id !== "bku").map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        placeholder="Penerima Dana / Supplier"
-                        value={jurnalForm.penerima_dana}
-                        onChange={(e) => setJurnalForm({ ...jurnalForm, penerima_dana: e.target.value })}
-                        className="rounded-lg border border-border bg-card px-3 py-2 text-xs"
-                      />
-                      <div className="flex items-center gap-2">
-                        <Button type="submit" variant="primary" size="sm">
-                          Simpan Transaksi
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setShowAddJurnal(false)}>
-                          Batal
-                        </Button>
-                      </div>
-                    </div>
-                  </form>
-                )}
+                    <select
+                      value={jurnalPosFilter}
+                      onChange={(e) => setJurnalPosFilter(e.target.value)}
+                      className="h-9 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+                    >
+                      <option value="all">Semua Pos Buku</option>
+                      <option value="bp_bahan">2120 — Bahan Baku</option>
+                      <option value="bp_operasional">2130 — Operasional</option>
+                      <option value="bp_fasilitas">2140 — Insentif Fasilitas</option>
+                      <option value="banper">2110 — Bantuan Pemerintah</option>
+                      <option value="bp_pajak">2150 — Pajak</option>
+                      <option value="mutasi_kas">1100 — Mutasi Kas</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchAll}
+                    title="Muat ulang data keuangan"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
 
+                {/* Tabel Jurnal Profesional */}
                 <div className="overflow-x-auto rounded-[7px] border border-border">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
-                        <th className="px-4 py-3">Tanggal</th>
-                        <th className="px-4 py-3">Nomor Bukti</th>
-                        <th className="px-4 py-3">Uraian Transaksi</th>
-                        <th className="px-4 py-3 text-right">Nominal (D/K)</th>
-                        <th className="px-4 py-3">Buku Pembantu</th>
-                        <th className="px-4 py-3 text-right">Aksi</th>
+                        <th className="px-3.5 py-3">Tanggal</th>
+                        <th className="px-3.5 py-3">No. Bukti</th>
+                        <th className="px-3.5 py-3">Uraian Transaksi</th>
+                        <th className="px-3.5 py-3">Pos &amp; Kas</th>
+                        <th className="px-3.5 py-3 text-right">Debet (Masuk)</th>
+                        <th className="px-3.5 py-3 text-right">Kredit (Keluar)</th>
+                        <th className="px-3.5 py-3 text-right w-20">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {transactions
-                        .filter((t) =>
-                          !jurnalSearch.trim()
-                            ? true
-                            : t.uraian.toLowerCase().includes(jurnalSearch.toLowerCase()) ||
-                              (t.nomor_bukti || "").toLowerCase().includes(jurnalSearch.toLowerCase())
-                        )
-                        .map((t) => (
-                          <tr key={t.id} className="hover:bg-lightprimary/40">
-                            <td className="px-4 py-3 whitespace-nowrap">{formatTanggalIndo(t.tanggal)}</td>
-                            <td className="px-4 py-3 font-mono">{t.nomor_bukti || "-"}</td>
-                            <td className="px-4 py-3 font-semibold text-foreground">
-                              {t.uraian}
+                      {filteredJurnal.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">
+                            <div className="flex flex-col items-center gap-2">
+                              <Icon icon="solar:document-text-linear" width={28} height={28} className="opacity-50" />
+                              <p className="text-xs font-medium text-foreground">
+                                Belum ada transaksi pada filter ini
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                Klik <strong>Tambah Transaksi</strong> atau <strong>Tarik Nota PO</strong> untuk mulai mencatat pembukuan.
+                              </p>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredJurnal.map((t) => {
+                          const { kasAkun } = extractTrxMeta(t);
+                          return (
+                            <tr key={t.id} className="hover:bg-lightprimary/30 transition-colors">
+                              <td className="px-3.5 py-2.5 whitespace-nowrap text-muted-foreground">
+                                {formatTanggalIndo(t.tanggal)}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-mono text-[11px] whitespace-nowrap">
+                                {t.nomor_bukti || "-"}
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <p className="font-semibold text-foreground leading-snug">{t.uraian}</p>
+                                {t.penerima_dana && (
+                                  <p className="text-[11px] text-muted-foreground mt-0.5">{t.penerima_dana}</p>
+                                )}
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <div className="flex flex-col gap-1 items-start">
+                                  <Badge color="info" className="text-[10px]">
+                                    {getBukuPembantuLabel(t.buku_pembantu)}
+                                  </Badge>
+                                  <span className="text-[10px] font-medium text-muted-foreground">
+                                    {kasAkun === "bp_bank" ? "Kas di Bank" : "Petty Cash"}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-success whitespace-nowrap">
+                                {t.tipe === "MASUK" ? formatRupiah(t.nominal) : "-"}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-error whitespace-nowrap">
+                                {t.tipe === "KELUAR" ? formatRupiah(t.nominal) : "-"}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditTrx(t)}
+                                    title="Edit transaksi"
+                                    className="p-1.5 rounded-md border border-border text-primary hover:bg-lightprimary transition-colors"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteTrx(t.id)}
+                                    title="Hapus transaksi"
+                                    className="p-1.5 rounded-md border border-border text-error hover:bg-lighterror transition-colors"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                    {filteredJurnal.length > 0 && (
+                      <tfoot>
+                        <tr className="bg-muted/50 border-t border-border font-bold">
+                          <td colSpan={4} className="px-3.5 py-2.5 text-right text-[11px] uppercase text-muted-foreground">
+                            Total ({filteredJurnal.length} transaksi)
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono text-success whitespace-nowrap">
+                            {formatRupiah(sumDebet)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono text-error whitespace-nowrap">
+                            {formatRupiah(sumKredit)}
+                          </td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </div>
+            </ComponentCard>
+          );
+        })()}
+
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {/* TAB 2: ANGGARAN 3 POS HARIAN BPK (0 SUB-TAB, 3 KARTU INTERAKTIF)*/}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {mainTab === "anggaran" && (() => {
+          const posCards = [
+            {
+              id: "bahan" as const,
+              title: "1. Bahan Baku",
+              pagu: paguBahan,
+              real: realisasiBahan,
+              meta: `${dailyPaketKecil} Kecil (@Rp8rb) + ${dailyPaketBesar} Besar (@Rp10rb)`,
+            },
+            {
+              id: "ops" as const,
+              title: "2. Operasional",
+              pagu: paguOps,
+              real: realisasiOps,
+              meta: `${totalPorsiSppg} paket × ${formatRupiah(opsRatePerPorsi)}/hari`,
+            },
+            {
+              id: "fasilitas" as const,
+              title: "3. Insentif Fasilitas",
+              pagu: paguFasilitas,
+              real: realisasiFasilitas,
+              meta: `${activeDaysInPeriod} hari × ${formatRupiah(fasilitasRatePerDay)}/hari`,
+            },
+          ];
+          const activePos = posCards.find((c) => c.id === anggaranSubTab) || posCards[0];
+          const activeSisa = activePos.pagu - activePos.real;
+
+          return (
+            <ComponentCard
+              title="Anggaran 3 Pos Harian (Format BPK)"
+              desc="Klik salah satu kartu pos di bawah untuk melihat rincian RAB vs Aktual harian pada periode aktif."
+              actions={
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <label className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <span>Ops/Paket:</span>
+                    <input
+                      type="number"
+                      value={opsRatePerPorsi}
+                      onChange={(e) => setOpsRatePerPorsi(Number(e.target.value))}
+                      className="w-24 h-8 rounded-md border border-border bg-card px-2 font-mono font-semibold text-foreground"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <span>Fasilitas/Hari:</span>
+                    <input
+                      type="number"
+                      value={fasilitasRatePerDay}
+                      onChange={(e) => setFasilitasRatePerDay(Number(e.target.value))}
+                      className="w-32 h-8 rounded-md border border-border bg-card px-2 font-mono font-semibold text-foreground"
+                    />
+                  </label>
+                </div>
+              }
+            >
+              <div className="space-y-4">
+                {/* 3 Kartu Pos Interaktif Berdampingan */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  {posCards.map((c) => {
+                    const sisa = c.pagu - c.real;
+                    const pct = c.pagu > 0 ? Math.min(100, Math.round((c.real / c.pagu) * 100)) : 0;
+                    const selected = anggaranSubTab === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setAnggaranSubTab(c.id)}
+                        className={`text-left rounded-[7px] border p-4 transition-all space-y-2 ${
+                          selected
+                            ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
+                            : "border-border bg-card hover:border-primary/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold ${selected ? "text-primary" : "text-foreground"}`}>
+                            {c.title}
+                          </span>
+                          <span className="text-[11px] font-semibold text-muted-foreground">
+                            Serapan {pct}%
+                          </span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-base font-bold font-mono text-foreground">
+                            {formatRupiah(c.pagu)}
+                          </span>
+                          <span className={`text-xs font-mono font-semibold ${sisa >= 0 ? "text-success" : "text-error"}`}>
+                            Sisa {formatRupiah(sisa)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${sisa >= 0 ? "bg-primary" : "bg-error"}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground truncate">{c.meta}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tabel Rincian Harian */}
+                <div className="overflow-x-auto rounded-[7px] border border-border">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
+                        <th className="px-3 py-2.5">Hari / Tanggal</th>
+                        <th className="px-3 py-2.5 text-right">Paket Kecil</th>
+                        <th className="px-3 py-2.5 text-right">Paket Besar</th>
+                        <th className="px-3 py-2.5 text-right">Total Paket</th>
+                        <th className="px-3 py-2.5 text-right">RAB {activePos.title}</th>
+                        <th className="px-3 py-2.5 text-right">Aktual</th>
+                        <th className="px-3 py-2.5 text-right">Selisih</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {dailyAnggaran.map((row) => {
+                        const rabRow =
+                          anggaranSubTab === "bahan"
+                            ? row.rabBahan
+                            : anggaranSubTab === "ops"
+                            ? row.rabOps
+                            : row.rabFasilitas;
+                        const aktRow =
+                          anggaranSubTab === "bahan"
+                            ? row.aktualBahan
+                            : anggaranSubTab === "ops"
+                            ? row.aktualOps
+                            : row.aktualFasilitas;
+                        const selRow = rabRow - aktRow;
+                        return (
+                          <tr key={row.tanggal} className="hover:bg-lightprimary/30">
+                            <td className="px-3 py-2 font-medium whitespace-nowrap">
+                              {formatTanggalIndo(row.tanggal)}
                             </td>
-                            <td
-                              className={`px-4 py-3 text-right font-mono font-bold ${
-                                t.tipe === "MASUK" ? "text-success-600" : "text-error-600"
-                              }`}
-                            >
-                              {t.tipe === "MASUK" ? "(D) " : "(K) "}
-                              {formatRupiah(t.nominal)}
+                            <td className="px-3 py-2 text-right font-mono">{row.paketKecil}</td>
+                            <td className="px-3 py-2 text-right font-mono">{row.paketBesar}</td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold">{row.totalPaket}</td>
+                            <td className="px-3 py-2 text-right font-mono">{formatRupiah(rabRow)}</td>
+                            <td className="px-3 py-2 text-right font-mono text-error-600">
+                              {aktRow > 0 ? formatRupiah(aktRow) : "-"}
                             </td>
-                            <td className="px-4 py-3">
-                              <Badge color="info">{t.buku_pembantu}</Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteTrx(t.id)}
-                                className="p-1.5 rounded-lg border border-border text-error-600 hover:bg-error-50"
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                            <td className={`px-3 py-2 text-right font-mono font-semibold ${selRow >= 0 ? "text-success" : "text-error"}`}>
+                              {formatRupiah(selRow)}
                             </td>
                           </tr>
-                        ))}
+                        );
+                      })}
+                      <tr className="bg-muted/50 font-bold">
+                        <td className="px-3 py-2.5">TOTAL PERIODE ({dailyAnggaran.length} Hari)</td>
+                        <td className="px-3 py-2.5 text-right font-mono">
+                          {dailyAnggaran.reduce((s, r) => s + r.paketKecil, 0).toLocaleString("id-ID")}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono">
+                          {dailyAnggaran.reduce((s, r) => s + r.paketBesar, 0).toLocaleString("id-ID")}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono">
+                          {dailyAnggaran.reduce((s, r) => s + r.totalPaket, 0).toLocaleString("id-ID")}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono">{formatRupiah(activePos.pagu)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono text-error-600">{formatRupiah(activePos.real)}</td>
+                        <td className={`px-3 py-2.5 text-right font-mono ${activeSisa >= 0 ? "text-success" : "text-error"}`}>
+                          {formatRupiah(activeSisa)}
+                        </td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>
               </div>
-            )}
-          </ComponentCard>
-        )}
+            </ComponentCard>
+          );
+        })()}
 
         {/* ════════════════════════════════════════════════════════════════ */}
-        {/* 2. BUKU PEMBANTU (BKU, BANK, PETTY CASH, BAHAN, OPS, FASILITAS)*/}
+        {/* TAB 3: BUKU KAS & PEMBANTU (1 TOOLBAR TUNGGAL, DROPDOWN BUKU)   */}
         {/* ════════════════════════════════════════════════════════════════ */}
         {mainTab === "buku_pembantu" && (
           <ComponentCard
-            title="Buku Pembantu Kas & Bank"
-            desc={`Saldo Akhir Aktual: ${formatRupiah(bpLedgerRows.endingSaldo)}`}
+            title={BUKU_PEMBANTU_TABS.find((b) => b.id === bpTab)?.fullTitle || "Buku Kas & Pembantu"}
+            desc={`Saldo Awal: ${formatRupiah(bpLedgerRows.startSaldo)}  •  Saldo Akhir: ${formatRupiah(bpLedgerRows.endingSaldo)}`}
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs font-semibold">
+                <div className="inline-flex rounded-md bg-muted p-0.5 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => setBpViewMode("tabel")}
-                    className={`px-3 py-1.5 rounded-md ${
-                      bpViewMode === "tabel" ? "bg-primary text-white" : "text-gray-500"
+                    className={`px-3 py-1.5 rounded ${
+                      bpViewMode === "tabel" ? "bg-primary text-white" : "text-muted-foreground"
                     }`}
                   >
-                    Tabel Data
+                    Tabel
                   </button>
                   <button
                     type="button"
                     onClick={() => setBpViewMode("cetak")}
-                    className={`px-3 py-1.5 rounded-md ${
-                      bpViewMode === "cetak" ? "bg-primary text-white" : "text-gray-500"
+                    className={`px-3 py-1.5 rounded ${
+                      bpViewMode === "cetak" ? "bg-primary text-white" : "text-muted-foreground"
                     }`}
                   >
-                    Pratinjau Laporan
+                    Pratinjau Cetak
                   </button>
                 </div>
                 {bpViewMode === "cetak" && (
@@ -828,36 +1156,35 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     startIcon={<Printer className="w-4 h-4" />}
                     onClick={() => window.print()}
                   >
-                    Unduh / Cetak
+                    Cetak
                   </Button>
                 )}
               </div>
             }
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
+            {/* 1-Line Clean Toolbar: Dropdown Buku + Search */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <select
+                value={bpTab}
+                onChange={(e) => setBpTab(e.target.value)}
+                className="h-9 w-full sm:w-80 rounded-md border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none focus:border-primary"
+              >
                 {BUKU_PEMBANTU_TABS.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setBpTab(b.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                      bpTab === b.id
-                        ? "bg-primary text-white border-primary"
-                        : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary"
-                    }`}
-                  >
-                    {b.label}
-                  </button>
+                  <option key={b.id} value={b.id}>
+                    {b.label} — {b.fullTitle}
+                  </option>
                 ))}
+              </select>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={bpSearch}
+                  onChange={(e) => setBpSearch(e.target.value)}
+                  placeholder="Cari uraian / no. bukti..."
+                  className="h-9 w-full pl-9 pr-3 rounded-md border border-border bg-transparent text-xs outline-none focus:border-primary"
+                />
               </div>
-              <input
-                type="text"
-                value={bpSearch}
-                onChange={(e) => setBpSearch(e.target.value)}
-                placeholder="Cari uraian..."
-                className="h-9 w-full sm:w-56 px-3 rounded-lg border border-border bg-transparent text-xs outline-none"
-              />
             </div>
 
             {bpViewMode === "tabel" && (
@@ -867,6 +1194,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     <tr className="bg-muted/60 border-b border-border text-[11px] font-bold uppercase text-gray-500">
                       <th className="px-3 py-3 w-10">No</th>
                       <th className="px-4 py-3">Tanggal</th>
+                      <th className="px-4 py-3">No. Bukti</th>
                       <th className="px-4 py-3">Uraian</th>
                       <th className="px-4 py-3 text-right">Debet</th>
                       <th className="px-4 py-3 text-right">Kredit</th>
@@ -874,15 +1202,24 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
+                    <tr className="bg-muted/30 font-semibold">
+                      <td colSpan={6} className="px-4 py-2 text-muted-foreground">
+                        SALDO AWAL
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono text-foreground">
+                        {formatRupiah(bpLedgerRows.startSaldo)}
+                      </td>
+                    </tr>
                     {bpLedgerRows.rows.map((r, i) => (
-                      <tr key={r.id}>
+                      <tr key={r.id} className="hover:bg-lightprimary/30">
                         <td className="px-3 py-2.5 text-center">{i + 1}</td>
                         <td className="px-4 py-2.5 whitespace-nowrap">{formatTanggalIndo(r.tanggal)}</td>
+                        <td className="px-4 py-2.5 font-mono text-[11px]">{r.nomor_bukti || "-"}</td>
                         <td className="px-4 py-2.5 font-semibold">{r.uraian}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-success-600">
+                        <td className="px-4 py-2.5 text-right font-mono text-success">
                           {r.debet > 0 ? formatRupiah(r.debet) : "-"}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-error-600">
+                        <td className="px-4 py-2.5 text-right font-mono text-error">
                           {r.kredit > 0 ? formatRupiah(r.kredit) : "-"}
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono font-bold">
@@ -898,38 +1235,133 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         )}
 
         {/* ════════════════════════════════════════════════════════════════ */}
-        {/* 3-6. LAPORAN, KUITANSI, LPDH, TRIWULAN                           */}
+        {/* TAB 4: PUSAT LAPORAN & DOKUMEN (LAYOUT 2 KOLOM ALA MENU BPK)    */}
         {/* ════════════════════════════════════════════════════════════════ */}
-        {(mainTab === "laporan" || mainTab === "triwulan") && (
-          <KeuanganLaporanSubTab
-            mode={mainTab}
-            activeSppg={activeSppg}
-            activePeriod={activePeriod}
-            periods={periods}
-            balances={balances}
-            transactions={transactions}
-            payroll={payroll}
-            paguBahan={paguBahan}
-            paguOps={paguOps}
-            paguFasilitas={paguFasilitas}
-            realisasiBahan={realisasiBahan}
-            realisasiOps={realisasiOps}
-            realisasiFasilitas={realisasiFasilitas}
-            showToast={showToast}
-          />
-        )}
+        {mainTab === "dokumen" && (
+          <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4 items-start">
+            {/* Sidebar Daftar Dokumen BPK */}
+            <div className="rounded-[7px] border border-border bg-card p-3 space-y-4 lg:sticky lg:top-[84px]">
+              {[
+                {
+                  group: "Laporan Resmi BPK",
+                  items: [
+                    { id: "lp_anggaran", label: "LP. Penggunaan Dana (LPA)", icon: "solar:chart-square-linear" },
+                    { id: "sp_tanggungjawab", label: "SP Tanggung Jawab (SPTJ)", icon: "solar:shield-check-linear" },
+                    { id: "bap_sisadana", label: "BAP Sisa Dana (BAPSD)", icon: "solar:document-medicine-linear" },
+                    { id: "catatan_harian", label: "Catatan Pengeluaran Harian", icon: "solar:notebook-linear" },
+                    { id: "dafnom", label: "Daftar Nominatif Relawan", icon: "solar:users-group-rounded-linear" },
+                  ],
+                },
+                {
+                  group: "Bukti & Harian",
+                  items: [
+                    { id: "kuitansi", label: "Cetak Kuitansi", icon: "solar:bill-list-linear" },
+                    { id: "lpdh", label: "LPDH Harian", icon: "solar:calendar-date-linear" },
+                  ],
+                },
+                {
+                  group: "Rekap Periodik",
+                  items: [
+                    { id: "triwulan", label: "Laporan Triwulan", icon: "solar:calendar-mark-linear" },
+                  ],
+                },
+              ].map((sec) => (
+                <div key={sec.group} className="space-y-1">
+                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {sec.group}
+                  </p>
+                  {sec.items.map((item) => {
+                    const active = activeDoc === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveDoc(item.id as typeof activeDoc)}
+                        className={`w-full flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-primary text-white font-semibold"
+                            : "text-foreground hover:bg-lightprimary hover:text-primary"
+                        }`}
+                      >
+                        <Icon icon={item.icon} width={15} height={15} className="shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
 
-        {(mainTab === "kuitansi" || mainTab === "lpdh") && (
-          <KeuanganLpdhKuitansiSubTab
-            mode={mainTab}
-            activeSppg={activeSppg}
-            activePeriod={activePeriod}
-            transactions={transactions}
-            payroll={payroll}
-            lpdhRows={lpdh}
-            onRefresh={fetchAll}
-            showToast={showToast}
-          />
+              <div className="pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={handleExportExcelBpk}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white px-3 py-2 text-xs font-semibold text-success transition-colors"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>Unduh Excel BPK (.xlsx)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Konten Dokumen Aktif */}
+            <div className="min-w-0">
+              {activeDoc === "kuitansi" || activeDoc === "lpdh" ? (
+                <KeuanganLpdhKuitansiSubTab
+                  mode={activeDoc}
+                  activeSppg={activeSppg}
+                  activePeriod={activePeriod}
+                  transactions={scopedTransactions}
+                  payroll={payroll}
+                  lpdhRows={lpdh}
+                  onRefresh={fetchAll}
+                  showToast={showToast}
+                />
+              ) : activeDoc === "triwulan" ? (
+                <KeuanganLaporanSubTab
+                  mode="triwulan"
+                  activeSppg={activeSppg}
+                  activePeriod={activePeriod}
+                  periods={periods}
+                  balances={effectiveBalances}
+                  transactions={scopedTransactions}
+                  payroll={payroll}
+                  paguBahan={paguBahan}
+                  paguOps={paguOps}
+                  paguFasilitas={paguFasilitas}
+                  realisasiBahan={realisasiBahan}
+                  realisasiOps={realisasiOps}
+                  realisasiFasilitas={realisasiFasilitas}
+                  dailyAnggaran={dailyAnggaran}
+                  opsRatePerPorsi={opsRatePerPorsi}
+                  fasilitasRatePerDay={fasilitasRatePerDay}
+                  onRefresh={fetchAll}
+                  showToast={showToast}
+                />
+              ) : (
+                <KeuanganLaporanSubTab
+                  mode="laporan"
+                  controlledDoc={activeDoc}
+                  activeSppg={activeSppg}
+                  activePeriod={activePeriod}
+                  periods={periods}
+                  balances={effectiveBalances}
+                  transactions={scopedTransactions}
+                  payroll={payroll}
+                  paguBahan={paguBahan}
+                  paguOps={paguOps}
+                  paguFasilitas={paguFasilitas}
+                  realisasiBahan={realisasiBahan}
+                  realisasiOps={realisasiOps}
+                  realisasiFasilitas={realisasiFasilitas}
+                  dailyAnggaran={dailyAnggaran}
+                  opsRatePerPorsi={opsRatePerPorsi}
+                  fasilitasRatePerDay={fasilitasRatePerDay}
+                  onRefresh={fetchAll}
+                  showToast={showToast}
+                />
+              )}
+            </div>
+          </div>
         )}
       </div>
 
@@ -993,6 +1425,31 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
           </div>
         </div>
       )}
+      <TransactionModal
+        open={showAddJurnal}
+        isEditing={Boolean(editingTrxId)}
+        saving={savingJurnal}
+        form={jurnalForm}
+        poList={poList}
+        onChange={setJurnalForm}
+        onClose={() => {
+          setShowAddJurnal(false);
+          resetJurnalForm();
+        }}
+        onSubmit={handleSaveJurnal}
+      />
+
+      <SaldoAwalModal
+        open={showSaldoModal}
+        saving={savingSaldo}
+        bpk={bpk}
+        getBal={getBal}
+        onOverrideChange={(akun, value) =>
+          setSaldoOverrides((prev) => ({ ...prev, [akun]: value }))
+        }
+        onClose={() => setShowSaldoModal(false)}
+        onSubmit={handleSaveSaldoAwal}
+      />
     </div>
   );
 }

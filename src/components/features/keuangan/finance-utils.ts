@@ -15,6 +15,9 @@ export interface TransactionRow {
   penerima_dana: string;
   nominal: number;
   catatan?: string;
+  /** Derived client-side from catatan metadata or explicit field */
+  kas_akun?: "bp_bank" | "bp_petty";
+  po_id?: string;
 }
 
 export interface LpdhRow {
@@ -45,16 +48,222 @@ export interface PoSummaryRow {
   total: number;
   status: string;
   id_sppg?: string;
+  jenis?: string;
+  period_id?: string;
 }
 
 export const BUKU_PEMBANTU_TABS = [
-  { id: "bku", label: "BKU" },
-  { id: "bp_bank", label: "Bank" },
-  { id: "bp_petty", label: "Petty Cash" },
-  { id: "bp_bahan", label: "Bahan Baku" },
-  { id: "bp_operasional", label: "Operasional" },
-  { id: "bp_fasilitas", label: "Fasilitas" },
+  { id: "bku", label: "BKU", fullTitle: "BUKU KAS UMUM (BKU)" },
+  { id: "bp_bank", label: "BP Bank", fullTitle: "BUKU PEMBANTU KAS DI BANK" },
+  { id: "bp_petty", label: "BP Petty Cash", fullTitle: "BUKU PEMBANTU PETTY CASH" },
+  { id: "bp_bahan", label: "BP Bahan Baku", fullTitle: "BUKU PEMBANTU DANA BAHAN BAKU/PANGAN" },
+  { id: "bp_operasional", label: "BP Operasional", fullTitle: "BUKU PEMBANTU DANA OPERASIONAL" },
+  { id: "bp_fasilitas", label: "BP Fasilitas", fullTitle: "BUKU PEMBANTU DANA INSENTIF FASILITAS" },
+  { id: "bp_pajak", label: "BP Pajak", fullTitle: "BUKU PEMBANTU PAJAK (PPN/PPh)" },
 ] as const;
+
+export const BPK_JENIS_BUKU_OPTIONS = [
+  { id: "bp_bahan", kode: "2120", label: "Biaya Bahan Baku" },
+  { id: "bp_operasional", kode: "2130", label: "Biaya Operasional" },
+  { id: "bp_fasilitas", kode: "2140", label: "Biaya Insentif Fasilitas" },
+  { id: "banper", kode: "2110", label: "Dana Bantuan Pemerintah" },
+  { id: "bp_pajak", kode: "2150", label: "Pungutan/Setoran Pajak (PPN/PPh)" },
+  { id: "bp_lainnya", kode: "2122", label: "Biaya Lainnya" },
+  { id: "mutasi_kas", kode: "1100", label: "Mutasi Kas (Bank ↔ Petty Cash)" },
+] as const;
+
+export const BPK_KAS_AKUN_OPTIONS = [
+  { id: "bp_bank", kode: "1102", label: "Kas di Bank" },
+  { id: "bp_petty", kode: "1101", label: "Petty Cash / Cash in Hand" },
+] as const;
+
+export const BPK_SALDO_ACCOUNTS = [
+  { kode: "1000", akun: "bku", nama: "BUKU KAS UMUM (BKU)", editable: false, group: "kas" },
+  { kode: "1101", akun: "petty", nama: "Petty Cash / Cash in Hand", editable: true, group: "kas" },
+  { kode: "1102", akun: "bank", nama: "Kas di Bank", editable: true, group: "kas" },
+  { kode: "2110", akun: "banper", nama: "Dana Bantuan Pemerintah", editable: true, group: "dana" },
+  { kode: "2120", akun: "pajak_ppn", nama: "Pungutan/Setoran PPN", editable: true, group: "pajak" },
+  { kode: "2130", akun: "pajak_pph21", nama: "Pungutan/Setoran PPh 21", editable: true, group: "pajak" },
+  { kode: "2140", akun: "pajak_pph22", nama: "Pungutan/Setoran PPh 22", editable: true, group: "pajak" },
+  { kode: "2150", akun: "pajak_pph23", nama: "Pungutan/Setoran PPh 23", editable: true, group: "pajak" },
+  { kode: "2160", akun: "pajak_pph42", nama: "Pungutan/Setoran PPh Pasal 4(2)", editable: true, group: "pajak" },
+] as const;
+
+// ---------------------------------------------------------------------------
+// DUAL-DIMENSION TRANSACTION METADATA (Zero-migration safe encoding in catatan)
+// ---------------------------------------------------------------------------
+const META_REGEX = /\s*\[KAS:(bp_bank|bp_petty)\](?:\[PO:([^\]]+)\])?\s*$/;
+
+export function extractTrxMeta(trx: Pick<TransactionRow, "buku_pembantu" | "catatan" | "kas_akun" | "po_id">): {
+  kasAkun: "bp_bank" | "bp_petty";
+  poId: string;
+  cleanCatatan: string;
+} {
+  const raw = trx.catatan || "";
+  const match = raw.match(META_REGEX);
+  const kasAkun: "bp_bank" | "bp_petty" =
+    trx.kas_akun ||
+    (match?.[1] as "bp_bank" | "bp_petty" | undefined) ||
+    (trx.buku_pembantu === "bp_petty" ? "bp_petty" : "bp_bank");
+  const poId = trx.po_id || match?.[2] || "";
+  const cleanCatatan = raw.replace(META_REGEX, "").trim();
+  return { kasAkun, poId, cleanCatatan };
+}
+
+export function encodeTrxCatatan(cleanCatatan: string, kasAkun: "bp_bank" | "bp_petty", poId?: string): string {
+  const base = (cleanCatatan || "").replace(META_REGEX, "").trim();
+  const tag = `[KAS:${kasAkun}]${poId ? `[PO:${poId}]` : ""}`;
+  return base ? `${base} ${tag}` : tag;
+}
+
+export function getBukuPembantuLabel(id: string): string {
+  const found = BPK_JENIS_BUKU_OPTIONS.find((o) => o.id === id);
+  if (found) return found.label;
+  if (id === "bp_bank") return "Kas di Bank";
+  if (id === "bp_petty") return "Petty Cash";
+  return id;
+}
+
+export function filterTransactionsByPeriod(
+  transactions: TransactionRow[],
+  startDate?: string | null,
+  endDate?: string | null
+): TransactionRow[] {
+  if (!startDate || !endDate) return transactions;
+  const s = startDate.slice(0, 10);
+  const e = endDate.slice(0, 10);
+  return transactions.filter((t) => {
+    const d = (t.tanggal || "").slice(0, 10);
+    return d >= s && d <= e;
+  });
+}
+
+export interface BpkSummary {
+  saldoAwalPetty: number;
+  saldoAwalBank: number;
+  saldoAwalBku: number;
+  saldoAwalBanper: number;
+  isKasBalanced: boolean;
+  isBanperBalanced: boolean;
+  totalPenerimaan: number;
+  totalBahanBaku: number;
+  totalOperasional: number;
+  totalFasilitas: number;
+  totalPajak: number;
+  totalLainnya: number;
+  totalPengeluaran: number;
+  saldoAkhirBku: number;
+  saldoAkhirBank: number;
+  saldoAkhirPetty: number;
+  saldoAkhirBanper: number;
+}
+
+/**
+ * Computes exact BPK Master Excel balances:
+ * - Saldo Awal BKU = Petty Cash + Kas di Bank (no double-counting!)
+ * - Mutasi Kas (Bank <-> Petty Cash) shifts cash between Bank & Petty without changing BKU total.
+ * - Realisasi 3 Pos: Bahan Baku, Operasional, Insentif Fasilitas.
+ */
+export function computeBpkSummary(
+  balances: BalanceRow[],
+  transactions: TransactionRow[],
+  saldoOverrides: Record<string, number> = {}
+): BpkSummary {
+  const getBal = (akun: string) => {
+    if (saldoOverrides[akun] !== undefined) return Number(saldoOverrides[akun]) || 0;
+    return Number(balances.find((b) => b.akun === akun)?.saldo_awal || 0);
+  };
+
+  const saldoAwalPetty = getBal("petty");
+  const saldoAwalBank = getBal("bank");
+  // BPK Rule (Saldo Buku R26): Saldo BKU = Petty Cash + Kas di Bank
+  const saldoAwalBku = saldoAwalPetty + saldoAwalBank;
+  const saldoAwalBanper = getBal("banper");
+
+  const storedBku = balances.find((b) => b.akun === "bku");
+  const isKasBalanced = !storedBku || Number(storedBku.saldo_awal || 0) === saldoAwalBku || saldoOverrides.petty !== undefined || saldoOverrides.bank !== undefined;
+  const isBanperBalanced = saldoAwalBku === saldoAwalBanper;
+
+  let totalPenerimaan = 0;
+  let totalBahanBaku = 0;
+  let totalOperasional = 0;
+  let totalFasilitas = 0;
+  let totalPajak = 0;
+  let totalLainnya = 0;
+
+  let bankDelta = 0;
+  let pettyDelta = 0;
+
+  for (const t of transactions) {
+    const nom = Number(t.nominal || 0);
+    if (nom <= 0) continue;
+    const { kasAkun } = extractTrxMeta(t);
+
+    if (t.buku_pembantu === "mutasi_kas") {
+      // Internal transfer: KELUAR from kasAkun goes MASUK to the other kasAkun (BKU net = 0)
+      if (t.tipe === "KELUAR") {
+        if (kasAkun === "bp_bank") {
+          bankDelta -= nom;
+          pettyDelta += nom;
+        } else {
+          pettyDelta -= nom;
+          bankDelta += nom;
+        }
+      } else {
+        if (kasAkun === "bp_bank") {
+          bankDelta += nom;
+          pettyDelta -= nom;
+        } else {
+          pettyDelta += nom;
+          bankDelta -= nom;
+        }
+      }
+      continue;
+    }
+
+    if (t.tipe === "MASUK") {
+      totalPenerimaan += nom;
+      if (kasAkun === "bp_bank") bankDelta += nom;
+      else pettyDelta += nom;
+    } else {
+      if (kasAkun === "bp_bank") bankDelta -= nom;
+      else pettyDelta -= nom;
+
+      if (t.buku_pembantu === "bp_bahan") totalBahanBaku += nom;
+      else if (t.buku_pembantu === "bp_operasional") totalOperasional += nom;
+      else if (t.buku_pembantu === "bp_fasilitas") totalFasilitas += nom;
+      else if (t.buku_pembantu === "bp_pajak") totalPajak += nom;
+      else totalLainnya += nom;
+    }
+  }
+
+  const totalPengeluaran =
+    totalBahanBaku + totalOperasional + totalFasilitas + totalPajak + totalLainnya;
+  const saldoAkhirBku = saldoAwalBku + totalPenerimaan - totalPengeluaran;
+  const saldoAkhirBank = saldoAwalBank + bankDelta;
+  const saldoAkhirPetty = saldoAwalPetty + pettyDelta;
+  const saldoAkhirBanper = saldoAwalBanper + totalPenerimaan - totalPengeluaran;
+
+  return {
+    saldoAwalPetty,
+    saldoAwalBank,
+    saldoAwalBku,
+    saldoAwalBanper,
+    isKasBalanced,
+    isBanperBalanced,
+    totalPenerimaan,
+    totalBahanBaku,
+    totalOperasional,
+    totalFasilitas,
+    totalPajak,
+    totalLainnya,
+    totalPengeluaran,
+    saldoAkhirBku,
+    saldoAkhirBank,
+    saldoAkhirPetty,
+    saldoAkhirBanper,
+  };
+}
 
 export function formatRupiah(val: number): string {
   return `Rp ${Math.round(val || 0).toLocaleString("id-ID")}`;

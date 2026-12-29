@@ -8,6 +8,8 @@ import type { PeriodItem } from "@/context/PeriodContext";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
 import {
+  computeBpkSummary,
+  encodeTrxCatatan,
   formatKabupaten,
   formatRupiah,
   formatTanggalIndo,
@@ -15,6 +17,7 @@ import {
   type PayrollRow,
   type TransactionRow,
 } from "./finance-utils";
+import { exportBpkExcelWorkbook, type DailyAnggaranRow } from "@/lib/bpk-excel-export";
 
 interface KeuanganLaporanSubTabProps {
   mode: "laporan" | "triwulan";
@@ -30,6 +33,11 @@ interface KeuanganLaporanSubTabProps {
   realisasiBahan: number;
   realisasiOps: number;
   realisasiFasilitas: number;
+  dailyAnggaran?: DailyAnggaranRow[];
+  opsRatePerPorsi?: number;
+  fasilitasRatePerDay?: number;
+  controlledDoc?: "lp_anggaran" | "sp_tanggungjawab" | "bap_sisadana" | "catatan_harian" | "dafnom" | "excel";
+  onRefresh?: () => void;
   showToast: ToastCallback;
 }
 
@@ -47,11 +55,18 @@ export default function KeuanganLaporanSubTab({
   realisasiBahan,
   realisasiOps,
   realisasiFasilitas,
+  dailyAnggaran = [],
+  opsRatePerPorsi = 3000,
+  fasilitasRatePerDay = 6000000,
+  controlledDoc,
+  onRefresh,
   showToast,
 }: KeuanganLaporanSubTabProps) {
-  const [subLaporan, setSubLaporan] = useState<
+  const [internalSubLaporan, setInternalSubLaporan] = useState<
     "lp_anggaran" | "sp_tanggungjawab" | "bap_sisadana" | "catatan_harian" | "dafnom" | "excel"
   >("lp_anggaran");
+  const subLaporan = controlledDoc ?? internalSubLaporan;
+  const setSubLaporan = setInternalSubLaporan;
   const [versiCetak, setVersiCetak] = useState<"juknis" | "master">("juknis");
   const [nomorSurat, setNomorSurat] = useState("001/SPPG-LPJ/XII/2026");
   const [nextPeriodId, setNextPeriodId] = useState("");
@@ -72,56 +87,85 @@ export default function KeuanganLaporanSubTab({
     .filter(Boolean)
     .join(", ");
 
-  const saldoAwalTotal = useMemo(
-    () =>
-      balances
-        .filter((b) => b.akun === "bku" || b.akun === "bank" || b.akun === "petty")
-        .reduce((s, b) => s + (Number(b.saldo_awal) || 0), 0),
-    [balances]
+  const bpkSummary = useMemo(
+    () => computeBpkSummary(balances, transactions),
+    [balances, transactions]
   );
 
-  const totalMasuk = useMemo(
-    () => transactions.filter((t) => t.tipe === "MASUK").reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
-  const totalKeluar = useMemo(
-    () => transactions.filter((t) => t.tipe === "KELUAR").reduce((s, t) => s + Number(t.nominal || 0), 0),
-    [transactions]
-  );
-  const sisaDanaAktual = saldoAwalTotal + totalMasuk - totalKeluar;
+  // BPK Rule: Saldo Awal BKU = Petty Cash + Kas di Bank (bukan penjumlahan ganda!)
+  const saldoAwalTotal = bpkSummary.saldoAwalBku;
+  const totalMasuk = bpkSummary.totalPenerimaan;
+  const totalKeluar = bpkSummary.totalPengeluaran;
+  const sisaDanaAktual = bpkSummary.saldoAkhirBku;
 
   const totalPagu = paguBahan + paguOps + paguFasilitas;
   const totalRealisasi = realisasiBahan + realisasiOps + realisasiFasilitas;
 
   const handleExportWorkbookCsv = () => {
-    const lines: string[] = [
-      "SHEET: RINGKASAN ANGGARAN",
-      "Kategori,Pagu (Rp),Realisasi (Rp),Sisa (Rp)",
-      `Bahan Baku,${paguBahan},${realisasiBahan},${paguBahan - realisasiBahan}`,
-      `Operasional,${paguOps},${realisasiOps},${paguOps - realisasiOps}`,
-      `Insentif Fasilitas,${paguFasilitas},${realisasiFasilitas},${paguFasilitas - realisasiFasilitas}`,
-      "",
-      "SHEET: TRANSAKSI BKU",
-      "Tanggal,No Bukti,Buku Pembantu,Tipe,Uraian,Nominal",
-      ...transactions.map((t) =>
-        [t.tanggal, `"${t.nomor_bukti}"`, t.buku_pembantu, t.tipe, `"${t.uraian}"`, t.nominal].join(",")
-      ),
-      "",
-      "SHEET: DAFTAR NOMINATIF RELAWAN",
-      "Nama Relawan,Jabatan,Hari Hadir,Tarif Harian,Total Upah,Status",
-      ...payroll.map((p) =>
-        [`"${p.nama_relawan}"`, `"${p.jabatan}"`, p.hari_hadir, p.tarif_harian, p.total_insentif, p.status].join(",")
-      ),
-    ];
+    try {
+      exportBpkExcelWorkbook({
+        activeSppg,
+        activePeriod,
+        balances,
+        transactions,
+        payroll,
+        dailyAnggaran,
+        paguBahan,
+        paguOps,
+        paguFasilitas,
+        opsRatePerPorsi,
+        fasilitasRatePerDay,
+      });
+      showToast("Workbook Excel Format BPK (.xlsx, 14 Sheet) berhasil diunduh!", "success");
+    } catch {
+      showToast("Gagal mengekspor Excel BPK.", "error");
+    }
+  };
 
-    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Laporan_Keuangan_MBG_${activePeriod?.name || "Periode"}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Workbook laporan keuangan berhasil diunduh!", "success");
+  const handlePostDafNomToJurnal = async () => {
+    const totalUpah = payroll.reduce(
+      (s, p) => s + Number(p.total_insentif || p.hari_hadir * p.tarif_harian || 0),
+      0
+    );
+    if (totalUpah <= 0) {
+      showToast("Total insentif relawan masih Rp 0.", "error");
+      return;
+    }
+    try {
+      const tanggal = activePeriod?.end_date?.slice(0, 10) || new Date().toISOString().split("T")[0];
+      const proof = `DAFNOM-${(activePeriod?.name || tanggal).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}`;
+      const res = await fetch("/api/keuangan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "batch_transactions",
+          items: [
+            {
+              sppg_id: activeSppg?.id || null,
+              tanggal,
+              nomor_bukti: proof,
+              buku_pembantu: "bp_operasional",
+              tipe: "KELUAR",
+              uraian: `Pembayaran Insentif Relawan (DafNom ${activePeriod?.name || tanggal})`,
+              penerima_dana: `${payroll.length} Relawan SPPG`,
+              nominal: totalUpah,
+              catatan: encodeTrxCatatan("Posting otomatis dari Daftar Nominatif Relawan", "bp_bank"),
+            },
+          ],
+        }),
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        if (json.inserted > 0) {
+          showToast("Total insentif relawan (DafNom) berhasil diposting ke Transaksi!", "success");
+          onRefresh?.();
+        } else {
+          showToast("DafNom periode ini sudah pernah diposting sebelumnya.", "error");
+        }
+      }
+    } catch {
+      showToast("Gagal memposting DafNom ke Transaksi.", "error");
+    }
   };
 
   // Triwulan periods filter
@@ -389,29 +433,31 @@ export default function KeuanganLaporanSubTab({
             </div>
           }
         >
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "lp_anggaran", label: "LP. Anggaran" },
-              { id: "sp_tanggungjawab", label: "SP Tanggung Jawab" },
-              { id: "bap_sisadana", label: "BAP Sisa Dana" },
-              { id: "catatan_harian", label: "Catatan Harian" },
-              { id: "dafnom", label: "Daftar Nominatif" },
-              { id: "excel", label: "Excel" },
-            ].map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setSubLaporan(st.id as typeof subLaporan)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  subLaporan === st.id
-                    ? "bg-primary text-white border-primary"
-                    : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary dark:border-gray-700"
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
+          {!controlledDoc && (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "lp_anggaran", label: "LP. Anggaran" },
+                { id: "sp_tanggungjawab", label: "SP Tanggung Jawab" },
+                { id: "bap_sisadana", label: "BAP Sisa Dana" },
+                { id: "catatan_harian", label: "Catatan Harian" },
+                { id: "dafnom", label: "Daftar Nominatif" },
+                { id: "excel", label: "Excel" },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setSubLaporan(st.id as typeof internalSubLaporan)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    subLaporan === st.id
+                      ? "bg-primary text-white border-primary"
+                      : "bg-card text-foreground border-border hover:bg-lightprimary hover:text-primary dark:border-gray-700"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {(subLaporan === "lp_anggaran" || subLaporan === "bap_sisadana") && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
@@ -459,11 +505,45 @@ export default function KeuanganLaporanSubTab({
             </div>
           )}
 
+          {subLaporan === "dafnom" && (
+            <div className="p-3.5 rounded-[7px] border border-primary/30 bg-lightprimary/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs">
+                <p className="font-semibold text-foreground">
+                  Daftar Nominatif Relawan ({payroll.length} relawan)
+                </p>
+                <p className="text-muted-foreground">
+                  Total Upah:{" "}
+                  <strong className="font-mono text-primary">
+                    {formatRupiah(
+                      payroll.reduce(
+                        (s, p) => s + Number(p.total_insentif || p.hari_hadir * p.tarif_harian || 0),
+                        0
+                      )
+                    )}
+                  </strong>
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                startIcon={<Save className="w-3.5 h-3.5" />}
+                onClick={handlePostDafNomToJurnal}
+              >
+                Posting DafNom ke Transaksi
+              </Button>
+            </div>
+          )}
+
           {subLaporan === "excel" && (
-            <div className="p-4 rounded-[7px] border border-dashed border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-muted-foreground">
-                <p className="font-bold text-foreground">Ekspor Workbook Keuangan ERP</p>
-                <p>Berisi ringkasan anggaran, jurnal BKU, dan Daftar Nominatif relawan.</p>
+            <div className="p-4 rounded-[7px] border border-dashed border-primary/40 bg-lightprimary/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-muted-foreground space-y-0.5">
+                <p className="font-bold text-foreground">
+                  Ekspor Workbook Excel Resmi Format BPK (.xlsx — 14 Sheet)
+                </p>
+                <p>
+                  Berisi sheet Setup, Saldo Buku, Anggaran 3 Pos Harian, Transaksi, BKU, BP Bank, BP Petty Cash, BP Bahan Baku, BP Operasional, BP Fasilitas, LPA, SPTJ, BAPSD, Catatan, dan DafNom.
+                </p>
               </div>
               <Button
                 type="button"
@@ -472,7 +552,7 @@ export default function KeuanganLaporanSubTab({
                 startIcon={<FileSpreadsheet className="w-4 h-4" />}
                 onClick={handleExportWorkbookCsv}
               >
-                Unduh Excel (.csv)
+                Unduh Excel BPK (.xlsx)
               </Button>
             </div>
           )}

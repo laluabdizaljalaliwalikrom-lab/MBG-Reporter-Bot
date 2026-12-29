@@ -1,7 +1,7 @@
 {
-  "name": "MBG Reporter — Badan Gizi Nasional",
-  "short_name": "MBG Reporter",
-  "description": "Sistem pelaporan Makanan Bergizi Gratis (MBG) untuk Satuan Pelayanan Peningkatan Gizi (SPPG)",
+  "name": "SiGizi — Sistem Operasional & Keuangan SPPG",
+  "short_name": "SiGizi",
+  "description": "Sistem Operasional, Logistik, Gizi, dan Keuangan BPK Terpadu untuk SPPG Badan Gizi Nasional",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

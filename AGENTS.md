@@ -4,224 +4,173 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
-# MBG Reporter Bot — Panduan AI
+# SiGizi — Panduan AI Pengembangan
 
 ## Deskripsi Proyek
-Sistem pelaporan **Makanan Bergizi Gratis (MBG)** untuk **Badan Gizi Nasional**. Petugas SPPG melaporkan distribusi makanan harian via Dashboard web, dan sistem menghasilkan poster laporan harian secara otomatis.
+**SiGizi** (*Sistem Operasional & Keuangan SPPG Terpadu*) untuk **Satuan Pelayanan Pemenuhan Gizi (SPPG) Lombok Timur Sikur 2 — Yayasan Gerakan Arah Bersama** (Badan Gizi Nasional). Aplikasi web ERP penuh berbasis Dashboard untuk:
+- Pelaporan distribusi harian & mingguan + generator poster media sosial (AI cutout ompreng BRIA RMBG-1.4)
+- Perencanaan menu bergizi berbasis Gemini AI (**Menu Planner / MBG Maker**) sesuai standar BGN & AKG
+- Pengadaan bahan baku & operasional (**Purchase Order / PO**)
+- Operasional dapur (**LPBP**, **Uji Organoleptik**, **Logbook**, **Limbah**, **Sampel Makanan**)
+- Manajemen stok gudang (**Saldo Stok**, **Opname**, **Kartu & Riwayat Mutasi**)
+- Penerima manfaat (kelompok & individu), absensi relawan & ompreng, cetak stiker ompreng
+- Keuangan standar **BPK (`versi04@2025`)**: BKU, 7 Buku Pembantu, RAB vs Aktual, LPA, SPTJ, BAPSD, Catatan Harian, DafNom, Kuitansi, LPDH, Triwulan, dan ekspor Excel `.xlsx` 14-sheet
+- Manajemen sistem (periode operasional, pengguna/relawan, posisi/tarif, role, supplier, audit log)
 
 ## Tech Stack
-- **Framework:** Next.js 16.2.4 (App Router, Turbopack)
-- **Bahasa:** TypeScript
-- **UI:** React 19, Tailwind CSS v4, Lucide React icons
+- **Framework:** Next.js 16.2.4 (App Router, Turbopack, `src/proxy.ts` untuk proteksi rute)
+- **Bahasa:** TypeScript (strict, 0 `any` di lint)
+- **UI & Design System:** React 19, Tailwind CSS v4, **TailwindAdmin** semantic tokens (`bg-card`, `border-border`, `bg-primary` `#5d87ff`, `bg-lightprimary`, `bg-success`, `bg-warning`, `bg-error`), `@iconify/react` (`solar:*`) + `lucide-react`, `apexcharts` / `react-apexcharts`
 - **Database:** Supabase (PostgreSQL + Realtime + Storage)
-- **Poster:** Satori (SVG) + @resvg/resvg-js (PNG)
-- **Linting:** ESLint 9 dengan `eslint-config-next`
+- **Dokumen & Media:** Satori + `@resvg/resvg-js` (poster PNG 1080×1350), `@huggingface/transformers` (BRIA RMBG-1.4 cutout lokal), `@react-pdf/renderer` (PDF PO & Laporan Mingguan), `xlsx` (ekspor Excel BPK 14-sheet)
+- **Linting:** ESLint 9 (`eslint-config-next`) — wajib **0 errors, 0 warnings** (`npm run lint`)
 
-## Struktur Direktori
+---
+
+## Struktur Direktori Utama
 
 ```
 src/
+├── proxy.ts                              # Proteksi rute Next.js 16 (wajib cookie mbg_session kecuali publik)
 ├── app/
-│   ├── api/
-│   │   ├── ai/menu-generator/route.ts    # Gemini AI (MBG Maker): generate/adapt/gizi/saran/ide
-│   │   ├── ai/models/route.ts            # Deteksi model Gemini yang tersedia
-│   │   ├── ai/test-model/route.ts        # Tes satu model Gemini (status + latensi)
-│   │   ├── generate-poster/route.ts     # Generate poster by ID
-│   │   ├── kelompok-penerima-manfaat/    # CRUD + import kelompok penerima manfaat
-│   │   ├── menus/route.ts                # CRUD menu MBG (menu_data JSONB)
-│   │   ├── penerima-manfaat/             # CRUD + import penerima manfaat
-│   │   ├── public/menu/route.ts          # Menu publik (tanpa auth)
-│   │   ├── reports/route.ts             # CRUD laporan via Dashboard
-│   │   ├── settings/route.ts            # Baca/tulis system_settings
-│   │   ├── sppg/route.ts                # CRUD master data SPPG
-│   ├── dashboard/page.tsx               # Halaman dashboard (client wrapper)
-│   ├── menu/page.tsx                    # Halaman menu publik
-│   ├── page.tsx                         # Halaman utama (render Dashboard)
-│   ├── layout.tsx                       # Root layout
-│   └── globals.css                      # Tailwind v4 imports
+│   ├── layout.tsx                        # Root layout (DM Sans, ThemeProvider, SidebarProvider, PeriodProvider)
+│   ├── loading.tsx                       # Global TailwindAdmin circular spinner
+│   ├── globals.css                       # Token semantik TailwindAdmin (@theme inline) + print CSS
+│   ├── page.tsx & dashboard/page.tsx     # Render Dashboard SPA
+│   ├── login/page.tsx                    # Login split-screen SiGizi (foto tim /images/sppg-team.jpg)
+│   ├── menu/page.tsx                     # Portal menu publik (tanpa login)
+│   └── api/                              # 52 API routes (SEMUA wajib `export const dynamic = "force-dynamic"`)
+│       ├── auth/{login,logout,me}/       # Session HMAC-SHA256 cookie `mbg_session` (7 hari)
+│       ├── public/menu/                  # Endpoint publik tanpa auth
+│       ├── ai/{menu-generator,models,test-model,cutout-ompreng}/
+│       ├── reports/, generate-poster/    # Laporan harian (stateless preview -> confirm save) & poster
+│       ├── menus/{,closest-price,holidays,period-config,transfer}/
+│       ├── purchase-orders/{,sync-dapur-online}/   # Mendukung ?summary=1 (~90% lebih ringan)
+│       ├── operasional/{logbooks,lpbp,organoleptik,sampah,sampel,sync-dapur-online}/
+│       ├── stok/{,deduct-from-menu,receive-po,seed-operasional,sync-dapur-online}/
+│       │                                           # Mendukung ?balances_only=1, ?start_date, ?end_date, ?limit, ?offset
+│       ├── keuangan/{,lpdh,payroll,sync-dapur-online}/
+│       ├── penerima-manfaat/, kelompok-penerima-manfaat/
+│       ├── absensi/{relawan,ompreng}/, rekapan/summary/, sppg/, settings/
+│       └── sistem/{periods,users,positions,roles,suppliers,audit-logs,sync-dapur-online}/
+├── layout/
+│   ├── AppSidebar.tsx                    # Sidebar solid `bg-card`, logo SiGizi, hover prefetch API
+│   ├── AppHeader.tsx                     # Topbar: search Ctrl+K, dropdown Periode universal (mobile+desktop), theme, profil
+│   └── Backdrop.tsx
+├── context/
+│   ├── ThemeContext.tsx                  # Mode terang/gelap
+│   ├── SidebarContext.tsx                # State expand/collapse & drawer mobile
+│   └── PeriodContext.tsx                 # Periode operasional aktif universal (16 periode lintas 2026)
 ├── components/
-│   ├── Dashboard.tsx                    # Komponen dashboard utama
-│   ├── MBGMaker.tsx                     # Tab MBG Maker (komposisi menu via Gemini AI)
-│   ├── Sticker*.tsx, WeeklyReport*.tsx  # Cetak stiker & rekap mingguan
-│   ├── features/                        # Tab: penerima, rekap, reports, settings, sppg
-│   └── ui/                              # SbCard, SbModal, SbTable, SbStatCard, ...
+│   ├── Dashboard.tsx                     # SPA shell; 14 tab fitur lazy-loaded via `next/dynamic` + `TailwindSpinner`
+│   ├── MBGMaker.tsx                      # Tab Menu Planner (Gemini AI + panel kepatuhan BGN)
+│   ├── WeeklyReportView.tsx & WeeklyReportPDF.tsx
+│   ├── shared/
+│   │   ├── SiGiziLogo.tsx                # Logo SVG brand SiGizi (compact, showSubtitle, inverted)
+│   │   ├── TailwindSpinner.tsx           # Spinner minimalis asli TailwindAdmin
+│   │   └── CardBox.tsx
+│   ├── ui/                               # Button, Badge, SbCard, SbModal, SbTable (semua token TailwindAdmin)
+│   └── features/
+│       ├── dashboard/DashboardOverviewTab.tsx      # Command Center 4 baris (KPI BPK, ApexCharts, aktivitas)
+│       ├── keuangan/
+│       │   ├── KeuanganTab.tsx                     # 4 tab datar: Transaksi, Anggaran, Buku Kas, Laporan & Dokumen
+│       │   ├── TransactionModal.tsx                # Modal Tambah/Edit (Pengeluaran, Penerimaan, Mutasi Kas, Tarik PO)
+│       │   ├── SaldoAwalModal.tsx                  # Modal Saldo Buku BPK (1000 BKU = 1101 Petty + 1102 Bank = 2110 Banper)
+│       │   ├── KeuanganLaporanSubTab.tsx           # LPA, SPTJ, BAPSD, Catatan Harian, DafNom, Triwulan
+│       │   ├── KeuanganLpdhKuitansiSubTab.tsx      # LPDH harian & Kuitansi
+│       │   └── finance-utils.ts                    # `computeBpkSummary()`, `extractTrxMeta()`, `encodeTrxCatatan()`
+│       ├── reports/                                # LaporanFormTab, RiwayatLaporanTab, ReportPreviewModal, ReportDetailModal, CutoutRefineModal
+│       ├── po/                                     # PurchaseOrderTab, PurchaseOrderPreview, PurchaseOrderReceiptPreview, PurchaseOrderPDF
+│       ├── operasional/OperasionalTab.tsx          # Belanja Operasional, LPBP, Organoleptik, Logbook, Sampah, Sampel, Gaji
+│       ├── stok/ManajemenStokTab.tsx               # Saldo, Opname, Kartu & Mutasi Stok (filter periode aktif)
+│       ├── penerima/, absensi/, rekap/, stiker/, sppg/, sistem/, settings/
 ├── lib/
-│   ├── mbg-standards.ts                 # Standar BGN: 5 komponen, pagu, AKG, harga, kepatuhan
-│   ├── gemini-models.ts                 # Konstanta model + parser (client-safe)
-│   ├── gemini-schemas.ts                # JSON Schema ketat per action (client-safe)
-│   ├── gemini-server.ts                 # Helper server-only: callGemini, deteksi & tes model
-│   ├── csv.ts, thermal-ble.ts           # Import CSV & printer thermal
-│   ├── api/                             # Client API: penerima, kelompok, sppg
-│   ├── hooks/useLaporanRealtime.ts      # Hook realtime Supabase
-│   ├── poster-service.ts                # Generate poster PNG via Satori
-│   └── supabase.ts                      # Inisialisasi Supabase client
-public/
-├── fonts/
-│   ├── Poppins-Bold.ttf                 # Font poster (fallback ke CDN)
-│   └── Roboto-Bold.ttf
-└── images/
-    └── logo-bgn.png                     # Logo Badan Gizi Nasional
-schema.sql                               # DDL untuk Supabase
+│   ├── auth.ts                           # HMAC session token, scrypt password hash, `requireSession()`, `requireAdmin()`
+│   ├── client-cache.ts                   # `fetchCachedJson()`, `prefetchJson()`, `invalidateCache()` (SWR 30s)
+│   ├── supabase.ts                       # Supabase client (support NEXT_PUBLIC_ & server env)
+│   ├── bpk-excel-export.ts               # Ekspor workbook `.xlsx` 14-sheet standar BPK
+│   ├── mbg-standards.ts                  # Sumber tunggal standar BGN (5 komponen, pagu, AKG, harga, `evaluasiVarian()`)
+│   ├── poster-meta.ts, poster-intelligence.ts, poster-templates.ts, poster-service.ts
+│   ├── ompreng-cutout.ts                 # Cutout objek ompreng lokal (full BRIA RMBG-1.4 via @huggingface/transformers)
+│   ├── gemini-models.ts, gemini-schemas.ts, gemini-server.ts
+│   └── hooks/useLaporanRealtime.ts       # Realtime `mbg_reports` dengan tipe ketat `ExtractedReportData`
+└── data/                                 # Snapshot Dapur Online (dibaca server-side via `fs.readFileSync`)
+    ├── dapur_online_finance.json         # 16 periode saldo awal, 355 transaksi BKU, 3 LPDH, 46 payroll
+    ├── dapur_online_po.json              # 163 PO (85 Bahan Baku + 78 Operasional, 1.922 item)
+    ├── dapur_online_operasional.json     # 85 LPBP harian + 1 Uji Organoleptik
+    ├── dapur_online_stok.json            # 201 saldo stok bahan baku + 2.807 mutasi gudang
+    └── dapur_online_periods.json, dapur_online_sistem_seed.ts, master_bahan_baku.json
 ```
 
-## Database (Supabase)
+---
 
-### Tabel `mbg_reports`
-| Kolom | Tipe | Keterangan |
-|---|---|---|
-| id | UUID PK | `gen_random_uuid()` |
-| created_at | TIMESTAMPTZ | Default NOW() |
-| whatsapp_from | TEXT | Nomor pengirim (dari Dashboard: "Dashboard") |
-| raw_message | TEXT | Teks asli dari WA (tidak dipakai lagi) |
-| extracted_data | JSONB | Data gizi, SPPG, B3 |
-| status | TEXT | DRAFT, SENT, CANCELLED |
-| tanggal | DATE | Tanggal laporan |
-| porsi_besar | INTEGER | Jumlah porsi besar |
-| porsi_kecil | INTEGER | Jumlah porsi kecil |
-| menu | TEXT | Menu makanan |
-| energi/protein/lemak/karbohidrat/serat | NUMERIC | Nilai gizi |
-| photo_url | TEXT | URL foto makanan |
-| poster_url | TEXT | URL poster yang di-generate |
+## Arsitektur Keamanan, Auth & Performa
 
-### Tabel `sppg_data`
-| Kolom | Tipe | Keterangan |
-|---|---|---|
-| id | UUID PK | |
-| nama_sppg | TEXT UNIQUE | Nama SPPG |
-| porsi_kecil/porsi_besar | INTEGER | Default 0 |
-| balita/bumil/busui | INTEGER | PMT B3, default 0 |
-| kepala_sppg | TEXT | Nomor kontak Kepala SPPG (referensi) |
-| pengawas_gizi | TEXT | Nomor kontak Pengawas Gizi (referensi) |
+### 1. Proteksi Rute (`src/proxy.ts` — Next.js 16)
+- Next.js 16 mengganti `middleware.ts` dengan **`src/proxy.ts`** (`export function proxy(request: NextRequest)`).
+- Cookie sesi `mbg_session` ditandatangani HMAC-SHA256 (`src/lib/auth.ts`). Wajib set `AUTH_SECRET` di `.env.local` & Vercel.
+- Rute publik tanpa login: `/login`, `/menu`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/public/*`, dan aset statis.
+- Semua `/api/*` lain tanpa sesi valid mengembalikan **HTTP 401**.
+- `/api/settings` menyamarkan (`maskSecret`) key sensitif seperti `gemini_api_key` pada `GET` dan mewajibkan `requireAdmin()` pada `POST`.
 
-### Tabel `system_settings`
-Key-value store (key TEXT UNIQUE, value TEXT). Untuk penyimpanan pengaturan sistem.
+### 2. Performa & Caching (`src/lib/client-cache.ts`)
+- Gunakan `fetchCachedJson(url, { force })` untuk endpoint GET di tab fitur agar perpindahan tab terasa instan (0 ms, Stale-While-Revalidate 30 detik).
+- Selalu panggil `invalidateCache("/api/...")` atau `fetchAll(true)` setelah operasi mutasi (`POST`/`PUT`/`DELETE`).
+- Gunakan mode query ringan bila tidak butuh payload penuh:
+  - `GET /api/purchase-orders?summary=1` (tanpa kolom `items` JSONB — hemat ~90% payload)
+  - `GET /api/stok?balances_only=1` (tanpa ledger) atau `?start_date=...&end_date=...&limit=1000`
+- Tab non-utama di `Dashboard.tsx` di-lazy-load dengan `next/dynamic(..., { ssr: false, loading: TabLoader })` memakai `<TailwindSpinner />`.
+- Hover pada menu di `AppSidebar.tsx` memicu `prefetchJson(...)` secara otomatis.
 
-## API Routes (semua `export const dynamic = "force-dynamic"`)
+---
 
-### `POST /api/reports`
-Digunakan Dashboard web. Action: `preview` (default), `confirm`, `cancel`.
+## Konvensi UI / Design System (TailwindAdmin)
+- **WAJIB pakai token semantik TailwindAdmin** (`bg-card`, `bg-background`, `bg-muted`, `border-border`, `text-foreground`, `text-muted-foreground`, `bg-primary` `#5d87ff`, `bg-primaryemphasis`, `bg-lightprimary`, `bg-success`, `bg-lightsuccess`, `bg-warning`, `bg-lightwarning`, `bg-error`, `bg-lighterror`).
+- **JANGAN gunakan token lama** (`bg-brand-*`, `bgn-gold`, `#e3e6f0`, `#858796`, atau hardcoded `bg-white dark:bg-gray-900` / `rounded-3xl` / `shadow-2xl`).
+- Radius standar kartu & tombol: `rounded-[7px]` (modal: `rounded-[12px]`).
+- Loading state standar: `<TailwindSpinner />` (bukan kotak skeleton abu-abu).
+- **Periode operasional bersifat universal** melalui `usePeriod()` (dropdown di `AppHeader.tsx`, tampil di desktop & mobile) — jangan buat tombol filter periode duplikat di dalam tab fitur.
+- **Single-SPPG app**: SPPG aktif adalah `sppgList[0]` (`Lombok Timur Sikur Sikur 2`). Jangan tambah dropdown multi-SPPG yang tidak perlu.
+- **Hydration safety (Vercel)**: Jangan render `toLocaleDateString("id-ID")` langsung saat SSR — gunakan `useEffect` atau `suppressHydrationWarning`.
+- **React 19 ESLint**: Jangan panggil `setState` sinkron di dalam body `useEffect` (bungkus dalam `setTimeout(..., 0)` + cleanup atau async IIFE) dan jangan mutasi `ref.current` saat render.
 
-### `GET/POST /api/settings`
-Baca/tulis `system_settings`.
+---
 
-### `GET/POST/PUT/DELETE /api/sppg`
-CRUD master data SPPG.
+## Aturan Bisnis Modul Utama
 
-### `GET /api/generate-poster?id=xxx`
-Generate ulang poster untuk report ID tertentu.
+### 1. Keuangan Standar BPK (`src/components/features/keuangan/`)
+- **4 Tab Datar** (tanpa tab berlapis 3 level): `Transaksi`, `Anggaran`, `Buku Kas & Pembantu`, `Laporan & Dokumen` (Pusat Dokumen 2-kolom).
+- **Rumus BPK wajib (`computeBpkSummary` di `finance-utils.ts`)**:
+  - `1000 BKU = 1101 Petty Cash + 1102 Kas di Bank`, dan `1000 BKU = 2110 Dana Bantuan Pemerintah`.
+  - **Jangan menjumlahkan seluruh baris `mbg_finance_balances`** (akan menyebabkan double/triple counting).
+  - Saldo awal per periode disimpan di `system_settings` key `keuangan_period_balances` (map `start_date|end_date -> { bku, petty, bank, banper, diajukan_* }`).
+  - Transaksi dua dimensi (`buku_pembantu` + `kas_akun`): `kas_akun` (`bp_bank` | `bp_petty`) & `po_id` disandikan aman di kolom `catatan` melalui `encodeTrxCatatan()` / `extractTrxMeta()` (zero SQL migration).
+  - `mutasi_kas` (Bank ↔ Petty Cash) memindahkan saldo antar kas tanpa mengubah total BKU.
+- **Anggaran Harian BPK**:
+  - Bahan Makanan: `Balita + PAUD/TK/RA + SD 1–3` @ **Rp8.000**; `SD 4–6 + SMP + SMA + Guru + Bumil + Busui` @ **Rp10.000**.
+  - Operasional: `Total Paket × Rp3.000`. Insentif Fasilitas: `Rp6.000.000/hari` (`3.000 × Rp2.000`).
 
-### `POST /api/ai/menu-generator`
-Action: `generate_menu` | `adapt_variant` | `estimate_nutrition` | `give_suggestions` | `suggest_menu_ideas`.
-Body opsional `wilayah` (Provinsi/Kabupaten SPPG) dipakai di semua action untuk prioritas pangan lokal.
+### 2. Laporan Harian, Poster & Cutout Ompreng
+- **Stateless Preview**: Klik *Pratinjau Laporan* tidak langsung menyimpan ke database; data baru disimpan ke `mbg_reports` setelah user menekan tombol setujui/simpan di modal pratinjau.
+- **6 Template Poster 1080×1350px** (`poster-templates.ts`): `Comic Pop Art`, `Scrapbook Polaroid`, `Sunburst Promo`, `Fresh Mint Market`, `Retro Diner Check`, `Neon Pop Night` dengan tipografi besar yang terbaca di mobile dan foto ompreng mengambang hasil cutout.
+- **Cutout Ompreng (`ompreng-cutout.ts`)**: Gunakan **full BRIA RMBG-1.4** (`briaai/RMBG-1.4` via `@huggingface/transformers`, gratis & lokal di browser) + `CutoutRefineModal.tsx` (kuas Erase/Restore manual). Jangan ganti ke Gemini image generation (kuota 0 di free tier) atau BRIA RMBG-2.0/3.0 (gated / tanpa ONNX browser).
 
-### `GET /api/ai/models` & `POST /api/ai/test-model`
-Deteksi daftar model Gemini yang tersedia untuk API key aktif, dan tes satu model (status + latensi).
+### 3. Standar Menu MBG (BGN) — `src/lib/mbg-standards.ts`
+Sumber tunggal standar gizi & pagu (client-safe). **Jangan duplikasi angka standar di file lain**:
+- **5 komponen wajib**: karbohidrat, protein hewani, protein nabati, sayur, buah (`KOMPONEN_WAJIB` — wajib sinkron dengan `KATEGORI_KOMPONEN` di `gemini-schemas.ts`).
+- **Pagu bahan baku**: Porsi Kecil **Rp8.000**, Porsi Besar **Rp10.000** (terpisah dari operasional Rp3.000 & fasilitas Rp2.000).
+- **Kepatuhan deterministik**: `evaluasiVarian()` menghitung skor 0–100 (40% kelengkapan 5 komponen, 40% rentang gizi AKG, 20% anggaran).
 
-## Environment Variables
-```env
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
-NEXT_PUBLIC_SUPABASE_URL=  # Untuk client components
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-```
+### 4. Gemini AI (MBG Maker)
+- Endpoint: `POST /api/ai/menu-generator` (`generate_menu`, `adapt_variant`, `estimate_nutrition`, `give_suggestions`, `suggest_menu_ideas`), `GET /api/ai/models`, `POST /api/ai/test-model`.
+- REST API langsung (`src/lib/gemini-server.ts`, server-only) dengan chain fallback model dari `system_settings` (`gemini_models`) → default di `src/lib/gemini-models.ts`.
+- `thinkingConfig` per keluarga model (`buildThinkingConfig()`): Gemini 3.x/4.x pakai `thinkingLevel`, Gemini 2.5 pakai `thinkingBudget: 0`, selain itu dihilangkan.
+- Strict JSON via `responseJsonSchema` + `responseMimeType: "application/json"` (jangan campur `responseSchema`). Bila menambah field output AI, perbarui `gemini-schemas.ts` DAN parser di `MBGMaker.tsx`.
 
-## Pola & Konvensi Kode
-- **Client components:** Gunakan `"use client"` — Dashboard.tsx adalah SPA penuh
-- **State management:** React state (useState) + Supabase Realtime via `useLaporanRealtime`
-- **Gizi:** Porsi Besar (SD-SMP) dan Porsi Kecil (PAUD-TK) masing-masing punya Energi, Protein, Lemak, Karbohidrat, Serat
-- **PMT B3:** Balita, Bumil (ibu hamil), Busui (ibu menyusui)
-- **Poster:** Satori render JSX → SVG → Resvg → PNG → Upload ke Supabase Storage bucket `posters`
-- **Font poster:** `public/fonts/Poppins-Bold.ttf` (fallback fetch dari GitHub CDN)
-- **Nomor WA:** Simpan tanpa `@c.us`, format nomor Indonesia: `62` di awal, bukan `0`
-- **Status flow:** DRAFT → SENT (atau CANCELLED dari DRAFT)
-- **Riwayat laporan:** Card grid layout, bukan tabel
-- **Modal detail:** Download Poster (dari `poster_url`) + Copy Caption (via `generateReportCaption`)
-- **Semua API route** pakai `export const dynamic = "force-dynamic"` (no static render)
-- **Hooks:** `useLaporanRealtime` di client untuk subscribe INSERT/UPDATE/DELETE ke `mbg_reports`
-- **Ikon:** Import dari `lucide-react`
-- **CSS:** `@import "tailwindcss"` (Tailwind v4), utility classes, dark theme (slate/indigo/emerald)
-- **Dashboard SPA:** Tab: dashboard, laporan, sppg, pengaturan — semua dalam satu file Dashboard.tsx
-- **Poster generated dalam rasio 1080×1350px (portrait)**
-- **Panel kepatuhan:** setiap varian di MBG Maker menampilkan "Cek Kepatuhan Standar BGN"
-  (skor 0–100, chip 5 komponen, nilai gizi vs rentang, meter anggaran) — dihitung deterministik
-  oleh `evaluasiVarian()` dari `mbg-standards.ts`, bukan dari AI
-- **Inspirasi Cepat:** preset di `INSPIRASI_CEPAT` (`MBGMaker.tsx`) — setiap preset memuat 5 komponen wajib;
-  tombol "Saran AI" memanggil action `suggest_menu_ideas` dan menampilkan kartu ide yang bisa dipakai
+---
 
-## Kepala SPPG & Pengawas Gizi
-- Tabel `sppg_data` punya kolom `kepala_sppg` (TEXT) dan `pengawas_gizi` (TEXT) — nomor kontak sebagai referensi
-- CRUD SPPG di Dashboard mencakup input untuk kedua nomor
-
-## Catatan Penting
-- Jangan edit `Dashboard.tsx` tanpa membaca seluruh komponen karena state management kompleks
-- Saat menambah API route, tambahkan `export const dynamic = "force-dynamic"`
-- Supabase client support baik `NEXT_PUBLIC_` maupun non-prefixed env vars
-- **Hydration di Vercel:** Node.js di Vercel mungkin tidak punya ICU locale `id-ID`. `toLocaleDateString("id-ID")` akan fallback ke English, menyebabkan hydration mismatch dgn browser. Gunakan `suppressHydrationWarning` pada elemen kosmetik atau render tanggal via `useEffect` agar konsisten.
-- **Tidak ada WA:** Webhook WhatsApp, `parseManualInput.ts`, dan `whatsapp.ts` sudah dihapus. Tidak ada pengiriman otomatis ke WA; laporan disalin manual ke grup WhatsApp. Aplikasi murni Dashboard-only.
-- **Gemini AI masih aktif** untuk fitur MBG Maker (tab terpisah, `src/components/MBGMaker.tsx`).
-
-## Standar Menu MBG (BGN)
-Sumber tunggal: `src/lib/mbg-standards.ts` (client-safe, dipakai bersama oleh API route & UI).
-**Jangan menduplikasi angka standar di file lain** — import dari modul ini.
-
-- **5 komponen wajib (BGN):** karbohidrat, protein hewani, protein nabati, sayur, buah.
-  Didefinisikan sebagai `KOMPONEN_WAJIB` / `KOMPONEN_KEYS` / `LABEL_KOMPONEN`.
-  Enum yang sama juga ada di `gemini-schemas.ts` (`KATEGORI_KOMPONEN`) dan WAJIB sinkron.
-- **Pagu bahan baku:** Porsi Kecil **Rp8.000**/porsi, Porsi Besar **Rp10.000**/porsi
-  (`ANGGARAN_BAHAN_BAKU`). Anggaran operasional Rp3.000 & fasilitas Rp2.000 terpisah
-  (`ANGGARAN_OPERASIONAL`, `ANGGARAN_FASILITAS`) — TIDAK digabung ke pagu bahan baku.
-- **Standar porsi:** `STANDAR_PORSI` (5 varian: `porsi_kecil`, `porsi_besar`, `pmt_balita`,
-  `pmt_bumil`, `pmt_busui`) berisi rentang target energi/protein/lemak/karbohidrat/serat per porsi
-  (anchor ±10%), cap anggaran, dan %AKG. Acuan: Pedoman Standar Gizi MBG (BGN) +
-  AKG Permenkes 28/2019 (20–25% AKG makan pagi, 30–35% AKG makan siang).
-  Kelompok sasaran & hitungan %AKG ada di `KELOMPOK_SASARAN` / `targetKelompok()`.
-- **Kategori bahan:** `kategoriDariBahan(nama, kategoriAi?)` memakai kategori dari AI bila valid,
-  jika tidak mendeteksi dari nama bahan dengan pencocokan batas kata (`cocokkanKata()`),
-  mis. "bayam" (sayur) tidak boleh cocok dengan "ayam" (protein hewani).
-- **Biaya:** `HARGA_BAHAN` + `estimasiBiayaBahan()` sebagai fallback hitungan lokal;
-  bila AI menyertakan `estimasi_biaya` (> 0) angka itu yang dipakai.
-- **Kepatuhan:** `evaluasiVarian()` mengembalikan skor 0–100
-  (40% kelengkapan komponen, 40% nilai gizi, 20% anggaran) + `ringkas` berisi catatan.
-  Panel "Cek Kepatuhan Standar BGN" di `MBGMaker.tsx` memakai fungsi ini.
-- **Pangan lokal:** input opsional "Wilayah / Provinsi SPPG" dikirim ke semua action AI
-  (field `wilayah`) dan dipakai `buildBlokPanganLokal()` untuk memprioritaskan bahan
-  daerah/musiman yang ekonomis.
-- Blok prompt yang dipakai API route: `buildBlokKomponen()`, `buildBlokAnggaran()`,
-  `buildBlokStandarPorsi()`, `buildBlokPanganLokal()`, `buildBlokHargaAcuan()`.
-
-## Gemini AI (MBG Maker)
-- Endpoint utama: `POST /api/ai/menu-generator` dengan action `generate_menu` | `adapt_variant` | `estimate_nutrition` | `give_suggestions` | `suggest_menu_ideas`
-- Endpoint pendukung: `GET /api/ai/models` (daftar model yang tersedia untuk API key) dan `POST /api/ai/test-model` body `{ model }` (tes 1 model)
-- Panggil REST API Google langsung (bukan SDK): `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
-- Semua helper server-side ada di `src/lib/gemini-server.ts` (HANYA untuk server/API route — jangan diimpor ke client component):
-  - `getGeminiConfig()` — API key + chain model
-  - `callGemini({ systemInstruction, prompt, schema, thinkingLevel, temperature })` → `{ text, model, modelVersion }` — `temperature` opsional (default 0.3; `suggest_menu_ideas` memakai 0.85 untuk ide kreatif)
-  - `listAvailableModels()` — proxy `GET /v1beta/models` (cache in-memory 10 menit)
-  - `testGeminiModel(model)` — 1 prompt kecil, Return `{ ok, modelVersion, latencyMs, error }`
-- **Chain fallback model** diambil dari `system_settings` key `gemini_models` (dipisah koma). Kalau kosong → `DEFAULT_GEMINI_MODELS` di `src/lib/gemini-models.ts`
-  - Default: `gemini-3.8-flash` → `gemini-3.5-flash-lite` → `gemini-3.6-flash`
-- API key: `system_settings` key `gemini_api_key` → fallback `process.env.GEMINI_API_KEY`
-- **`thinkingConfig` per keluarga model** (hasil uji live 2026-10-21 — `buildThinkingConfig()` di `src/lib/gemini-models.ts`):
-  - Gemini 3.x/4.x → `{ thinkingLevel: "LOW" | "MEDIUM" | "HIGH" }` (`thinkingBudget` ditolak HTTP 400)
-  - Gemini 2.5 → `{ thinkingBudget: 0 }` (`thinkingLevel` ditolak HTTP 400)
-  - Model lain (alias/gemma) → `thinkingConfig` dihilangkan
-- **Strict JSON schema:** `generationConfig.responseJsonSchema` (WAJIB berpasangan dengan `responseMimeType: "application/json"`; jangan pakai `responseSchema` bersamaan). Skema per action ada di `src/lib/gemini-schemas.ts` dan harus sinkron dengan system instruction + parser di `MBGMaker.tsx`
-- **Retry berlapis per model** (hanya bila HTTP 400 = konfigurasi tidak valid): (schema+thinking) → (schema tanpa thinking) → (tanpa schema+thinking) → (tanpa schema tanpa thinking). Error 429/503 langsung pindah ke model berikutnya
-- Timeout per request: `AbortSignal.timeout(60_000)`; cek `candidates[0].finishReason === "MAX_TOKENS"`
-- Response API menyertakan field `model` (model dari chain) dan `modelVersion` (model asli yang melayani, mis. alias `gemini-flash-latest` → `gemini-3.8-flash`) — ditampilkan sebagai badge di MBG Maker
-- Konstanta & parser model bersama (client-safe): `src/lib/gemini-models.ts` (`parseGeminiModels`, `formatGeminiModels`, `GEMINI_MODEL_SUGGESTIONS`, `buildThinkingConfig`, tipe `AvailableModel` & `ModelTestResult`)
-- UI konfigurasi model ada di tab **Pengaturan** → kartu "Kecerdasan Buatan (Gemini AI API)": tombol "Deteksi Model Tersedia" + tombol tes per model (ikon labu)
-
-### Kontrak data action AI
-- `generate_menu` → `{ nama_menu, catatan, menu: { <varian>: { komposisi[], nilai_gizi, estimasi_biaya } } }`
-- `adapt_variant` → varian tunggal: `{ nama_menu, komposisi[], nilai_gizi, estimasi_biaya }`
-- `estimate_nutrition` → `{ nilai_gizi, analisis_singkat, komponen_terpenuhi[], estimasi_biaya }`
-- `give_suggestions` → `{ skor_kebugaran_gizi, status_evaluasi, ringkasan, kelebihan[], kekurangan[], saran_ahli_gizi[], tips_keamanan_pangan[], cek_kepatuhan[] }`
-- `suggest_menu_ideas` → `{ ide: [{ judul, prompt, komponen{}, estimasi_biaya, alasan }] }`
-- Field baru: **setiap bahan wajib punya `kategori`** (enum `KATEGORI_KOMPONEN`) supaya kelengkapan
-  5 komponen bisa divalidasi deterministik; **setiap varian punya `estimasi_biaya`** (Rupiah per porsi);
-  `give_suggestions` menambah blok `cek_kepatuhan[]` per varian (komponen_lengkap, komponen_kurang,
-  status_energi, status_protein, status_anggaran, estimasi_biaya, catatan).
-- Parser AI ada di `src/components/MBGMaker.tsx` (`applyDataToVariant`, `normalisasiKategoriKomponen`);
-  bila menambah field baru, ubah SERTA schema (`gemini-schemas.ts`) DAN parser UI.
-- Simpan hasil AI ke tabel `menus` (`menu_data` JSONB) aman tanpa migrasi karena JSONB.
+## Checklist Wajib Sebelum Selesai Mengedit
+1. Semua API route baru wajib memiliki `export const dynamic = "force-dynamic"`.
+2. Jalankan `npm run lint` → wajib **0 errors, 0 warnings**.
+3. Jalankan `npm run build` → wajib **exit code 0** (TypeScript + Turbopack).
+4. Jaga semua CSS `@media print` & pratinjau cetak kertas A4 (PO, LPBP, BKU, LPA, SPTJ, BAPSD, Kuitansi, Laporan Mingguan) tetap utuh.

@@ -1,25 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
-import {
-  Copy,
-  Download,
-  Edit,
-  Plus,
-  Power,
-  RefreshCw,
-  Search,
-  Trash2,
-  Upload,
-} from "lucide-react";
 import { usePeriod } from "@/context/PeriodContext";
 import type { BeneficiaryData, KelompokData } from "@/types/penerima";
 import type { SppgData } from "@/types/sppg";
-import { KELOMPOK_JENIS_DAPUR_ONLINE } from "@/lib/penerima-options";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
-import SbTable from "@/components/ui/SbTable";
-import SbCard from "@/components/ui/SbCard";
+import CardBox from "@/components/shared/CardBox";
+import TailwindSpinner from "@/components/shared/TailwindSpinner";
 import Badge from "@/components/ui/Badge";
 
 interface PenerimaTabProps {
@@ -66,6 +54,8 @@ interface PenerimaTabProps {
   fetchBeneficiaryList: () => void;
 }
 
+const JENJANG_KEYS = ["PAUD/TK/RA", "SD/MI", "SMP/MTs", "SMA/MA/SMK", "Posyandu"] as const;
+
 export default function PenerimaTab(props: PenerimaTabProps) {
   const {
     beneficiaryView,
@@ -86,9 +76,6 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     setBeneficiaryFilterStatus,
     onEditBeneficiary: handleEditBeneficiary,
     onDeleteBeneficiary: handleDeleteBeneficiary,
-  } = props;
-
-  const {
     setKelompokForm,
     setEditingKelompokId,
     setShowKelompokModal,
@@ -107,6 +94,8 @@ export default function PenerimaTab(props: PenerimaTabProps) {
   } = props;
 
   const { activePeriod, periods } = usePeriod();
+  const activePeriodId = activePeriod?.id || "";
+
   const [kelompokSearch, setKelompokSearch] = useState("");
   const [kelompokFilterJenis, setKelompokFilterJenis] = useState("");
   const [kelompokFilterActive, setKelompokFilterActive] = useState<"all" | "on" | "off">("all");
@@ -114,8 +103,18 @@ export default function PenerimaTab(props: PenerimaTabProps) {
   const [periodOverrides, setPeriodOverrides] = useState<Record<string, Partial<KelompokData>>>({});
   const [copySourcePeriodId, setCopySourcePeriodId] = useState("");
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  const activePeriodId = activePeriod?.id || "";
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   useEffect(() => {
     if (!activePeriodId) return;
@@ -127,9 +126,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
           setPeriodOverrides(json.data);
         }
       })
-      .catch(() => {
-        // ignore
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -148,7 +145,6 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     [kelompokList, periodOverrides]
   );
 
-  // Hitung jumlah individu terdaftar per kelompok
   const individuCountByKelompok = useMemo(() => {
     const map = new Map<string, number>();
     for (const b of beneficiaryList || []) {
@@ -159,24 +155,28 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     return map;
   }, [beneficiaryList]);
 
-  const filteredKelompok = periodKelompokList.filter((k) => {
-    const matchSearch =
-      !kelompokSearch.trim() ||
-      k.nama_kelompok.toLowerCase().includes(kelompokSearch.toLowerCase()) ||
-      (k.nama_kader || "").toLowerCase().includes(kelompokSearch.toLowerCase());
-    const matchJenis = !kelompokFilterJenis || k.jenis === kelompokFilterJenis || k.kategori === kelompokFilterJenis;
-    const isOn = k.is_active !== false;
-    const matchStatus =
-      kelompokFilterActive === "all" ||
-      (kelompokFilterActive === "on" && isOn) ||
-      (kelompokFilterActive === "off" && !isOn);
-    return matchSearch && matchJenis && matchStatus;
-  });
+  const filteredKelompok = useMemo(() => {
+    const q = kelompokSearch.trim().toLowerCase();
+    return periodKelompokList.filter((k) => {
+      const matchSearch =
+        !q ||
+        k.nama_kelompok.toLowerCase().includes(q) ||
+        (k.nama_kader || "").toLowerCase().includes(q) ||
+        (k.kode || "").toLowerCase().includes(q);
+      const matchJenis =
+        !kelompokFilterJenis || k.jenis === kelompokFilterJenis || k.kategori === kelompokFilterJenis;
+      const isOn = k.is_active !== false;
+      const matchStatus =
+        kelompokFilterActive === "all" ||
+        (kelompokFilterActive === "on" && isOn) ||
+        (kelompokFilterActive === "off" && !isOn);
+      return matchSearch && matchJenis && matchStatus;
+    });
+  }, [periodKelompokList, kelompokSearch, kelompokFilterJenis, kelompokFilterActive]);
 
   const activeUnitCount = periodKelompokList.filter((k) => k.is_active !== false).length;
   const offUnitCount = periodKelompokList.length - activeUnitCount;
 
-  // Rekap total dari unit yang statusnya ON (pada seluruh unit periode agar selalu akurat meski sedang difilter)
   const kelompokSummary = useMemo(() => {
     return periodKelompokList.reduce(
       (acc, k) => {
@@ -204,10 +204,8 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     );
   }, [periodKelompokList]);
 
-  // Rekap per jenjang/kategori (unit ON)
   const kategoriRecap = useMemo(() => {
-    const keys = ["PAUD/TK/RA", "SD/MI", "SMP/MTs", "SMA/MA/SMK", "Posyandu"];
-    return keys.map((jenis) => {
+    return JENJANG_KEYS.map((jenis) => {
       const matched = periodKelompokList.filter((k) => (k.jenis || k.kategori) === jenis);
       const activeMatched = matched.filter((k) => k.is_active !== false);
       const totalPorsi = activeMatched.reduce(
@@ -228,7 +226,9 @@ export default function PenerimaTab(props: PenerimaTabProps) {
 
   const handleExportRecapCsv = () => {
     const activeRows = periodKelompokList.filter((k) => k.is_active !== false);
-    const headers = ["Kode", "Nama Unit", "Kategori", "P.Kecil", "P.Besar", "Guru", "Balita", "Bumil", "Busui", "Total", "PIC", "Telepon"];
+    const headers = [
+      "Kode", "Nama Unit", "Kategori", "P.Kecil", "P.Besar", "Guru", "Balita", "Bumil", "Busui", "Total", "PIC", "Telepon",
+    ];
     const lines = [
       headers.join(","),
       ...activeRows.map((k) => {
@@ -263,12 +263,13 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     a.download = `rekap-penerima-${activePeriod?.name?.replace(/\s+/g, "_") || "periode"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    setMoreMenuOpen(false);
   };
 
   const handleToggleKelompokActive = async (k: KelompokData) => {
     if (!k.id) return;
     if (!activePeriodId) {
-      alert("Pilih periode aktif terlebih dahulu di header.");
+      alert("Pilih periode aktif terlebih dahulu di topbar.");
       return;
     }
     const nextActive = k.is_active === false;
@@ -310,6 +311,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     if (res.ok && json.status === "success" && json.data) {
       setPeriodOverrides(json.data);
     }
+    setMoreMenuOpen(false);
   };
 
   const handleCopyFromPeriod = async () => {
@@ -326,6 +328,8 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     const json = await res.json();
     if (res.ok && json.status === "success" && json.data) {
       setPeriodOverrides(json.data);
+      setCopySourcePeriodId("");
+      setMoreMenuOpen(false);
     }
   };
 
@@ -345,6 +349,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
       const json = await res.json();
       if (res.ok && json.status === "success") {
         onRefreshKelompok?.();
+        setMoreMenuOpen(false);
       } else {
         alert(json.message || "Gagal menyinkronkan data Dapur Online.");
       }
@@ -355,21 +360,72 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     }
   };
 
-  const totalBeneficiaries = (beneficiaryList || []).length;
+  const handleOpenAddUnit = () => {
+    setKelompokForm({
+      sppg_id: kelompokFilterSppg || sppgList[0]?.id || null,
+      nama_kelompok: "",
+      jenis: "SD/MI",
+      kode: "",
+      kategori: "SD/MI",
+      nama_kader: "",
+      jabatan_pic: "",
+      telepon: "",
+      email: "",
+      alamat: "",
+      kontak: "",
+      catatan: "",
+      porsi_kecil: 0,
+      porsi_besar: 0,
+      guru: 0,
+      balita: 0,
+      bumil: 0,
+      busui: 0,
+      lainnya: 0,
+    });
+    setEditingKelompokId(null);
+    setShowKelompokModal(true);
+  };
+
+  const handleOpenAddIndividu = () => {
+    setBeneficiaryForm({
+      sppg_id: sppgList[0]?.id || null,
+      kelompok_id: null,
+      nama_lengkap: "",
+      tanggal_lahir: "",
+      gender: "",
+      nik: "",
+      identity_type: "nik",
+      identity_code: "",
+      kategori: "",
+      sub_kategori: "",
+      status: "Aktif",
+      tanggal_mulai: "",
+      tanggal_berhenti: "",
+      catatan: "",
+    });
+    setEditingBeneficiaryId(null);
+    setShowBeneficiaryModal(true);
+  };
+
   const aktifCount = (beneficiaryList || []).filter((b) => b.status === "Aktif").length;
-  const nonaktifCount = totalBeneficiaries - aktifCount;
+  const nonaktifCount = (beneficiaryList || []).length - aktifCount;
+  const totalPorsiKecilBgn = kelompokSummary.kecil + kelompokSummary.balita;
+  const totalPorsiBesarBgn =
+    kelompokSummary.besar + kelompokSummary.guru + kelompokSummary.bumil + kelompokSummary.busui;
 
   return (
     <div className="space-y-4">
       <PageBreadCrumb pageTitle="Penerima Manfaat" />
 
-      {/* Unified Navigation & Period ON/OFF Bar */}
-      <div className="rounded-[7px] border border-border bg-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="inline-flex rounded-md bg-muted p-1 self-start">
+      {/* ===================================================================
+          BARIS 1: HEADER TUNGGAL — TAB SWITCH + 1 MENU LAINNYA + 1 PRIMARY CTA
+         =================================================================== */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-[7px] border border-border bg-card p-1">
           <button
             type="button"
             onClick={() => setBeneficiaryView("kelompok")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
               beneficiaryView === "kelompok"
                 ? "bg-primary text-white"
                 : "text-muted-foreground hover:text-foreground"
@@ -377,11 +433,20 @@ export default function PenerimaTab(props: PenerimaTabProps) {
           >
             <Icon icon="solar:buildings-2-linear" width={15} height={15} />
             <span>Unit &amp; Kelompok</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
+                beneficiaryView === "kelompok"
+                  ? "bg-white/20 text-white"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {periodKelompokList.length}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => setBeneficiaryView("individu")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
               beneficiaryView === "individu"
                 ? "bg-primary text-white"
                 : "text-muted-foreground hover:text-foreground"
@@ -389,307 +454,380 @@ export default function PenerimaTab(props: PenerimaTabProps) {
           >
             <Icon icon="solar:users-group-rounded-linear" width={15} height={15} />
             <span>Data Individu</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
+                beneficiaryView === "individu"
+                  ? "bg-white/20 text-white"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {beneficiaryList.length}
+            </span>
           </button>
         </div>
 
-        {beneficiaryView === "kelompok" && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-lightprimary px-2.5 py-1 text-[11px] font-medium text-primary">
-              <Icon icon="solar:calendar-linear" width={13} height={13} />
-              {activePeriod?.name || "Belum dipilih"}
-            </span>
-            <span className="rounded-full bg-lightsuccess px-2 py-0.5 text-[11px] font-semibold text-success">
-              {activeUnitCount} ON
-            </span>
-            {offUnitCount > 0 && (
-              <span className="rounded-full bg-lightwarning px-2 py-0.5 text-[11px] font-semibold text-warning">
-                {offUnitCount} Libur
-              </span>
-            )}
-            {periods.length > 1 && (
-              <div className="flex items-center gap-1">
-                <select
-                  value={copySourcePeriodId}
-                  onChange={(e) => setCopySourcePeriodId(e.target.value)}
-                  className="h-8 rounded-md border border-border bg-transparent px-2 text-xs text-foreground outline-none focus:border-primary"
-                >
-                  <option value="">Salin periode...</option>
-                  {periods
-                    .filter((p) => p.id !== activePeriodId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!copySourcePeriodId}
-                  onClick={handleCopyFromPeriod}
-                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card hover:bg-lightprimary hover:text-primary px-2.5 text-xs font-medium text-foreground transition-colors disabled:opacity-40"
-                >
-                  <Copy size={12} /> Salin
-                </button>
+        <div className="flex items-center gap-2">
+          {/* Dropdown Aksi Sekunder */}
+          <div ref={moreMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen((v) => !v)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98]"
+            >
+              <Icon icon="solar:menu-dots-bold" width={15} height={15} />
+              <span>Lainnya</span>
+              <Icon icon="solar:alt-arrow-down-linear" width={13} height={13} />
+            </button>
+
+            {moreMenuOpen && (
+              <div className="absolute right-0 top-full mt-1.5 w-64 rounded-[7px] border border-border bg-card shadow-lg z-40 p-1.5 space-y-1 animate-modal-enter">
+                {beneficiaryView === "kelompok" ? (
+                  <>
+                    <p className="px-2.5 pt-1 text-[11px] font-semibold text-muted-foreground">
+                      Status Distribusi Periode Ini
+                    </p>
+                    <div className="grid grid-cols-2 gap-1 px-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleBulkToggle(true)}
+                        className="rounded-md bg-lightsuccess hover:bg-success hover:text-white py-1.5 text-xs font-semibold text-success transition-colors"
+                      >
+                        ON Semua
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleBulkToggle(false)}
+                        className="rounded-md bg-lightwarning hover:bg-warning hover:text-white py-1.5 text-xs font-semibold text-warning transition-colors"
+                      >
+                        OFF Semua
+                      </button>
+                    </div>
+
+                    {periods.length > 1 && (
+                      <div className="px-1.5 py-1.5 border-t border-border space-y-1.5">
+                        <span className="text-[11px] font-medium text-muted-foreground block">
+                          Salin status dari periode lain
+                        </span>
+                        <div className="flex gap-1">
+                          <select
+                            value={copySourcePeriodId}
+                            onChange={(e) => setCopySourcePeriodId(e.target.value)}
+                            className="h-8 flex-1 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
+                          >
+                            <option value="">Pilih periode...</option>
+                            {periods
+                              .filter((p) => p.id !== activePeriodId)
+                              .map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={!copySourcePeriodId}
+                            onClick={() => void handleCopyFromPeriod()}
+                            className="h-8 px-2.5 rounded-md bg-primary text-white text-xs font-semibold disabled:opacity-40"
+                          >
+                            Salin
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="border-t border-border pt-1 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={handleExportRecapCsv}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                      >
+                        <Icon icon="solar:download-minimalistic-linear" width={15} height={15} />
+                        <span>Export Rekap CSV</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setKpmImportSppgId(kelompokFilterSppg || "");
+                          setShowKpmImportModal(true);
+                          setMoreMenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                      >
+                        <Icon icon="solar:upload-minimalistic-linear" width={15} height={15} />
+                        <span>Import Unit CSV</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={syncingDapurOnline}
+                        onClick={() => void handleSyncDapurOnline()}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-warning hover:bg-lightwarning transition-colors disabled:opacity-50"
+                      >
+                        <Icon
+                          icon="solar:refresh-linear"
+                          width={15}
+                          height={15}
+                          className={syncingDapurOnline ? "animate-spin" : ""}
+                        />
+                        <span>{syncingDapurOnline ? "Menyinkronkan..." : "Sync Dapur Online"}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportSppgId(sppgList[0]?.id || "");
+                        setImportKelompokId("");
+                        setImportAutoCreate(false);
+                        setShowImportModal(true);
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                    >
+                      <Icon icon="solar:upload-minimalistic-linear" width={15} height={15} />
+                      <span>Import Individu CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDownloadTemplate();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                    >
+                      <Icon icon="solar:download-minimalistic-linear" width={15} height={15} />
+                      <span>Unduh Template CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        fetchBeneficiaryList();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                    >
+                      <Icon icon="solar:refresh-linear" width={15} height={15} />
+                      <span>Muat Ulang Data</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => handleBulkToggle(true)}
-              className="h-8 px-2.5 rounded-md bg-lightsuccess hover:bg-success hover:text-white text-success text-xs font-medium transition-colors"
-            >
-              ON Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => handleBulkToggle(false)}
-              className="h-8 px-2.5 rounded-md bg-lightwarning hover:bg-warning hover:text-white text-warning text-xs font-medium transition-colors"
-            >
-              OFF Semua
-            </button>
           </div>
-        )}
+
+          {/* 1 Primary CTA */}
+          <button
+            type="button"
+            onClick={beneficiaryView === "kelompok" ? handleOpenAddUnit : handleOpenAddIndividu}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
+          >
+            <Icon icon="solar:add-circle-linear" width={16} height={16} />
+            <span>{beneficiaryView === "kelompok" ? "Tambah Unit" : "Tambah Individu"}</span>
+          </button>
+        </div>
       </div>
 
+      {/* ===================================================================
+          TAB 1: UNIT & KELOMPOK
+         =================================================================== */}
       {beneficiaryView === "kelompok" && (
         <div className="space-y-4">
-          {/* 4 COMPACT PASTEL KPI CARDS */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
-            <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-primary">Total Ompreng Aktif (ON)</p>
-                <h4 className="text-lg font-semibold text-primary mt-0.5">
-                  {kelompokSummary.totalAktif.toLocaleString("id-ID")}
-                </h4>
-                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                  {offUnitCount > 0
-                    ? `-${(kelompokSummary.totalKapasitas - kelompokSummary.totalAktif).toLocaleString("id-ID")} porsi libur`
-                    : "100% unit aktif"}
-                </p>
+          {/* 4 KPI Ringkas Sejajar 1 Baris (Seragam Dashboard) */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            <div className="rounded-[7px] border border-border bg-card p-3.5 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">Ompreng Aktif</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightprimary text-primary">
+                  <Icon icon="solar:bowl-spoon-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:bowl-spoon-linear" width={26} height={26} className="text-primary opacity-80 shrink-0" />
+              <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
+                {kelompokSummary.totalAktif.toLocaleString("id-ID")}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                {offUnitCount > 0
+                  ? `-${(kelompokSummary.totalKapasitas - kelompokSummary.totalAktif).toLocaleString("id-ID")} porsi libur`
+                  : "100% unit aktif"}
+              </p>
             </div>
 
-            <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-success">Total Porsi Kecil (BGN)</p>
-                <h4 className="text-lg font-semibold text-success mt-0.5">
-                  {(kelompokSummary.kecil + kelompokSummary.balita).toLocaleString("id-ID")}
-                </h4>
-                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                  Sekolah {kelompokSummary.kecil} &middot; Balita {kelompokSummary.balita}
-                </p>
+            <div className="rounded-[7px] border border-border bg-card p-3.5 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">Porsi Kecil (BGN)</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightsuccess text-success">
+                  <Icon icon="solar:cup-hot-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:cup-hot-linear" width={26} height={26} className="text-success opacity-80 shrink-0" />
+              <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
+                {totalPorsiKecilBgn.toLocaleString("id-ID")}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                Siswa {kelompokSummary.kecil} &middot; Balita {kelompokSummary.balita}
+              </p>
             </div>
 
-            <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-secondary">Total Porsi Besar (BGN)</p>
-                <h4 className="text-lg font-semibold text-secondary mt-0.5">
-                  {(kelompokSummary.besar + kelompokSummary.guru + kelompokSummary.bumil + kelompokSummary.busui).toLocaleString("id-ID")}
-                </h4>
-                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                  Siswa {kelompokSummary.besar} &middot; Guru {kelompokSummary.guru} &middot; B3 {kelompokSummary.bumil + kelompokSummary.busui}
-                </p>
+            <div className="rounded-[7px] border border-border bg-card p-3.5 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">Porsi Besar (BGN)</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightsecondary text-secondary">
+                  <Icon icon="solar:users-group-rounded-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:users-group-rounded-linear" width={26} height={26} className="text-secondary opacity-80 shrink-0" />
+              <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
+                {totalPorsiBesarBgn.toLocaleString("id-ID")}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                Siswa {kelompokSummary.besar} &middot; Guru {kelompokSummary.guru} &middot; B3 {kelompokSummary.bumil + kelompokSummary.busui}
+              </p>
             </div>
 
-            <div className="rounded-[7px] bg-lightwarning px-4 py-3 flex items-center justify-between">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-warning">Unit Operasional</p>
-                <h4 className="text-lg font-semibold text-warning mt-0.5">
-                  {activeUnitCount} / {periodKelompokList.length}
-                </h4>
-                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                  {offUnitCount > 0 ? `${offUnitCount} unit libur` : "Semua unit ON"}
-                </p>
+            <div className="rounded-[7px] border border-border bg-card p-3.5 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">Unit Operasional</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-lightwarning text-warning">
+                  <Icon icon="solar:buildings-2-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:buildings-2-linear" width={26} height={26} className="text-warning opacity-80 shrink-0" />
+              <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
+                {activeUnitCount}{" "}
+                <span className="text-xs font-medium text-muted-foreground">/ {periodKelompokList.length}</span>
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                {offUnitCount > 0 ? `${offUnitCount} unit sedang libur` : "Semua unit aktif"}
+              </p>
             </div>
           </div>
 
-          {/* Baris 2: Mini Rekap per Jenjang (Interaktif Filter) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setKelompokFilterJenis("")}
-              className={`text-left px-3 py-2.5 rounded-[7px] border transition-colors ${
-                kelompokFilterJenis === ""
-                  ? "bg-lightprimary border-primary text-primary"
-                  : "bg-card border-border hover:border-primary/40"
-              }`}
-            >
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase block">Semua Jenjang</span>
-              <span className="text-sm font-semibold text-foreground">{kelompokSummary.totalAktif.toLocaleString("id-ID")} porsi</span>
-              <span className="text-[11px] text-muted-foreground block">{activeUnitCount} unit aktif</span>
-            </button>
-            {kategoriRecap.map((cat) => (
+          {/* Kartu Tabel Utama */}
+          <CardBox className="p-4 sm:p-5 space-y-4">
+            {/* Baris Filter Pil Jenjang (Menggantikan 6 kartu besar + dropdown duplikat) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               <button
-                key={cat.jenis}
                 type="button"
-                onClick={() => setKelompokFilterJenis(kelompokFilterJenis === cat.jenis ? "" : cat.jenis)}
-                className={`text-left px-3 py-2.5 rounded-[7px] border transition-colors ${
-                  kelompokFilterJenis === cat.jenis
-                    ? "bg-lightprimary border-primary text-primary"
-                    : "bg-card border-border hover:border-primary/40"
+                onClick={() => setKelompokFilterJenis("")}
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
+                  kelompokFilterJenis === ""
+                    ? "bg-primary border-primary text-white"
+                    : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
                 }`}
               >
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase block truncate">{cat.jenis}</span>
-                <span className="text-sm font-semibold text-foreground">{cat.totalPorsi.toLocaleString("id-ID")} porsi</span>
-                <span className="text-[11px] text-muted-foreground block">{cat.activeCount}/{cat.totalCount} unit ON</span>
+                <span>Semua</span>
+                <span className="text-[11px] opacity-80 tabular-nums">
+                  {kelompokSummary.totalAktif.toLocaleString("id-ID")}
+                </span>
               </button>
-            ))}
-          </div>
+              {kategoriRecap.map((cat) => {
+                const active = kelompokFilterJenis === cat.jenis;
+                return (
+                  <button
+                    key={cat.jenis}
+                    type="button"
+                    onClick={() => setKelompokFilterJenis(active ? "" : cat.jenis)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
+                      active
+                        ? "bg-primary border-primary text-white"
+                        : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
+                    }`}
+                  >
+                    <span>{cat.jenis}</span>
+                    <span className="text-[11px] opacity-80 tabular-nums">
+                      {cat.totalPorsi.toLocaleString("id-ID")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-          <SbCard
-            title="Unit Penerima Manfaat (Standar Dapur Online)"
-            subtitle={`Menampilkan ${filteredKelompok.length} dari ${kelompokList.length} unit sekolah & posyandu`}
-            actions={
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleSyncDapurOnline}
-                  disabled={syncingDapurOnline}
-                  className="inline-flex h-8 items-center gap-1.5 px-3 rounded-md bg-lightwarning hover:bg-warning hover:text-white text-warning text-xs font-medium transition-colors disabled:opacity-50"
-                  title="Sinkronkan 30 unit penerima manfaat dari sppgsikur2.dapuronline.id"
-                >
-                  <RefreshCw size={13} className={syncingDapurOnline ? "animate-spin" : ""} />
-                  <span>{syncingDapurOnline ? "Menyinkronkan..." : "Sync Dapur Online"}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setKelompokForm({
-                      sppg_id: kelompokFilterSppg || null,
-                      nama_kelompok: "",
-                      jenis: "SD/MI",
-                      kode: "",
-                      kategori: "SD/MI",
-                      nama_kader: "",
-                      jabatan_pic: "",
-                      telepon: "",
-                      email: "",
-                      alamat: "",
-                      kontak: "",
-                      catatan: "",
-                      porsi_kecil: 0,
-                      porsi_besar: 0,
-                      guru: 0,
-                      balita: 0,
-                      bumil: 0,
-                      busui: 0,
-                      lainnya: 0,
-                    });
-                    setEditingKelompokId(null);
-                    setShowKelompokModal(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primaryemphasis text-white text-xs font-bold transition-colors shadow-sm"
-                >
-                  <Plus size={14} /> Tambah Unit
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportRecapCsv}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-muted hover:bg-gray-200 text-foreground text-xs font-bold transition-colors border border-border"
-                  title="Export rekap unit aktif periode ini ke CSV"
-                >
-                  <Download size={14} /> Export Rekap
-                </button>
-                <button
-                  onClick={() => {
-                    setKpmImportSppgId(kelompokFilterSppg || "");
-                    setShowKpmImportModal(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-success-500 hover:bg-success-600 text-white text-xs font-bold transition-colors shadow-sm"
-                >
-                  <Upload size={14} /> Import CSV
-                </button>
-              </div>
-            }
-          >
-            {/* Search, Category & Status Filter */}
-            <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            {/* Search & Status Filter */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+              <div className="relative flex-1 max-w-md">
+                <Icon
+                  icon="solar:magnifer-linear"
+                  width={16}
+                  height={16}
+                  className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                />
                 <input
                   type="text"
                   value={kelompokSearch}
                   onChange={(e) => setKelompokSearch(e.target.value)}
-                  placeholder="Cari nama sekolah / posyandu / alias / PIC..."
-                  className="w-full pl-9 pr-3 py-2 bg-muted border border-border rounded-xl text-xs text-foreground outline-none focus:border-primary"
+                  placeholder="Cari sekolah, posyandu, kode, atau nama PIC..."
+                  className="h-9 w-full rounded-[7px] border border-border bg-background pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
               </div>
-              <select
-                value={kelompokFilterJenis}
-                onChange={(e) => setKelompokFilterJenis(e.target.value)}
-                className="bg-muted border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
-              >
-                <option value="">Semua Kategori</option>
-                {KELOMPOK_JENIS_DAPUR_ONLINE.map((j) => (
-                  <option key={j} value={j}>{j}</option>
-                ))}
-              </select>
-              <div className="inline-flex rounded-xl border border-border bg-muted p-0.5 shrink-0">
-                {(
-                  [
-                    ["all", "Semua"],
-                    ["on", "ON"],
-                    ["off", "Libur (OFF)"],
-                  ] as const
-                ).map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setKelompokFilterActive(val)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-                      kelompokFilterActive === val
-                        ? "bg-card text-primary dark:text-white shadow-xs"
-                        : "text-gray-500 hover:text-gray-700"
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
+
+              <div className="flex items-center justify-between sm:justify-end gap-2">
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {filteredKelompok.length} unit
+                </span>
+                <div className="inline-flex rounded-[7px] border border-border bg-muted/50 p-0.5">
+                  {(
+                    [
+                      ["all", "Semua"],
+                      ["on", "ON"],
+                      ["off", "Libur"],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setKelompokFilterActive(val)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        kelompokFilterActive === val
+                          ? "bg-card text-primary shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
+            {/* Tabel 6 Kolom Bersih */}
             {loadingKelompok ? (
-              <p className="text-gray-400 text-xs py-8 text-center">Memuat unit penerima manfaat...</p>
+              <TailwindSpinner size="sm" />
             ) : filteredKelompok.length === 0 ? (
-              <p className="text-muted-foreground text-xs py-8 text-center">
-                Belum ada unit yang sesuai. Klik &quot;Sync Dapur Online&quot; atau &quot;Tambah Unit&quot;.
-              </p>
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                Tidak ada unit yang sesuai filter.
+              </div>
             ) : (
-              <SbTable>
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-xs text-left">
-                  <thead className="text-[11px] text-muted-foreground uppercase font-bold bg-muted/80 border-b border-border">
+                  <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-3">Unit / Sekolah / Posyandu</th>
-                      <th className="px-3 py-3">Kategori</th>
-                      <th className="px-2.5 py-3 text-right">P. Kecil</th>
-                      <th className="px-2.5 py-3 text-right">P. Besar</th>
-                      <th className="px-2.5 py-3 text-right">Guru</th>
-                      <th className="px-2.5 py-3 text-right">Balita</th>
-                      <th className="px-2.5 py-3 text-right">Bumil</th>
-                      <th className="px-2.5 py-3 text-right">Busui</th>
+                      <th className="px-4 py-3">Unit &amp; PIC</th>
+                      <th className="px-3 py-3 text-right">Porsi Kecil</th>
+                      <th className="px-3 py-3 text-right">Porsi Besar</th>
                       <th className="px-3 py-3 text-right">Total</th>
-                      <th className="px-3 py-3">PIC & Telepon</th>
-                      <th className="px-3 py-3 text-center">Status MBG</th>
+                      <th className="px-3 py-3 text-center">Status</th>
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-border bg-card">
                     {filteredKelompok.map((k) => {
                       const isUnitOn = k.is_active !== false;
-                      const totalUnit =
-                        (Number(k.porsi_kecil) || 0) +
-                        (Number(k.porsi_besar) || 0) +
-                        (Number(k.guru) || 0) +
-                        (Number(k.balita) || 0) +
-                        (Number(k.bumil) || 0) +
-                        (Number(k.busui) || 0) +
-                        (Number(k.lainnya) || 0);
+                      const pkSiswa = Number(k.porsi_kecil) || 0;
+                      const pkBalita = Number(k.balita) || 0;
+                      const pkTotal = pkSiswa + pkBalita;
+
+                      const pbSiswa = Number(k.porsi_besar) || 0;
+                      const pbGuru = Number(k.guru) || 0;
+                      const pbB3 = (Number(k.bumil) || 0) + (Number(k.busui) || 0);
+                      const pbTotal = pbSiswa + pbGuru + pbB3;
+
+                      const totalUnit = pkTotal + pbTotal + (Number(k.lainnya) || 0);
+
+                      const matchAlias = k.nama_kelompok.match(/^(.*?)\s*\(([^)]+)\)$/);
+                      const mainName = matchAlias ? matchAlias[1] : k.nama_kelompok;
+                      const aliasName = matchAlias ? matchAlias[2] : "";
+                      const indCount = k.id ? individuCountByKelompok.get(k.id) || 0 : 0;
+
                       const badgeColor =
                         k.jenis === "Posyandu"
-                          ? "gold"
+                          ? "warning"
                           : k.jenis === "PAUD/TK/RA"
                           ? "success"
                           : k.jenis === "SD/MI"
@@ -699,284 +837,292 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                       return (
                         <tr
                           key={k.id}
-                          className={`hover:bg-lightprimary/40 text-foreground ${
-                            !isUnitOn ? "opacity-55 bg-gray-50/70 dark:bg-gray-900/40" : ""
+                          className={`hover:bg-muted/30 transition-colors ${
+                            !isUnitOn ? "opacity-55 bg-muted/20" : ""
                           }`}
                         >
                           <td className="px-4 py-3">
-                            {(() => {
-                              const matchAlias = k.nama_kelompok.match(/^(.*?)\s*\(([^)]+)\)$/);
-                              const mainName = matchAlias ? matchAlias[1] : k.nama_kelompok;
-                              const aliasName = matchAlias ? matchAlias[2] : "";
-                              const indCount = k.id ? (individuCountByKelompok.get(k.id) || 0) : 0;
-                              return (
-                                <>
-                                  <span className="font-semibold text-foreground block">{mainName}</span>
-                                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                                    {aliasName && (
-                                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-lightprimary dark:bg-brand-950/50 text-primary">
-                                        Alias: {aliasName}
-                                      </span>
-                                    )}
-                                    {k.kode && <span className="text-[11px] font-mono text-gray-400">{k.kode}</span>}
-                                    {indCount > 0 && (
-                                      <span className="text-[11px] font-semibold text-success">
-                                        • {indCount} individu
-                                      </span>
-                                    )}
-                                  </div>
-                                </>
-                              );
-                            })()}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-foreground">{mainName}</span>
+                              <Badge color={badgeColor} size="sm">
+                                {k.jenis || k.kategori || "-"}
+                              </Badge>
+                              {aliasName && (
+                                <span className="rounded bg-lightprimary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                                  {aliasName}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                              <span>PIC: {k.nama_kader || "-"}</span>
+                              {k.telepon && <span>&middot; {k.telepon}</span>}
+                              {indCount > 0 && (
+                                <span className="text-success font-medium">&middot; {indCount} individu</span>
+                              )}
+                            </div>
                           </td>
-                          <td className="px-3 py-3">
-                            <Badge color={badgeColor}>{k.jenis || k.kategori || "-"}</Badge>
+
+                          <td className="px-3 py-3 text-right tabular-nums">
+                            <span className="font-semibold text-foreground">
+                              {pkTotal.toLocaleString("id-ID")}
+                            </span>
+                            {pkBalita > 0 && (
+                              <span className="block text-[11px] text-muted-foreground">
+                                Balita {pkBalita}
+                              </span>
+                            )}
                           </td>
-                          <td className="px-2.5 py-3 text-right font-mono">{k.porsi_kecil || 0}</td>
-                          <td className="px-2.5 py-3 text-right font-mono">{k.porsi_besar || 0}</td>
-                          <td className="px-2.5 py-3 text-right font-mono">{k.guru || 0}</td>
-                          <td className="px-2.5 py-3 text-right font-mono">{k.balita || 0}</td>
-                          <td className="px-2.5 py-3 text-right font-mono">{k.bumil || 0}</td>
-                          <td className="px-2.5 py-3 text-right font-mono">{k.busui || 0}</td>
-                          <td className="px-3 py-3 text-right font-bold text-primary font-mono">
+
+                          <td className="px-3 py-3 text-right tabular-nums">
+                            <span className="font-semibold text-foreground">
+                              {pbTotal.toLocaleString("id-ID")}
+                            </span>
+                            {(pbGuru > 0 || pbB3 > 0) && (
+                              <span className="block text-[11px] text-muted-foreground">
+                                {[pbGuru > 0 ? `Guru ${pbGuru}` : "", pbB3 > 0 ? `B3 ${pbB3}` : ""]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3 text-right font-bold text-primary tabular-nums">
                             {totalUnit.toLocaleString("id-ID")}
                           </td>
-                          <td className="px-3 py-3">
-                            <span className="font-medium text-foreground block">{k.nama_kader || "-"}</span>
-                            <span className="text-[11px] text-gray-400 block">
-                              {k.jabatan_pic ? `${k.jabatan_pic} • ` : ""}{k.telepon || ""}
-                            </span>
-                          </td>
+
                           <td className="px-3 py-3 text-center">
                             <button
                               type="button"
                               disabled={togglingId === k.id}
-                              onClick={() => handleToggleKelompokActive(k)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black transition-all border ${
+                              onClick={() => void handleToggleKelompokActive(k)}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-all duration-150 active:scale-95 ${
                                 isUnitOn
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                                  : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                                  ? "bg-lightsuccess text-success border-success/30 hover:bg-success hover:text-white"
+                                  : "bg-lightwarning text-warning border-warning/30 hover:bg-warning hover:text-white"
                               }`}
-                              title={isUnitOn ? "Klik untuk menonaktifkan (Libur)" : "Klik untuk mengaktifkan (Terima MBG)"}
+                              title={isUnitOn ? "Klik untuk Liburkan (OFF)" : "Klik untuk Aktifkan (ON)"}
                             >
-                              <Power size={10} />
-                              <span>{isUnitOn ? "ON" : "OFF"}</span>
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isUnitOn ? "bg-current" : "bg-current opacity-60"
+                                }`}
+                              />
+                              <span>{isUnitOn ? "ON" : "Libur"}</span>
                             </button>
                           </td>
-                          <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                            <button onClick={() => handleEditKelompok(k)} className="p-1.5 rounded-lg bg-muted hover:bg-lightprimary text-primary border border-border transition-colors inline-block" title="Edit"><Edit size={13} /></button>
-                            <button onClick={() => k.id && handleDeleteKelompok(k.id)} className="p-1.5 rounded-lg bg-muted hover:bg-error-50 text-error-500 border border-border transition-colors inline-block" title="Hapus"><Trash2 size={13} /></button>
+
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleEditKelompok(k)}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                                title="Edit Unit"
+                              >
+                                <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => k.id && handleDeleteKelompok(k.id)}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-colors"
+                                title="Hapus Unit"
+                              >
+                                <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
-              </SbTable>
+              </div>
             )}
-          </SbCard>
+          </CardBox>
         </div>
       )}
 
+      {/* ===================================================================
+          TAB 2: DATA INDIVIDU
+         =================================================================== */}
       {beneficiaryView === "individu" && (
         <div className="space-y-4">
-          {/* 4 COMPACT PASTEL KPI CARDS */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-            <div className="rounded-[7px] bg-lightprimary px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-medium text-primary">Total Penerima</p>
-                <h4 className="text-lg font-semibold text-primary mt-0.5">
-                  {beneficiaryList.length.toLocaleString("id-ID")}
-                </h4>
+          {/* 4 KPI Ringkas Sejajar 1 Baris */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            <div className="rounded-[7px] border border-border bg-card p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Total Individu</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-lightprimary text-primary">
+                  <Icon icon="solar:users-group-rounded-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:users-group-rounded-linear" width={24} height={24} className="text-primary opacity-80" />
+              <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
+                {beneficiaryList.length.toLocaleString("id-ID")}
+              </p>
             </div>
-            <div className="rounded-[7px] bg-lightsuccess px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-medium text-success">Penerima Aktif</p>
-                <h4 className="text-lg font-semibold text-success mt-0.5">
-                  {aktifCount.toLocaleString("id-ID")}
-                </h4>
+
+            <div className="rounded-[7px] border border-border bg-card p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Aktif</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-lightsuccess text-success">
+                  <Icon icon="solar:user-check-rounded-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:user-check-rounded-linear" width={24} height={24} className="text-success opacity-80" />
+              <p className="mt-1.5 text-lg font-bold text-success tabular-nums">
+                {aktifCount.toLocaleString("id-ID")}
+              </p>
             </div>
-            <div className="rounded-[7px] bg-lighterror px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-medium text-error">Nonaktif</p>
-                <h4 className="text-lg font-semibold text-error mt-0.5">
-                  {nonaktifCount.toLocaleString("id-ID")}
-                </h4>
+
+            <div className="rounded-[7px] border border-border bg-card p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Nonaktif</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-lighterror text-error">
+                  <Icon icon="solar:user-cross-rounded-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:user-cross-rounded-linear" width={24} height={24} className="text-error opacity-80" />
+              <p className="mt-1.5 text-lg font-bold text-error tabular-nums">
+                {nonaktifCount.toLocaleString("id-ID")}
+              </p>
             </div>
-            <div className="rounded-[7px] bg-lightsecondary px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-medium text-secondary">Total Kelompok</p>
-                <h4 className="text-lg font-semibold text-secondary mt-0.5">
-                  {kelompokList.length.toLocaleString("id-ID")}
-                </h4>
+
+            <div className="rounded-[7px] border border-border bg-card p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Total Unit</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-lightsecondary text-secondary">
+                  <Icon icon="solar:buildings-2-bold-duotone" width={16} height={16} />
+                </span>
               </div>
-              <Icon icon="solar:buildings-2-linear" width={24} height={24} className="text-secondary opacity-80" />
+              <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
+                {kelompokList.length.toLocaleString("id-ID")}
+              </p>
             </div>
           </div>
 
-          <SbCard
-            title="Daftar Penerima Manfaat"
-            subtitle="Data individual penerima manfaat makanan bergizi gratis"
-            actions={
-              <div className="flex flex-wrap items-center gap-2">
+          <CardBox className="p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1 max-w-md">
+                <Icon
+                  icon="solar:magnifer-linear"
+                  width={16}
+                  height={16}
+                  className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                />
                 <input
                   value={beneficiarySearch}
                   onChange={(e) => setBeneficiarySearch(e.target.value)}
-                  placeholder="Cari nama..."
-                  className="h-8 bg-card border border-border rounded-md px-3 text-xs text-foreground outline-none focus:border-primary min-w-[140px]"
+                  placeholder="Cari nama penerima..."
+                  className="h-9 w-full rounded-[7px] border border-border bg-background pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
-                <select
-                  value={beneficiaryFilterKategori}
-                  onChange={(e) => setBeneficiaryFilterKategori(e.target.value)}
-                  className="h-8 bg-card border border-border rounded-md px-2.5 text-xs text-foreground outline-none focus:border-primary"
-                >
-                  <option value="">Semua Kategori</option>
-                  {Array.from(new Set(beneficiaryList.map((b) => b.kategori).filter(Boolean))).map((k) => (
-                    <option key={k as string} value={k as string}>{k as string}</option>
-                  ))}
-                </select>
-                <select
-                  value={beneficiaryFilterStatus}
-                  onChange={(e) => setBeneficiaryFilterStatus(e.target.value)}
-                  className="h-8 bg-card border border-border rounded-md px-2.5 text-xs text-foreground outline-none focus:border-primary"
-                >
-                  <option value="All">Semua Status</option>
-                  <option value="Aktif">Aktif</option>
-                  <option value="Nonaktif">Nonaktif</option>
-                </select>
-                <button
-                  onClick={fetchBeneficiaryList}
-                  className="h-8 px-3 rounded-md bg-card hover:bg-lightprimary hover:text-primary border border-border text-foreground text-xs font-medium transition-colors"
-                >
-                  Refresh
-                </button>
-                <button
-                  onClick={() => {
-                    setBeneficiaryForm({ sppg_id: sppgList[0]?.id || null, kelompok_id: null, nama_lengkap: "", tanggal_lahir: "", gender: "", nik: "", identity_type: "nik", identity_code: "", kategori: "", sub_kategori: "", status: "Aktif", tanggal_mulai: "", tanggal_berhenti: "", catatan: "" });
-                    setEditingBeneficiaryId(null);
-                    setShowBeneficiaryModal(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#0e357a] hover:bg-[#071e49] text-white text-xs font-bold transition-colors shadow-sm"
-                >
-                  <Plus size={14} /> Tambah
-                </button>
-                <button
-                  onClick={() => {
-                    setImportSppgId(sppgList[0]?.id || "");
-                    setImportKelompokId("");
-                    setImportAutoCreate(false);
-                    setShowImportModal(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#12b76a] hover:bg-[#039855] text-white text-xs font-bold transition-colors shadow-sm"
-                >
-                  <Upload size={14} /> Import CSV
-                </button>
-                <button
-                  onClick={handleDownloadTemplate}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#f9fafb] dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 border border-[#d0d5dd] dark:border-gray-600 text-foreground text-xs font-semibold"
-                >
-                  <Download size={14} /> Template
-                </button>
               </div>
-            }
-          >
-            {/* Detail table */}
+
+              <select
+                value={beneficiaryFilterKategori}
+                onChange={(e) => setBeneficiaryFilterKategori(e.target.value)}
+                className="h-9 rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              >
+                <option value="">Semua Kategori</option>
+                {Array.from(new Set(beneficiaryList.map((b) => b.kategori).filter(Boolean))).map((k) => (
+                  <option key={k as string} value={k as string}>
+                    {k as string}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={beneficiaryFilterStatus}
+                onChange={(e) => setBeneficiaryFilterStatus(e.target.value)}
+                className="h-9 rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              >
+                <option value="All">Semua Status</option>
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
+            </div>
+
             {loadingBeneficiary ? (
-              <p className="text-gray-400 text-xs py-8 text-center">Memuat penerima manfaat...</p>
+              <TailwindSpinner size="sm" />
             ) : beneficiaryList.length === 0 ? (
-              <p className="text-muted-foreground text-xs py-8 text-center">Belum ada penerima manfaat.</p>
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                Belum ada data penerima manfaat individu.
+              </div>
             ) : (
-              <SbTable>
+              <div className="overflow-x-auto rounded-[7px] border border-border">
                 <table className="w-full text-xs text-left">
-                  <thead className="text-[11px] text-[#0e357a] dark:text-gray-300 uppercase font-bold bg-[#f9fafb] dark:bg-gray-800/80 border-b border-[#e4e7ec] dark:border-gray-700">
+                  <thead className="bg-muted/50 border-b border-border text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-3 text-left">Nama</th>
-                      <th className="px-4 py-3 text-left">Tgl Lahir</th>
-                      <th className="px-4 py-3 text-left">Gender</th>
-                      <th className="px-4 py-3 text-left">Identitas</th>
-                      <th className="px-4 py-3 text-left">Kategori</th>
-                      <th className="px-4 py-3 text-left">Kelompok</th>
-                      <th className="px-4 py-3 text-left">Status</th>
+                      <th className="px-4 py-3">Nama &amp; Identitas</th>
+                      <th className="px-3 py-3">Kategori</th>
+                      <th className="px-3 py-3">Unit / Kelompok</th>
+                      <th className="px-3 py-3 text-center">Status</th>
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#e4e7ec] dark:divide-gray-700">
-                    {beneficiaryList.map((b) => (
-                      <tr key={b.id} className="hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40 text-foreground">
-                        <td className="px-4 py-3 font-semibold text-foreground">{(b.nama_lengkap || "").toUpperCase()}</td>
-                        <td className="px-4 py-3 font-mono">{b.tanggal_lahir || "-"}</td>
-                        <td className="px-4 py-3 font-mono">{b.gender || "-"}</td>
-                        <td className="px-4 py-3 font-mono">
-                          {b.nik ? `NIK ${b.nik}` : ""}
-                          {b.identity_code ? (b.nik ? " / " : "") + `${b.identity_type} ${b.identity_code}` : ""}
-                          {!b.nik && !b.identity_code ? "-" : ""}
-                        </td>
-                        <td className="px-4 py-3">{b.kategori}{b.sub_kategori ? ` - ${b.sub_kategori}` : ""}</td>
-                        <td className="px-4 py-3 font-medium">
-                          {b.kelompok_nama ||
-                            (b.kelompok && !Array.isArray(b.kelompok) ? b.kelompok.nama_kelompok : null) ||
-                            (Array.isArray(b.kelompok) && b.kelompok[0]?.nama_kelompok) ||
-                            kelompokList.find((k) => k.id === b.kelompok_id)?.nama_kelompok ||
-                            "-"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                            b.status === "Aktif"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                          }`}>
-                            {b.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right space-x-1.5">
-                          <button onClick={() => handleEditBeneficiary(b)} className="p-1.5 rounded bg-[#f9fafb] dark:bg-gray-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-[#0e357a] border border-[#d0d5dd] dark:border-gray-600 transition-colors inline-block" title="Edit"><Edit size={13} /></button>
-                          <button onClick={() => b.id && handleDeleteBeneficiary(b.id)} className="p-1.5 rounded bg-[#f9fafb] dark:bg-gray-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 border border-[#d0d5dd] dark:border-gray-600 transition-colors inline-block" title="Hapus"><Trash2 size={13} /></button>
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="divide-y divide-border bg-card">
+                    {beneficiaryList.map((b) => {
+                      const kelompokNama =
+                        b.kelompok_nama ||
+                        (b.kelompok && !Array.isArray(b.kelompok) ? b.kelompok.nama_kelompok : null) ||
+                        (Array.isArray(b.kelompok) && b.kelompok[0]?.nama_kelompok) ||
+                        kelompokList.find((k) => k.id === b.kelompok_id)?.nama_kelompok ||
+                        "-";
+                      const idText = b.nik
+                        ? `NIK ${b.nik}`
+                        : b.identity_code
+                        ? `${b.identity_type || "ID"} ${b.identity_code}`
+                        : "";
+
+                      return (
+                        <tr key={b.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-4 py-3">
+                            <span className="font-semibold text-foreground block">
+                              {(b.nama_lengkap || "").toUpperCase()}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground font-mono">
+                              {[b.gender, b.tanggal_lahir, idText].filter(Boolean).join(" · ") || "-"}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-foreground">
+                            {b.kategori}
+                            {b.sub_kategori ? (
+                              <span className="block text-[11px] text-muted-foreground">
+                                {b.sub_kategori}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="px-3 py-3 font-medium text-foreground">{kelompokNama}</td>
+                          <td className="px-3 py-3 text-center">
+                            <Badge color={b.status === "Aktif" ? "success" : "error"} size="sm">
+                              {b.status}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleEditBeneficiary(b)}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                                title="Edit"
+                              >
+                                <Icon icon="solar:pen-2-linear" width={15} height={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => b.id && handleDeleteBeneficiary(b.id)}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-colors"
+                                title="Hapus"
+                              >
+                                <Icon icon="solar:trash-bin-minimalistic-linear" width={15} height={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
-              </SbTable>
+              </div>
             )}
-          </SbCard>
-
-          {/* Ringkasan per kategori */}
-          <SbCard
-            title="Ringkasan per Kategori"
-            subtitle="Statistik jumlah penerima berdasarkan kategori"
-          >
-            <SbTable>
-              <table className="w-full text-xs text-left">
-                <thead className="text-[11px] text-[#0e357a] dark:text-gray-300 uppercase font-bold bg-[#f9fafb] dark:bg-gray-800/80 border-b border-[#e4e7ec] dark:border-gray-700">
-                  <tr>
-                    <th className="px-4 py-2.5 text-left">Kategori</th>
-                    <th className="px-4 py-2.5 text-right">Total</th>
-                    <th className="px-4 py-2.5 text-right">Aktif</th>
-                    <th className="px-4 py-2.5 text-right">Nonaktif</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e4e7ec] dark:divide-gray-700 text-foreground">
-                  {Array.from(new Set(beneficiaryList.map((b) => b.kategori).filter(Boolean))).map((k) => {
-                    const grp = beneficiaryList.filter((b) => b.kategori === k);
-                    return (
-                      <tr key={k as string} className="hover:bg-[#f9fafb]/80 dark:hover:bg-gray-700/40">
-                        <td className="px-4 py-2.5 font-medium text-foreground">{k as string}</td>
-                        <td className="px-4 py-2.5 text-right font-bold text-foreground">{grp.length}</td>
-                        <td className="px-4 py-2.5 text-right text-success font-semibold">{grp.filter((b) => b.status === "Aktif").length}</td>
-                        <td className="px-4 py-2.5 text-right text-error font-semibold">{grp.filter((b) => b.status !== "Aktif").length}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </SbTable>
-          </SbCard>
+          </CardBox>
         </div>
       )}
     </div>

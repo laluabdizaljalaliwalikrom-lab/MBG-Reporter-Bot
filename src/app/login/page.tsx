@@ -57,7 +57,7 @@ export default function LoginPage() {
           {/* Minimalist Top Bar */}
           <div className="relative z-10 flex items-center justify-between p-6">
             <div className="rounded-xl bg-slate-950/55 backdrop-blur-md border border-white/20 px-3.5 py-2 shadow-sm">
-              <SiGiziLogo size="md" inverted showSubtitle subtitle="Badan Gizi Nasional" />
+              <SiGiziLogo size="md" inverted />
             </div>
             <Link
               href="/menu"
@@ -111,7 +111,7 @@ export default function LoginPage() {
                 Selamat datang kembali
               </h1>
               <p className="text-xs text-muted-foreground mt-1">
-                Masuk ke dashboard <span className="font-semibold text-foreground">SiGizi</span> untuk mengelola operasional &amp; keuangan SPPG.
+                Masuk ke dashboard <span className="font-semibold text-foreground">SiGizi</span> untuk mengelola operasional &amp; keuangan.
               </p>
             </div>
           </div>
@@ -206,7 +206,7 @@ export default function LoginPage() {
           </form>
 
           <p className="pt-4 border-t border-border text-[11px] text-muted-foreground text-center">
-            SiGizi &middot; Satuan Pelayanan Pemenuhan Gizi &middot; Badan Gizi Nasional
+            &copy; 2026 SiGizi &middot; Developed by <span className="font-semibold text-foreground">tanpaharta007</span>
           </p>
         </div>
       </div>

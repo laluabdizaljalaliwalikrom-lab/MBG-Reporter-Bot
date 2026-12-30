@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import TailwindSpinner from "@/components/shared/TailwindSpinner";
 import Button from "@/components/ui/button/Button";
@@ -782,8 +781,29 @@ export default function ManajemenSistemTab({
   const allNavItems = navGroups.flatMap((g) => g.items);
 
   return (
-    <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Manajemen Sistem" />
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Manajemen Sistem
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Kelola pengguna &amp; relawan, peran hak akses, master data SPPG, dan jejak audit.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void fetchAll()}
+          disabled={loading}
+          title="Muat ulang data sistem"
+          className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98] self-start sm:self-auto"
+        >
+          <Icon icon="solar:refresh-linear" width={15} height={15} className={loading ? "animate-spin" : ""} />
+          <span>Muat Ulang</span>
+        </button>
+      </div>
 
       {/* Mobile Horizontal Pill Nav (lg:hidden) */}
       <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-1">

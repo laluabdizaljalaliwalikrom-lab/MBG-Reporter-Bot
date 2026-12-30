@@ -159,7 +159,7 @@ export default function AppSidebar({ activeTab, onSelectTab, permissions, roleNa
           onClick={() => handleNavClick("dashboard")}
           className="flex items-center text-left overflow-hidden"
         >
-          <SiGiziLogo compact={!showFull} showSubtitle={showFull} />
+          <SiGiziLogo compact={!showFull} />
         </button>
 
         <button
@@ -180,9 +180,9 @@ export default function AppSidebar({ activeTab, onSelectTab, permissions, roleNa
         {renderGroup("Sistem", SISTEM_NAV)}
       </div>
 
-      {/* TailwindAdmin Bottom Card */}
+      {/* TailwindAdmin Bottom Card & Copyright */}
       {showFull && (
-        <div className="px-5 py-4">
+        <div className="px-5 py-4 space-y-3">
           <Link
             href="/menu"
             target="_blank"
@@ -198,6 +198,9 @@ export default function AppSidebar({ activeTab, onSelectTab, permissions, roleNa
             </div>
             <Icon icon="solar:square-top-down-linear" width={18} height={18} className="text-primary shrink-0" />
           </Link>
+          <p className="text-center text-[11px] text-muted-foreground">
+            &copy; 2026 SiGizi &middot; <span className="font-semibold text-foreground">tanpaharta007</span>
+          </p>
         </div>
       )}
     </aside>

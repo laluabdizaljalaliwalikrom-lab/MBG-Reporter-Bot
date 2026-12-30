@@ -21,9 +21,11 @@ const geistMono = Geist_Mono({
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 
 export const metadata: Metadata = {
-  title: "SiGizi — Sistem Operasional & Keuangan SPPG",
+  title: "SiGizi — Sistem Operasional & Keuangan Terpadu",
   description:
-    "SiGizi: Sistem Operasional, Logistik, Gizi, dan Keuangan BPK Terpadu untuk Satuan Pelayanan Pemenuhan Gizi (SPPG) — Badan Gizi Nasional",
+    "SiGizi: Sistem Operasional, Logistik, Gizi, dan Keuangan Terpadu — dikembangkan oleh tanpaharta007",
+  authors: [{ name: "tanpaharta007" }],
+  creator: "tanpaharta007",
   manifest: "/manifest.json",
   icons: {
     icon: [

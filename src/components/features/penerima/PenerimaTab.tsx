@@ -5,7 +5,6 @@ import { Icon } from "@iconify/react";
 import { usePeriod } from "@/context/PeriodContext";
 import type { BeneficiaryData, KelompokData } from "@/types/penerima";
 import type { SppgData } from "@/types/sppg";
-import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import TailwindSpinner from "@/components/shared/TailwindSpinner";
 import Badge from "@/components/ui/Badge";
@@ -414,65 +413,29 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     kelompokSummary.besar + kelompokSummary.guru + kelompokSummary.bumil + kelompokSummary.busui;
 
   return (
-    <div className="space-y-4">
-      <PageBreadCrumb pageTitle="Penerima Manfaat" />
-
+    <div className="space-y-5">
       {/* ===================================================================
-          BARIS 1: HEADER TUNGGAL — TAB SWITCH + 1 MENU LAINNYA + 1 PRIMARY CTA
+          BARIS 1: UNIFIED EXECUTIVE HEADER — JUDUL + LAINNYA + 1 PRIMARY CTA
          =================================================================== */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-[7px] border border-border bg-card p-1">
-          <button
-            type="button"
-            onClick={() => setBeneficiaryView("kelompok")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
-              beneficiaryView === "kelompok"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Icon icon="solar:buildings-2-linear" width={15} height={15} />
-            <span>Unit &amp; Kelompok</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
-                beneficiaryView === "kelompok"
-                  ? "bg-white/20 text-white"
-                  : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {periodKelompokList.length}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+            Penerima Manfaat
+          </h2>
+          {activePeriod && (
+            <span className="inline-flex items-center rounded-full bg-lightprimary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+              {activePeriod.name}
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setBeneficiaryView("individu")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
-              beneficiaryView === "individu"
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Icon icon="solar:users-group-rounded-linear" width={15} height={15} />
-            <span>Data Individu</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
-                beneficiaryView === "individu"
-                  ? "bg-white/20 text-white"
-                  : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {beneficiaryList.length}
-            </span>
-          </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Dropdown Aksi Sekunder */}
           <div ref={moreMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setMoreMenuOpen((v) => !v)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98]"
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98]"
             >
               <Icon icon="solar:menu-dots-bold" width={15} height={15} />
               <span>Lainnya</span>
@@ -620,7 +583,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
           <button
             type="button"
             onClick={beneficiaryView === "kelompok" ? handleOpenAddUnit : handleOpenAddIndividu}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98]"
           >
             <Icon icon="solar:add-circle-linear" width={16} height={16} />
             <span>{beneficiaryView === "kelompok" ? "Tambah Unit" : "Tambah Individu"}</span>
@@ -628,11 +591,57 @@ export default function PenerimaTab(props: PenerimaTabProps) {
         </div>
       </div>
 
+      {/* CLEAN UNDERLINE TAB NAVIGATION */}
+      <div className="border-b border-border flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setBeneficiaryView("kelompok")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            beneficiaryView === "kelompok"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:buildings-2-linear" width={16} height={16} />
+          <span>Unit &amp; Kelompok</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
+              beneficiaryView === "kelompok"
+                ? "bg-lightprimary text-primary"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {periodKelompokList.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setBeneficiaryView("individu")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-all duration-150 ${
+            beneficiaryView === "individu"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+          }`}
+        >
+          <Icon icon="solar:users-group-rounded-linear" width={16} height={16} />
+          <span>Data Individu</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
+              beneficiaryView === "individu"
+                ? "bg-lightprimary text-primary"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {beneficiaryList.length}
+          </span>
+        </button>
+      </div>
+
       {/* ===================================================================
           TAB 1: UNIT & KELOMPOK
          =================================================================== */}
       {beneficiaryView === "kelompok" && (
-        <div className="space-y-4">
+        <div className="animate-ui-enter space-y-4">
           {/* 4 KPI Ringkas Sejajar 1 Baris (Seragam Dashboard) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
             <div className="rounded-[7px] border border-border bg-card p-3.5 min-w-0">

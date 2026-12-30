@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Icon } from "@iconify/react";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import CutoutRefineModal from "@/components/features/reports/CutoutRefineModal";
@@ -314,41 +313,49 @@ export default function LaporanFormTab({
   };
 
   return (
-    <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Laporan Harian" />
+    <div className="space-y-5">
+      {/* UNIFIED SINGLE-BAR EXECUTIVE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+              {editingReportId ? "Edit Laporan Harian" : "Laporan Harian"}
+            </h2>
+            {editingReportId && (
+              <Badge color="warning" variant="solid" size="sm">
+                Mode Edit
+              </Badge>
+            )}
+            {activePeriod && (
+              <span className="inline-flex items-center rounded-full bg-lightprimary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                {activePeriod.name}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate">
+            {activeSppg ? activeSppg.nama_sppg : "SPPG Aktif"} · Input menu harian, distribusi porsi, dan pratinjau poster.
+          </p>
+        </div>
 
-      <div className="grid grid-cols-12 gap-5 items-start">
+        <div className="inline-flex items-center gap-2.5 rounded-[7px] border border-border bg-card px-3.5 py-2 shrink-0 self-start sm:self-auto">
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-lightprimary text-primary">
+            <Icon icon="solar:bowl-spoon-linear" width={16} height={16} />
+          </span>
+          <div>
+            <span className="text-[11px] text-muted-foreground block leading-none">Total Distribusi</span>
+            <span className="text-sm font-bold text-primary tabular-nums">
+              {totalBeneficiaries.toLocaleString("id-ID")} porsi
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="animate-ui-enter grid grid-cols-12 gap-5 items-start">
         {/* ===================================================================
             KOLOM KIRI (7 COLS): FORM RINGKAS — TANGGAL, MENU, PORSI, MATRIKS GIZI
            =================================================================== */}
         <div className="col-span-12 lg:col-span-7 space-y-4">
           <CardBox className="p-5">
-            {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-border">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h5 className="text-base font-bold text-foreground">
-                    {editingReportId ? "Edit Laporan Harian" : "Input Laporan Harian"}
-                  </h5>
-                  {editingReportId && (
-                    <Badge color="warning" variant="solid" size="sm">
-                      Mode Edit
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                  {activeSppg ? activeSppg.nama_sppg : "SPPG Aktif"}
-                  {activePeriod ? ` · ${activePeriod.name}` : ""}
-                </p>
-              </div>
-              <div className="text-right">
-                <span className="text-[11px] text-muted-foreground block">Total Distribusi</span>
-                <span className="text-base font-bold text-primary tabular-nums">
-                  {totalBeneficiaries.toLocaleString("id-ID")} porsi
-                </span>
-              </div>
-            </div>
-
             <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
               {/* 1. Tanggal Distribusi & Tarik Menu Planner (Sejajar Rapi) + Nama Menu Full-Width */}
               <div className="space-y-3">

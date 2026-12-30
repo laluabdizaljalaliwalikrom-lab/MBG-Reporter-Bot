@@ -13,7 +13,7 @@ interface SiGiziLogoProps {
 export default function SiGiziLogo({
   compact = false,
   showSubtitle = false,
-  subtitle = "SPPG • Badan Gizi Nasional",
+  subtitle = "",
   size = "md",
   inverted = false,
 }: SiGiziLogoProps) {
@@ -76,7 +76,7 @@ export default function SiGiziLogo({
           <span className={`${titleCls} block truncate ${inverted ? "text-white" : "text-foreground"}`}>
             Si<span className={inverted ? "text-white/90" : "text-primary"}>Gizi</span>
           </span>
-          {showSubtitle && (
+          {showSubtitle && subtitle && (
             <span
               className={`text-[11px] block truncate ${
                 inverted ? "text-white/75" : "text-muted-foreground"

@@ -91,21 +91,21 @@ function formatFullDate(dateStr?: string): string {
 function guessDishIcon(item: string): { icon: string; tone: string } {
   const s = item.toLowerCase();
   if (/nasi|roti|mie|bihun|kentang|ubi|jagung|lontong|bubur/.test(s)) {
-    return { icon: "solar:bowl-spoon-bold-duotone", tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" };
+    return { icon: "solar:bowl-spoon-bold-duotone", tone: "bg-lightprimary text-primary" };
   }
   if (/ayam|ikan|telur|daging|sapi|lele|tuna|tongkol|udang|bakso|soto|rendang|sate|semur/.test(s)) {
-    return { icon: "solar:chef-hat-bold-duotone", tone: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300" };
+    return { icon: "solar:chef-hat-bold-duotone", tone: "bg-lightsecondary text-secondary" };
   }
   if (/tempe|tahu|kacang|edamame|oncom|perkedel/.test(s)) {
-    return { icon: "solar:star-shine-bold-duotone", tone: "bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300" };
+    return { icon: "solar:star-shine-bold-duotone", tone: "bg-lightwarning text-warning" };
   }
   if (/sayur|tumis|sop|bening|capcay|bayam|kangkung|wortel|brokoli|buncis|sawi|lalap|urap|pecel|salad/.test(s)) {
-    return { icon: "solar:leaf-bold-duotone", tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" };
+    return { icon: "solar:leaf-bold-duotone", tone: "bg-lightsuccess text-success" };
   }
   if (/buah|pisang|jeruk|apel|semangka|melon|pepaya|anggur|salak|mangga|pir|kelengkeng|susu/.test(s)) {
-    return { icon: "solar:cup-hot-bold-duotone", tone: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" };
+    return { icon: "solar:cup-hot-bold-duotone", tone: "bg-lighterror text-error" };
   }
-  return { icon: "solar:plate-bold-duotone", tone: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300" };
+  return { icon: "solar:plate-bold-duotone", tone: "bg-lightprimary text-primary" };
 }
 
 function normalizeWaUrl(phone?: string): string | null {
@@ -206,8 +206,8 @@ export default function InfoMenuPublicPage({
       num: toNum(displayedGizi.Protein),
       target: activePortion === "kecil" ? 18 : 25,
       unit: "g",
-      barCls: "bg-orange-500",
-      pillCls: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300",
+      barCls: "bg-primary",
+      pillCls: "bg-lightprimary text-primary",
     },
     {
       label: "Karbohidrat",
@@ -215,8 +215,8 @@ export default function InfoMenuPublicPage({
       num: toNum(displayedGizi.Karbohidrat),
       target: activePortion === "kecil" ? 75 : 105,
       unit: "g",
-      barCls: "bg-amber-500",
-      pillCls: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+      barCls: "bg-secondary",
+      pillCls: "bg-lightsecondary text-secondary",
     },
     {
       label: "Lemak",
@@ -224,8 +224,8 @@ export default function InfoMenuPublicPage({
       num: toNum(displayedGizi.Lemak),
       target: activePortion === "kecil" ? 18 : 24,
       unit: "g",
-      barCls: "bg-rose-500",
-      pillCls: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
+      barCls: "bg-warning",
+      pillCls: "bg-lightwarning text-warning",
     },
     {
       label: "Serat",
@@ -233,8 +233,8 @@ export default function InfoMenuPublicPage({
       num: toNum(displayedGizi.Serat),
       target: activePortion === "kecil" ? 7 : 10,
       unit: "g",
-      barCls: "bg-emerald-500",
-      pillCls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+      barCls: "bg-success",
+      pillCls: "bg-lightsuccess text-success",
     },
   ];
 
@@ -284,16 +284,16 @@ export default function InfoMenuPublicPage({
   const waUrl = normalizeWaUrl(sppgInfo?.kontak_pengaduan);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF5] dark:bg-[#171412] text-[#29201A] dark:text-[#F5EFEA] relative overflow-x-hidden">
-      {/* Soft Warm Culinary Ambient Glows */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-orange-200/40 via-amber-100/20 to-transparent dark:from-orange-950/30 dark:via-amber-950/10 dark:to-transparent" />
+    <div className="min-h-screen flex flex-col bg-background text-foreground relative overflow-x-hidden">
+      {/* Subtle TailwindAdmin Primary/Secondary Ambient Top Glow */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-primary/10 via-secondary/5 to-transparent" />
 
-      {/* Warm Sticky Topbar */}
-      <header className="sticky top-0 z-30 border-b border-orange-200/60 dark:border-orange-950/50 bg-[#FFFBF5]/85 dark:bg-[#171412]/85 backdrop-blur-md">
+      {/* Sticky Topbar */}
+      <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur-md">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <SiGiziLogo size="sm" />
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-orange-100 dark:bg-orange-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-orange-700 dark:text-orange-300">
+            <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-lightprimary px-2.5 py-0.5 text-[11px] font-semibold text-primary">
               <Icon icon="solar:chef-hat-bold-duotone" width={13} height={13} />
               <span>Menu Sajian</span>
             </span>
@@ -304,7 +304,7 @@ export default function InfoMenuPublicPage({
               <button
                 type="button"
                 onClick={() => void handleShareMenu()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-orange-500 hover:bg-orange-600 px-3.5 text-xs font-semibold text-white shadow-xs transition-all duration-150 active:scale-[0.97]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary hover:bg-primaryemphasis px-3.5 text-xs font-semibold text-white shadow-xs transition-all duration-150 active:scale-[0.97]"
               >
                 <Icon
                   icon={copiedNotice ? "solar:check-circle-bold" : "solar:share-linear"}
@@ -318,7 +318,7 @@ export default function InfoMenuPublicPage({
               type="button"
               onClick={toggleTheme}
               title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-orange-200/80 dark:border-orange-900/60 bg-white dark:bg-[#231E1A] text-orange-700 dark:text-amber-300 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-all duration-150 active:scale-[0.97]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.97]"
             >
               <Icon
                 icon={theme === "dark" ? "solar:sun-2-bold-duotone" : "solar:moon-bold-duotone"}
@@ -329,7 +329,7 @@ export default function InfoMenuPublicPage({
             <Link
               href="/login"
               title="Masuk ke Dashboard"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-orange-200/80 dark:border-orange-900/60 bg-white dark:bg-[#231E1A] hover:bg-orange-50 dark:hover:bg-orange-950/40 px-3 text-xs font-semibold text-[#5C4B3F] dark:text-[#D8CCC2] transition-all duration-150 active:scale-[0.97]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card hover:bg-lightprimary hover:text-primary px-3 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.97]"
             >
               <Icon icon="solar:login-2-linear" width={15} height={15} />
               <span className="hidden sm:inline">Masuk</span>
@@ -340,20 +340,20 @@ export default function InfoMenuPublicPage({
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 mx-auto w-full max-w-4xl px-4 sm:px-6 py-5 sm:py-7 space-y-5">
-        {/* Cheerful Greeting + 7-Day History Date Strip */}
+        {/* Greeting + 7-Day History Date Strip */}
         {!loading && history.length > 0 && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
-                  <Icon icon="solar:sun-fog-bold-duotone" width={16} height={16} />
-                  <span>Sajian Hangat &amp; Bergizi</span>
+                <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
+                  <Icon icon="solar:dish-bold-duotone" width={16} height={16} />
+                  <span>Sajian Segar &amp; Bergizi</span>
                 </p>
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#29201A] dark:text-[#FFF8F2] mt-0.5">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground mt-0.5">
                   Menu Pilihan Hari Ini
                 </h1>
               </div>
-              <span className="text-xs font-medium text-[#7A685B] dark:text-[#B6A79C]">
+              <span className="text-xs font-medium text-muted-foreground">
                 {kitchenName}
               </span>
             </div>
@@ -370,8 +370,8 @@ export default function InfoMenuPublicPage({
                       onClick={() => handleSelectDay(item)}
                       className={`shrink-0 flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold border transition-all duration-150 active:scale-[0.97] ${
                         active
-                          ? "bg-orange-500 border-orange-500 text-white shadow-sm"
-                          : "bg-white dark:bg-[#231E1A] border-orange-200/80 dark:border-orange-900/50 text-[#5C4B3F] dark:text-[#D8CCC2] hover:border-orange-400"
+                          ? "bg-primary border-primary text-white shadow-sm"
+                          : "bg-card border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
                       }`}
                     >
                       <span suppressHydrationWarning>
@@ -382,7 +382,7 @@ export default function InfoMenuPublicPage({
                           className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none ${
                             active
                               ? "bg-white/25 text-white"
-                              : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                              : "bg-lightsuccess text-success"
                           }`}
                         >
                           Terbaru
@@ -398,9 +398,9 @@ export default function InfoMenuPublicPage({
 
         {/* Loading State */}
         {loading && (
-          <div className="rounded-2xl border border-orange-200/70 dark:border-orange-900/40 bg-white dark:bg-[#231E1A] p-12 flex flex-col items-center justify-center gap-3 shadow-xs">
+          <div className="rounded-[12px] border border-border bg-card p-12 flex flex-col items-center justify-center gap-3">
             <TailwindSpinner />
-            <p className="text-xs font-medium text-[#7A685B] dark:text-[#B6A79C]">
+            <p className="text-xs font-medium text-muted-foreground">
               Menyiapkan hidangan &amp; info gizi untuk Anda...
             </p>
           </div>
@@ -408,22 +408,22 @@ export default function InfoMenuPublicPage({
 
         {/* Empty / Error State */}
         {!loading && errorMsg && (
-          <div className="animate-ui-enter rounded-2xl border border-orange-200/70 dark:border-orange-900/40 bg-white dark:bg-[#231E1A] p-10 text-center space-y-3 shadow-xs">
-            <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-300 mx-auto">
+          <div className="animate-ui-enter rounded-[12px] border border-border bg-card p-10 text-center space-y-3">
+            <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-lightprimary text-primary mx-auto">
               <Icon icon="solar:dish-bold-duotone" width={30} height={30} />
             </span>
             <div>
-              <h2 className="text-base font-bold text-[#29201A] dark:text-[#FFF8F2]">
+              <h2 className="text-base font-bold text-foreground">
                 Menu Belum Tersedia
               </h2>
-              <p className="text-xs text-[#7A685B] dark:text-[#B6A79C] mt-1 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto leading-relaxed">
                 {errorMsg}
               </p>
             </div>
             <button
               type="button"
               onClick={() => void fetchMenu()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-orange-500 hover:bg-orange-600 px-5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.97]"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary hover:bg-primaryemphasis px-5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.97]"
             >
               <Icon icon="solar:refresh-linear" width={15} height={15} />
               <span>Muat Ulang</span>
@@ -434,10 +434,10 @@ export default function InfoMenuPublicPage({
         {/* Culinary Showcase Content */}
         {!loading && report && (
           <div className="animate-ui-enter space-y-5">
-            {/* HERO CULINARY CARD */}
-            <section className="rounded-2xl border border-orange-200/70 dark:border-orange-900/40 bg-white dark:bg-[#231E1A] overflow-hidden shadow-sm">
+            {/* HERO SHOWCASE CARD */}
+            <section className="rounded-[12px] border border-border bg-card overflow-hidden">
               {/* Appetizing Visual Frame */}
-              <div className="relative bg-gradient-to-br from-orange-100 via-amber-50 to-yellow-50 dark:from-[#2C231D] dark:via-[#241D18] dark:to-[#1E1916]">
+              <div className="relative bg-muted">
                 {activeMediaUrl ? (
                   <div
                     onClick={() => setLightboxOpen(true)}
@@ -453,21 +453,21 @@ export default function InfoMenuPublicPage({
                       src={activeMediaUrl}
                       alt={report.menu || "Foto Sajian Hari Ini"}
                       className={`h-full w-full transition-transform duration-500 group-hover:scale-[1.03] ${
-                        mediaView === "poster" ? "object-contain bg-[#231E1A]/5" : "object-cover"
+                        mediaView === "poster" ? "object-contain bg-muted" : "object-cover"
                       }`}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/20 pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/20 pointer-events-none" />
 
-                    {/* Top Left Freshness Badge */}
+                    {/* Top Left Verified Badge */}
                     <div className="absolute top-3.5 left-3.5 flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/95 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-white shadow-xs">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-success/95 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-white shadow-xs">
                         <Icon icon="solar:verified-check-bold" width={14} height={14} />
                         <span>Sajian Segar &amp; Terverifikasi</span>
                       </span>
                     </div>
 
                     {/* Top Right Zoom Hint */}
-                    <span className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/45 backdrop-blur-md text-white opacity-90 group-hover:opacity-100 transition-opacity">
+                    <span className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-950/45 backdrop-blur-md text-white opacity-90 group-hover:opacity-100 transition-opacity">
                       <Icon icon="solar:maximize-square-minimalistic-linear" width={16} height={16} />
                     </span>
 
@@ -477,13 +477,13 @@ export default function InfoMenuPublicPage({
                       onClick={(e) => e.stopPropagation()}
                     >
                       {report.photo_url && report.poster_url ? (
-                        <div className="inline-flex rounded-full bg-black/60 backdrop-blur-md p-1 text-[11px] font-semibold text-white">
+                        <div className="inline-flex rounded-full bg-slate-950/60 backdrop-blur-md p-1 text-[11px] font-semibold text-white">
                           <button
                             type="button"
                             onClick={() => setMediaView("photo")}
                             className={`px-3 py-1 rounded-full transition-colors ${
                               mediaView === "photo"
-                                ? "bg-orange-500 text-white"
+                                ? "bg-primary text-white"
                                 : "text-white/80 hover:text-white"
                             }`}
                           >
@@ -494,7 +494,7 @@ export default function InfoMenuPublicPage({
                             onClick={() => setMediaView("poster")}
                             className={`px-3 py-1 rounded-full transition-colors ${
                               mediaView === "poster"
-                                ? "bg-orange-500 text-white"
+                                ? "bg-primary text-white"
                                 : "text-white/80 hover:text-white"
                             }`}
                           >
@@ -511,7 +511,7 @@ export default function InfoMenuPublicPage({
                           download={`poster-menu-${report.tanggal || "hari-ini"}.png`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-full bg-white/90 hover:bg-white px-3 py-1.5 text-[11px] font-bold text-[#29201A] shadow-xs transition-all active:scale-[0.97]"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-card/95 hover:bg-card px-3 py-1.5 text-[11px] font-bold text-foreground shadow-xs transition-all active:scale-[0.97]"
                         >
                           <Icon icon="solar:download-minimalistic-linear" width={14} height={14} />
                           <span>Unduh Poster</span>
@@ -521,10 +521,10 @@ export default function InfoMenuPublicPage({
                   </div>
                 ) : (
                   <div className="py-12 px-6 text-center space-y-2">
-                    <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-600 dark:text-orange-300 mx-auto">
+                    <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-lightprimary text-primary mx-auto">
                       <Icon icon="solar:dish-bold-duotone" width={30} height={30} />
                     </span>
-                    <p className="text-xs font-medium text-[#7A685B] dark:text-[#B6A79C]">
+                    <p className="text-xs font-medium text-muted-foreground">
                       Foto sajian hari ini belum diunggah
                     </p>
                   </div>
@@ -534,22 +534,22 @@ export default function InfoMenuPublicPage({
               {/* Dish Title & Components */}
               <div className="p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-lightprimary px-3 py-1 text-xs font-semibold text-primary">
                     <Icon icon="solar:calendar-mark-bold-duotone" width={15} height={15} />
                     <span suppressHydrationWarning>{fmtDate}</span>
                   </span>
                   {(ext.jam_selesai || ext.jam_batas) && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#7A685B] dark:text-[#B6A79C]">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                       {ext.jam_selesai && (
                         <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Icon icon="solar:clock-circle-linear" width={14} height={14} className="text-orange-500" />
-                          Masak <strong className="text-[#29201A] dark:text-[#FFF8F2]">{ext.jam_selesai}</strong>
+                          <Icon icon="solar:clock-circle-linear" width={14} height={14} className="text-primary" />
+                          Masak <strong className="text-foreground">{ext.jam_selesai}</strong>
                         </span>
                       )}
                       {ext.jam_batas && (
                         <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Icon icon="solar:alarm-linear" width={14} height={14} className="text-rose-500" />
-                          Batas <strong className="text-[#29201A] dark:text-[#FFF8F2]">{ext.jam_batas}</strong>
+                          <Icon icon="solar:alarm-linear" width={14} height={14} className="text-warning" />
+                          Batas <strong className="text-foreground">{ext.jam_batas}</strong>
                         </span>
                       )}
                     </div>
@@ -557,12 +557,12 @@ export default function InfoMenuPublicPage({
                 </div>
 
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#29201A] dark:text-[#FFF8F2] leading-snug">
+                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground leading-snug">
                     {report.menu || "Menu Sajian Bergizi"}
                   </h2>
                 </div>
 
-                {/* Cheerful Dish Component Chips */}
+                {/* Dish Component Cards */}
                 {menuComponents.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                     {menuComponents.map((item, idx) => {
@@ -570,14 +570,14 @@ export default function InfoMenuPublicPage({
                       return (
                         <div
                           key={`${item}-${idx}`}
-                          className="flex items-center gap-2.5 rounded-xl border border-orange-100 dark:border-orange-950/60 bg-[#FFFBF5] dark:bg-[#1B1714] px-3 py-2.5"
+                          className="flex items-center gap-2.5 rounded-[9px] border border-border bg-background px-3 py-2.5"
                         >
                           <span
-                            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${style.tone}`}
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-[7px] shrink-0 ${style.tone}`}
                           >
                             <Icon icon={style.icon} width={17} height={17} />
                           </span>
-                          <span className="text-xs sm:text-sm font-semibold text-[#29201A] dark:text-[#F5EFEA] leading-snug">
+                          <span className="text-xs sm:text-sm font-semibold text-foreground leading-snug">
                             {item}
                           </span>
                         </div>
@@ -589,17 +589,17 @@ export default function InfoMenuPublicPage({
             </section>
 
             {/* VISUAL NUTRITION FACTS CARD */}
-            <section className="rounded-2xl border border-orange-200/70 dark:border-orange-900/40 bg-white dark:bg-[#231E1A] p-5 sm:p-6 space-y-5 shadow-xs">
+            <section className="rounded-[12px] border border-border bg-card p-5 sm:p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-xs shrink-0">
-                    <Icon icon="solar:heart-pulse-bold" width={20} height={20} />
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[9px] bg-lightprimary text-primary shrink-0">
+                    <Icon icon="solar:heart-pulse-bold-duotone" width={20} height={20} />
                   </span>
                   <div>
-                    <h3 className="text-sm sm:text-base font-bold text-[#29201A] dark:text-[#FFF8F2]">
+                    <h3 className="text-sm sm:text-base font-bold text-foreground">
                       Kandungan Nilai Gizi
                     </h3>
-                    <p className="text-xs text-[#7A685B] dark:text-[#B6A79C]">
+                    <p className="text-xs text-muted-foreground">
                       {activePortion === "kecil"
                         ? "Porsi Kecil · Balita, PAUD/TK & SD 1–3"
                         : "Porsi Besar · SD 4–6, SMP, SMA & Dewasa"}
@@ -608,14 +608,14 @@ export default function InfoMenuPublicPage({
                 </div>
 
                 {giziKecil && (
-                  <div className="inline-flex rounded-full bg-orange-100/80 dark:bg-[#1A1613] p-1 text-xs font-semibold self-start sm:self-auto">
+                  <div className="inline-flex rounded-full bg-muted p-1 text-xs font-semibold self-start sm:self-auto">
                     <button
                       type="button"
                       onClick={() => setActivePortion("besar")}
                       className={`px-4 py-1.5 rounded-full transition-all duration-150 ${
                         activePortion === "besar"
-                          ? "bg-orange-500 text-white shadow-xs"
-                          : "text-[#6B5B50] dark:text-[#B6A79C] hover:text-[#29201A] dark:hover:text-white"
+                          ? "bg-primary text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       Porsi Besar
@@ -625,8 +625,8 @@ export default function InfoMenuPublicPage({
                       onClick={() => setActivePortion("kecil")}
                       className={`px-4 py-1.5 rounded-full transition-all duration-150 ${
                         activePortion === "kecil"
-                          ? "bg-orange-500 text-white shadow-xs"
-                          : "text-[#6B5B50] dark:text-[#B6A79C] hover:text-[#29201A] dark:hover:text-white"
+                          ? "bg-primary text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       Porsi Kecil
@@ -636,8 +636,8 @@ export default function InfoMenuPublicPage({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-                {/* Left: Hero Energy Highlight */}
-                <div className="md:col-span-5 rounded-2xl bg-gradient-to-br from-orange-500 via-orange-500 to-amber-500 p-5 text-white flex flex-col justify-between gap-4 shadow-xs">
+                {/* Left: Hero Energy Highlight (SiGizi Primary → Secondary Gradient) */}
+                <div className="md:col-span-5 rounded-[10px] bg-gradient-to-br from-primary to-secondary p-5 text-white flex flex-col justify-between gap-4 shadow-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-white/85">
                       Total Energi
@@ -666,17 +666,17 @@ export default function InfoMenuPublicPage({
                 </div>
 
                 {/* Right: 4 Macronutrient Bars */}
-                <div className="md:col-span-7 rounded-2xl border border-orange-100 dark:border-orange-950/60 bg-[#FFFBF5] dark:bg-[#1B1714] p-4 sm:p-5 flex flex-col justify-center gap-3.5">
+                <div className="md:col-span-7 rounded-[10px] border border-border bg-background p-4 sm:p-5 flex flex-col justify-center gap-3.5">
                   {macros.map((m) => {
                     const pct = Math.min(100, Math.round((m.num / m.target) * 100));
                     return (
                       <div key={m.label} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[#29201A] dark:text-[#F5EFEA]">
+                          <span className="font-semibold text-foreground">
                             {m.label}
                           </span>
                           <div className="flex items-center gap-2 tabular-nums">
-                            <span className="font-bold text-[#29201A] dark:text-[#FFF8F2]">
+                            <span className="font-bold text-foreground">
                               {m.value} {m.unit}
                             </span>
                             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${m.pillCls}`}>
@@ -684,7 +684,7 @@ export default function InfoMenuPublicPage({
                             </span>
                           </div>
                         </div>
-                        <div className="h-2 w-full rounded-full bg-orange-100/80 dark:bg-[#2A2420] overflow-hidden">
+                        <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${m.barCls}`}
                             style={{ width: `${pct}%` }}
@@ -697,33 +697,33 @@ export default function InfoMenuPublicPage({
               </div>
             </section>
 
-            {/* WARM HYGIENE TIP & CONTACT STRIP */}
+            {/* HYGIENE TIP & CONTACT STRIP */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <section className="md:col-span-7 rounded-2xl border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/90 dark:bg-amber-950/25 p-5 flex items-start gap-3.5">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+              <section className="md:col-span-7 rounded-[12px] border border-warning/30 bg-lightwarning p-5 flex items-start gap-3.5">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-[9px] bg-warning/15 text-warning shrink-0">
                   <Icon icon="solar:cup-hot-bold-duotone" width={21} height={21} />
                 </span>
                 <div className="space-y-1.5 text-xs">
-                  <h4 className="font-bold text-[#29201A] dark:text-[#FFF8F2]">
+                  <h4 className="font-bold text-foreground">
                     Tips Menikmati Sajian Segar
                   </h4>
-                  <ul className="space-y-1 text-[#6B5B50] dark:text-[#C5B7AC] leading-relaxed">
+                  <ul className="space-y-1 text-muted-foreground leading-relaxed">
                     <li>• Santap segera selagi hangat dan jangan melewati jam batas konsumsi.</li>
                     <li>• Sajian bergizi sebaiknya dihabiskan di tempat dan tidak dibawa pulang.</li>
                   </ul>
                 </div>
               </section>
 
-              <section className="md:col-span-5 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/80 dark:bg-emerald-950/25 p-5 flex flex-col justify-between gap-3">
+              <section className="md:col-span-5 rounded-[12px] border border-success/30 bg-lightsuccess p-5 flex flex-col justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[9px] bg-success/15 text-success shrink-0">
                     <Icon icon="solar:chat-round-dots-bold-duotone" width={21} height={21} />
                   </span>
                   <div className="text-xs">
-                    <h4 className="font-bold text-[#29201A] dark:text-[#FFF8F2]">
+                    <h4 className="font-bold text-foreground">
                       Saran &amp; Masukan Menu
                     </h4>
-                    <p className="text-[#5F6F64] dark:text-[#AEC5B5] mt-0.5 leading-relaxed">
+                    <p className="text-muted-foreground mt-0.5 leading-relaxed">
                       Punya masukan rasa, alergi, atau kualitas sajian? Sampaikan langsung ke tim dapur.
                     </p>
                   </div>
@@ -735,7 +735,7 @@ export default function InfoMenuPublicPage({
                       href={waUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-semibold text-white transition-all active:scale-[0.97]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-success hover:bg-successemphasis px-4 text-xs font-semibold text-white transition-all active:scale-[0.97]"
                     >
                       <Icon icon="solar:phone-calling-rounded-linear" width={15} height={15} />
                       <span>Hubungi via WhatsApp</span>
@@ -744,7 +744,7 @@ export default function InfoMenuPublicPage({
                     <button
                       type="button"
                       onClick={() => void handleShareMenu()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-semibold text-white transition-all active:scale-[0.97]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-success hover:bg-successemphasis px-4 text-xs font-semibold text-white transition-all active:scale-[0.97]"
                     >
                       <Icon icon="solar:share-linear" width={15} height={15} />
                       <span>Bagikan Info Menu</span>
@@ -761,7 +761,7 @@ export default function InfoMenuPublicPage({
       {lightboxOpen && activeMediaUrl && (
         <div
           onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-modal-enter"
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 animate-modal-enter"
         >
           <button
             type="button"
@@ -776,15 +776,15 @@ export default function InfoMenuPublicPage({
             src={activeMediaUrl}
             alt={report?.menu || "Pratinjau Menu"}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+            className="max-h-[88vh] max-w-[92vw] rounded-[12px] object-contain shadow-2xl"
           />
         </div>
       )}
 
       {/* Clean Personal Footer */}
-      <footer className="relative z-10 border-t border-orange-200/60 dark:border-orange-950/50 bg-white/70 dark:bg-[#1B1714]/80 py-4 px-4 text-center text-[11px] text-[#7A685B] dark:text-[#A5978D]">
-        &copy; 2026 <span className="font-semibold text-[#29201A] dark:text-[#FFF8F2]">SiGizi</span> &middot; Developed by{" "}
-        <span className="font-semibold text-orange-600 dark:text-orange-400">tanpaharta007</span>
+      <footer className="relative z-10 border-t border-border bg-card py-4 px-4 text-center text-[11px] text-muted-foreground">
+        &copy; 2026 <span className="font-semibold text-foreground">SiGizi</span> &middot; Developed by{" "}
+        <span className="font-semibold text-primary">tanpaharta007</span>
       </footer>
     </div>
   );

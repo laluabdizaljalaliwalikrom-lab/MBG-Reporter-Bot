@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { useState, useEffect, useCallback } from "react";
 
 export interface ExtractedGizi {
   Energi?: number;
@@ -49,8 +48,6 @@ export interface MBGReport {
 }
 
 const CACHE_KEY = "mygizi_reports_cache_v1";
-const REPORT_COLUMNS =
-  "id, created_at, extracted_data, status, tanggal, porsi_besar, porsi_kecil, menu, energi, protein, lemak, karbohidrat, serat, photo_url, poster_url";
 
 function readCachedReports(): MBGReport[] | null {
   try {
@@ -74,90 +71,71 @@ function writeCachedReports(rows: MBGReport[]): void {
 }
 
 export function useLaporanRealtime() {
-  const [reports, setReports] = useState<MBGReport[]>([]);
+  const [reports, setReportsState] = useState<MBGReport[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const setReports: React.Dispatch<React.SetStateAction<MBGReport[]>> = useCallback(
+    (updater) => {
+      setReportsState((prev) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        writeCachedReports(next);
+        return next;
+      });
+    },
+    []
+  );
 
-    // 0 & 1. Instant SWR hydration from sessionStorage + lean fetch from Supabase
-    async function fetchInitialReports() {
-      const cached = readCachedReports();
-      if (cached && cached.length > 0 && active) {
-        setReports(cached);
-        setLoading(false);
-      } else if (active) {
-        setLoading(true);
+  const fetchReports = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoading(true);
+      const res = await fetch("/api/reports", { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
-
-      try {
-        const { data, error: fetchError } = await supabase
-          .from("mbg_reports")
-          .select(REPORT_COLUMNS)
-          .order("created_at", { ascending: false });
-
-        if (fetchError) throw fetchError;
-        if (!active) return;
-
-        const rows = (data as MBGReport[]) || [];
-        setReports(rows);
+      const json = await res.json();
+      if (json.status === "success" && Array.isArray(json.data)) {
+        const rows = json.data as MBGReport[];
+        setReportsState(rows);
         writeCachedReports(rows);
-      } catch (err: unknown) {
-        if (!active) return;
-        console.error("useLaporanRealtime: Error fetching initial reports:", err);
-        setError(err instanceof Error ? err : new Error(String(err)));
-      } finally {
-        if (active) setLoading(false);
+        setError(null);
       }
+    } catch (err: unknown) {
+      console.error("useLaporanRealtime: Error fetching reports:", err);
+      setError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
+  useEffect(() => {
     const initTimer = setTimeout(() => {
-      void fetchInitialReports();
+      const cached = readCachedReports();
+      if (cached && cached.length > 0) {
+        setReportsState(cached);
+        setLoading(false);
+        void fetchReports(true);
+      } else {
+        void fetchReports(false);
+      }
     }, 0);
 
-    // 2. Setup Supabase Realtime Subscription for mbg_reports table
-    const reportsChannel = supabase
-      .channel("public:mbg_reports")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "mbg_reports",
-        },
-        (payload) => {
-          const { eventType, new: newRow, old: oldRow } = payload;
-
-          setReports((prev) => {
-            let next = prev;
-            if (eventType === "INSERT") {
-              next = [newRow as MBGReport, ...prev.filter((i) => i.id !== (newRow as MBGReport).id)];
-            } else if (eventType === "UPDATE") {
-              next = prev.map((item) =>
-                item.id === newRow.id ? (newRow as MBGReport) : item
-              );
-            } else if (eventType === "DELETE") {
-              next = prev.filter((item) => item.id !== oldRow.id);
-            }
-            writeCachedReports(next);
-            return next;
-          });
-        }
-      )
-      .subscribe();
+    const handleFocus = () => {
+      void fetchReports(true);
+    };
+    window.addEventListener("focus", handleFocus);
 
     return () => {
-      active = false;
       clearTimeout(initTimer);
-      supabase.removeChannel(reportsChannel);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, []);
+  }, [fetchReports]);
 
   return {
     reports,
     loading,
     error,
     setReports,
+    refreshReports: () => fetchReports(false),
   };
 }

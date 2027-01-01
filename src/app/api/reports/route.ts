@@ -48,6 +48,29 @@ async function uploadPhotoToStorage(base64Data: string, reportId: string): Promi
   return publicUrl;
 }
 
+const REPORT_LIST_COLUMNS =
+  "id, created_at, extracted_data, status, tanggal, porsi_besar, porsi_kecil, menu, energi, protein, lemak, karbohidrat, serat, photo_url, poster_url";
+
+export async function GET() {
+  try {
+    const { data, error } = await supabase
+      .from("mbg_reports")
+      .select(REPORT_LIST_COLUMNS)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    return NextResponse.json({
+      status: "success",
+      data: data || [],
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Gagal memuat daftar laporan.";
+    console.error("GET /api/reports error:", error);
+    return NextResponse.json({ status: "error", message }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();

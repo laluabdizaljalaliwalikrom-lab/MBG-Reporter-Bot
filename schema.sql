@@ -541,6 +541,29 @@ CREATE TABLE IF NOT EXISTS mbg_payroll_slips (
 );
 ALTER TABLE mbg_payroll_slips DISABLE ROW LEVEL SECURITY;
 
+-- =========================================================================
+-- FASE 8: SECURITY HARDENING — AKTIFKAN RLS DI SEMUA TABEL PUBLIC (DEFAULT DENY)
+-- Jalankan blok ini di Supabase SQL Editor SETELAH mengisi env:
+--   SUPABASE_SERVICE_ROLE_KEY (di .env.local dan Vercel Environment Variables)
+-- Efek:
+--   - Semua akses langsung dari browser/luar memakai anon key otomatis DITOLAK.
+--   - Semua 52 API Route Next.js (yang sudah diproteksi login HMAC + RBAC)
+--     tetap berjalan mulus menggunakan SUPABASE_SERVICE_ROLE_KEY di sisi server.
+-- =========================================================================
+DO $$
+DECLARE
+    tbl RECORD;
+BEGIN
+    FOR tbl IN
+        SELECT tablename
+        FROM pg_tables
+        WHERE schemaname = 'public'
+    LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl.tablename);
+    END LOOP;
+END $$;
+
+
 
 
 

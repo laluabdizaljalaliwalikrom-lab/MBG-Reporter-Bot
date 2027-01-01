@@ -65,7 +65,10 @@ export async function GET() {
       data: data || [],
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Gagal memuat daftar laporan.";
+    const message =
+      error instanceof Error
+        ? error.message
+        : (error as { message?: string })?.message || "Gagal memuat daftar laporan.";
     console.error("GET /api/reports error:", error);
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }

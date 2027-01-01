@@ -111,7 +111,7 @@ export default function LoginPage() {
                 Selamat datang kembali
               </h1>
               <p className="text-xs text-muted-foreground mt-1">
-                Masuk ke dashboard <span className="font-semibold text-foreground">SiGizi</span> untuk mengelola operasional &amp; keuangan.
+                Masuk ke dashboard <span className="font-semibold text-foreground">MyGizi</span> untuk mengelola operasional &amp; keuangan.
               </p>
             </div>
           </div>
@@ -206,7 +206,7 @@ export default function LoginPage() {
           </form>
 
           <p className="pt-4 border-t border-border text-[11px] text-muted-foreground text-center">
-            &copy; 2026 SiGizi &middot; Developed by <span className="font-semibold text-foreground">tanpaharta007</span>
+            &copy; 2026 MyGizi &middot; Developed by <span className="font-semibold text-foreground">tanpaharta007</span>
           </p>
         </div>
       </div>

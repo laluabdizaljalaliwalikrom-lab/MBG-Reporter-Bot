@@ -73,7 +73,7 @@ export default function ReportPreviewModal({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `poster-sigizi-${previewData.reportId}.png`;
+      a.download = `poster-mygizi-${previewData.reportId}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

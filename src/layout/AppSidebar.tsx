@@ -199,7 +199,7 @@ export default function AppSidebar({ activeTab, onSelectTab, permissions, roleNa
             <Icon icon="solar:square-top-down-linear" width={18} height={18} className="text-primary shrink-0" />
           </Link>
           <p className="text-center text-[11px] text-muted-foreground">
-            &copy; 2026 SiGizi &middot; <span className="font-semibold text-foreground">tanpaharta007</span>
+            &copy; 2026 MyGizi &middot; <span className="font-semibold text-foreground">tanpaharta007</span>
           </p>
         </div>
       )}

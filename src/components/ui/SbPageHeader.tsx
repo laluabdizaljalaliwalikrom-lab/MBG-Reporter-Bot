@@ -26,7 +26,7 @@ export default function SbPageHeader({
     >
       <div>
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
-          <span>SiGizi</span>
+          <span>MyGizi</span>
           <ChevronRight className="w-3.5 h-3.5" />
           <span className="text-primary font-semibold">{title}</span>
         </div>

@@ -4,10 +4,10 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
-# SiGizi — Panduan AI Pengembangan
+# MyGizi — Panduan AI Pengembangan
 
 ## Deskripsi Proyek
-**SiGizi** (*Sistem Operasional & Keuangan SPPG Terpadu*) untuk **Satuan Pelayanan Pemenuhan Gizi (SPPG) Lombok Timur Sikur 2 — Yayasan Gerakan Arah Bersama** (Badan Gizi Nasional). Aplikasi web ERP penuh berbasis Dashboard untuk:
+**MyGizi** (*Sistem Operasional & Keuangan Terpadu*, dikembangkan oleh `tanpaharta007`) adalah aplikasi web ERP penuh berbasis Dashboard untuk:
 - Pelaporan distribusi harian & mingguan + generator poster media sosial (AI cutout ompreng BRIA RMBG-1.4)
 - Perencanaan menu bergizi berbasis Gemini AI (**Menu Planner / MBG Maker**) sesuai standar BGN & AKG
 - Pengadaan bahan baku & operasional (**Purchase Order / PO**)
@@ -124,7 +124,7 @@ src/
 
 ---
 
-## Konvensi UI / Design System (TailwindAdmin & 6 Prinsip UI/UX SiGizi)
+## Konvensi UI / Design System (TailwindAdmin & 6 Prinsip UI/UX MyGizi)
 Setiap pengembangan antarmuka **WAJIB** menerapkan 6 prinsip berikut secara konsisten:
 1. **Visual Hierarchy**: Maksimal **1 tombol Primary (`bg-primary`)** per blok/modal; aksi pendamping memakai `outline` (`border-border bg-card`); angka KPI & finansial wajib memakai `tabular-nums` dengan kontras ukuran tegas terhadap labelnya.
 2. **Spacing System (Grid 4px / 8px)**: Jarak antar-bagian `space-y-5` / `space-y-4`; padding kartu utama `p-5`, kartu KPI `p-4`; grid gap `gap-4` / `gap-5`. Radius standar kartu & tombol `rounded-[7px]`, modal `rounded-[12px]`.

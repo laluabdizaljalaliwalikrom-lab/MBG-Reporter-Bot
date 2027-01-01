@@ -18,7 +18,7 @@ export default function SiGiziLogo({
   inverted = false,
 }: SiGiziLogoProps) {
   const uid = useId().replace(/:/g, "");
-  const gradId = `sigizi-grad-${uid}`;
+  const gradId = `mygizi-grad-${uid}`;
   const iconDim = size === "lg" ? 42 : size === "sm" ? 32 : 36;
   const titleCls =
     size === "lg"
@@ -29,7 +29,7 @@ export default function SiGiziLogo({
 
   return (
     <div className="inline-flex items-center gap-2.5 min-w-0">
-      {/* Custom SiGizi Brand Mark */}
+      {/* Custom MyGizi Brand Mark */}
       <svg
         width={iconDim}
         height={iconDim}
@@ -37,7 +37,7 @@ export default function SiGiziLogo({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className="shrink-0"
-        aria-label="Logo SiGizi"
+        aria-label="Logo MyGizi"
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
@@ -74,7 +74,7 @@ export default function SiGiziLogo({
       {!compact && (
         <div className="leading-tight min-w-0">
           <span className={`${titleCls} block truncate ${inverted ? "text-white" : "text-foreground"}`}>
-            Si<span className={inverted ? "text-white/90" : "text-primary"}>Gizi</span>
+            My<span className={inverted ? "text-white/90" : "text-primary"}>Gizi</span>
           </span>
           {showSubtitle && subtitle && (
             <span

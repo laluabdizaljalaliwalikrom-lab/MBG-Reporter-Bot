@@ -484,7 +484,7 @@ export default function ManajemenSistemTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "Daftar_Relawan_SiGizi.csv";
+    a.download = "Daftar_Relawan_MyGizi.csv";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1071,7 +1071,7 @@ export default function ManajemenSistemTab({
                     <div>
                       <h2 className="text-base font-bold text-foreground">Peran &amp; Hak Akses Modul</h2>
                       <p className="text-xs text-muted-foreground">
-                        Atur modul yang dapat dibuka oleh setiap role pengguna SiGizi
+                        Atur modul yang dapat dibuka oleh setiap role pengguna MyGizi
                       </p>
                     </div>
                     <Button type="button" variant="primary" size="sm" onClick={openAddRole}>

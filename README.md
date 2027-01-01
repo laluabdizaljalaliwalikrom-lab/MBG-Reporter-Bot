@@ -1,6 +1,6 @@
-# SiGizi — Sistem Operasional & Keuangan SPPG Terpadu
+# MyGizi — Sistem Operasional & Keuangan Terpadu
 
-**SiGizi** adalah aplikasi web ERP operasional, logistik, gizi, pelaporan, dan keuangan standar **BPK (`versi04@2025`)** untuk **Satuan Pelayanan Pemenuhan Gizi (SPPG) Lombok Timur Sikur 2 — Yayasan Gerakan Arah Bersama** di bawah program **Makan Bergizi Gratis (MBG) — Badan Gizi Nasional (BGN)**.
+**MyGizi** adalah aplikasi web ERP operasional, logistik, gizi, pelaporan, dan keuangan standar **BPK (`versi04@2025`)** yang dikembangkan secara mandiri oleh **tanpaharta007**.
 
 ---
 

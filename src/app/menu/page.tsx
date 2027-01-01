@@ -783,7 +783,7 @@ export default function InfoMenuPublicPage({
 
       {/* Clean Personal Footer */}
       <footer className="relative z-10 border-t border-border bg-card py-4 px-4 text-center text-[11px] text-muted-foreground">
-        &copy; 2026 <span className="font-semibold text-foreground">SiGizi</span> &middot; Developed by{" "}
+        &copy; 2026 <span className="font-semibold text-foreground">MyGizi</span> &middot; Developed by{" "}
         <span className="font-semibold text-primary">tanpaharta007</span>
       </footer>
     </div>

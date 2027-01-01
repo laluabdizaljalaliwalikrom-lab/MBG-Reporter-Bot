@@ -1219,7 +1219,7 @@ export default function Dashboard() {
           {/* Footer (hidden on mobile where bottom thumb nav sits) */}
           <footer className="hidden lg:block bg-card py-3.5 border-t border-border text-center mt-auto print:hidden">
             <div className="container mx-auto px-4 text-center text-xs text-muted-foreground font-medium">
-              <span>&copy; 2026 SiGizi &bull; Satuan Pelayanan Pemenuhan Gizi &bull; Badan Gizi Nasional</span>
+              <span>&copy; 2026 MyGizi &middot; Developed by <strong className="text-foreground">tanpaharta007</strong></span>
             </div>
           </footer>
 

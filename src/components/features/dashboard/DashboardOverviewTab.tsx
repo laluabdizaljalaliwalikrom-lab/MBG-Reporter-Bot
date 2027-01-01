@@ -395,7 +395,7 @@ export default function DashboardOverviewTab({
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
-                Pusat Kendali <span className="text-primary">SiGizi</span>
+                Pusat Kendali <span className="text-primary">MyGizi</span>
               </h1>
               {activePeriod && (
                 <Badge color="primary" size="sm">

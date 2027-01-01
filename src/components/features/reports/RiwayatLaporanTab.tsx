@@ -1,11 +1,84 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import { Icon } from "@iconify/react";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import type { Report } from "@/types/report";
 import type { MBGReport } from "@/lib/hooks/useLaporanRealtime";
+
+const PAGE_SIZE = 12;
+
+function isOptimizableImageUrl(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith("/")) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname.endsWith(".supabase.co");
+  } catch {
+    return false;
+  }
+}
+
+function ReportThumb({
+  src,
+  alt,
+  sizes,
+  className = "",
+}: {
+  src: string;
+  alt: string;
+  sizes: string;
+  className?: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-0.5 text-muted-foreground w-full h-full">
+        <Icon icon="solar:chef-hat-linear" width={20} height={20} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-muted">
+      {!loaded && (
+        <div className="absolute inset-0 animate-pulse bg-muted-foreground/15" />
+      )}
+      {isOptimizableImageUrl(src) ? (
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          sizes={sizes}
+          quality={65}
+          loading="lazy"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`object-cover transition-opacity duration-300 ${
+            loaded ? "opacity-100" : "opacity-0"
+          } ${className}`}
+        />
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`w-full h-full object-cover transition-opacity duration-300 ${
+            loaded ? "opacity-100" : "opacity-0"
+          } ${className}`}
+        />
+      )}
+    </div>
+  );
+}
 
 interface RiwayatLaporanTabProps {
   reports: Report[];
@@ -66,6 +139,15 @@ export default function RiwayatLaporanTab({
   onAddNewReport,
 }: RiwayatLaporanTabProps) {
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
+
+  const dbReportMap = useMemo(() => {
+    const map = new Map<string, MBGReport>();
+    for (const r of dbReports) {
+      map.set(r.id, r);
+    }
+    return map;
+  }, [dbReports]);
 
   const stats = useMemo(() => {
     const sent = reports.filter((r) => r.status === "Sent").length;
@@ -103,6 +185,12 @@ export default function RiwayatLaporanTab({
         return sortDirection === "asc" ? dateA - dateB : dateB - dateA;
       });
   }, [reports, statusFilter, searchQuery, sortDirection]);
+
+  const displayedReports = useMemo(
+    () => filteredReports.slice(0, visibleCount),
+    [filteredReports, visibleCount]
+  );
+  const remainingCount = Math.max(0, filteredReports.length - displayedReports.length);
 
   const statusTabs = [
     { id: "All", label: "Semua", count: stats.total },
@@ -211,7 +299,10 @@ export default function RiwayatLaporanTab({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(tab.id)}
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
                     active
                       ? "bg-primary text-white"
@@ -244,7 +335,10 @@ export default function RiwayatLaporanTab({
                 type="text"
                 placeholder="Cari menu atau tanggal..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className="h-9 w-full sm:w-56 rounded-md border border-border bg-transparent pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
               />
               {searchQuery && (
@@ -335,9 +429,10 @@ export default function RiwayatLaporanTab({
             )}
           </div>
         ) : viewMode === "grid" ? (
+          <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {filteredReports.map((report) => {
-              const dbRow = dbReports.find((r) => r.id === report.id);
+            {displayedReports.map((report) => {
+              const dbRow = dbReportMap.get(report.id);
               const photoUrl = dbRow?.photo_url || report.photoUrl;
               const posterUrl = dbRow?.poster_url || report.posterUrl;
               const energi = report.giziBesar?.Energi || 0;
@@ -350,12 +445,11 @@ export default function RiwayatLaporanTab({
                   {/* Image Frame */}
                   <div className="relative w-full h-32 rounded-md overflow-hidden bg-muted border border-border flex items-center justify-center">
                     {photoUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
+                      <ReportThumb
                         src={photoUrl}
                         alt={`Foto ${report.menu}`}
-                        loading="lazy"
-                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                        className="hover:scale-105 transition-transform duration-300"
                       />
                     ) : (
                       <div className="flex flex-col items-center gap-0.5 text-muted-foreground">
@@ -458,8 +552,24 @@ export default function RiwayatLaporanTab({
               );
             })}
           </div>
+          {remainingCount > 0 && (
+            <div className="flex items-center justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                className="inline-flex h-9 items-center gap-2 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-4 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98]"
+              >
+                <Icon icon="solar:alt-arrow-down-linear" width={15} height={15} />
+                <span>
+                  Tampilkan {Math.min(PAGE_SIZE, remainingCount)} Lainnya ({remainingCount} tersisa)
+                </span>
+              </button>
+            </div>
+          )}
+          </div>
         ) : (
           /* TABLE VIEW (TailwindAdmin ProductPerformance style) */
+          <div className="space-y-4">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
@@ -472,8 +582,8 @@ export default function RiwayatLaporanTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-xs">
-                {filteredReports.map((report) => {
-                  const dbRow = dbReports.find((r) => r.id === report.id);
+                {displayedReports.map((report) => {
+                  const dbRow = dbReportMap.get(report.id);
                   const photoUrl = dbRow?.photo_url || report.photoUrl;
                   const energi = report.giziBesar?.Energi || 0;
 
@@ -488,12 +598,13 @@ export default function RiwayatLaporanTab({
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2.5">
                           {photoUrl ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={photoUrl}
-                              alt=""
-                              className="h-9 w-9 rounded-md object-cover border border-border shrink-0"
-                            />
+                            <div className="h-9 w-9 rounded-md overflow-hidden border border-border shrink-0">
+                              <ReportThumb
+                                src={photoUrl}
+                                alt=""
+                                sizes="36px"
+                              />
+                            </div>
                           ) : (
                             <div className="flex h-9 w-9 items-center justify-center rounded-md bg-lightprimary text-primary shrink-0">
                               <Icon icon="solar:chef-hat-linear" width={16} height={16} />
@@ -563,6 +674,21 @@ export default function RiwayatLaporanTab({
                 })}
               </tbody>
             </table>
+          </div>
+          {remainingCount > 0 && (
+            <div className="flex items-center justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                className="inline-flex h-9 items-center gap-2 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-4 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98]"
+              >
+                <Icon icon="solar:alt-arrow-down-linear" width={15} height={15} />
+                <span>
+                  Tampilkan {Math.min(PAGE_SIZE, remainingCount)} Lainnya ({remainingCount} tersisa)
+                </span>
+              </button>
+            </div>
+          )}
           </div>
         )}
       </CardBox>

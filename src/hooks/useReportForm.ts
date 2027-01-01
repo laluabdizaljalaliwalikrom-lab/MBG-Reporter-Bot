@@ -164,11 +164,11 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
         }
       };
 
-      // Normalize to JPEG via canvas so WebP/AVIF/oversized photos always render cleanly
+      // Adaptive compression via canvas (max 1080px, target <= 220 KB) to save Supabase Storage
       const img = new Image();
       img.onload = () => {
         try {
-          const maxDim = 1280;
+          const maxDim = 1080;
           let width = img.naturalWidth || img.width;
           let height = img.naturalHeight || img.height;
           if (width > maxDim || height > maxDim) {
@@ -188,7 +188,28 @@ export function useReportForm({ sppgList, showToast }: UseReportFormOptions) {
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            applyNormalized(canvas.toDataURL("image/jpeg", 0.9));
+
+            const targetBytes = 220 * 1024;
+            const qualities = [0.78, 0.68, 0.58];
+            let compressed = canvas.toDataURL("image/jpeg", qualities[0]);
+            for (const q of qualities) {
+              compressed = canvas.toDataURL("image/jpeg", q);
+              const estBytes = Math.round((compressed.length * 3) / 4);
+              if (estBytes <= targetBytes) break;
+            }
+
+            const origKb = Math.max(1, Math.round(file.size / 1024));
+            const outKb = Math.max(1, Math.round(((compressed.length * 3) / 4) / 1024));
+            const fmtSize = (kb: number) =>
+              kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+            if (origKb > outKb + 15) {
+              showToast?.(
+                `Foto dikompres otomatis (${fmtSize(origKb)} → ${fmtSize(outKb)})`,
+                "info"
+              );
+            }
+
+            applyNormalized(compressed);
             return;
           }
         } catch {

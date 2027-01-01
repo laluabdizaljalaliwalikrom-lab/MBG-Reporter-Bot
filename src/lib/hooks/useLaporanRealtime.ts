@@ -31,8 +31,8 @@ export interface ExtractedReportData {
 export interface MBGReport {
   id: string;
   created_at: string;
-  whatsapp_from: string | null;
-  raw_message: string | null;
+  whatsapp_from?: string | null;
+  raw_message?: string | null;
   extracted_data: ExtractedReportData | null;
   status: "DRAFT" | "SENT" | "APPROVED" | string;
   tanggal: string | null;
@@ -48,35 +48,73 @@ export interface MBGReport {
   poster_url: string | null;
 }
 
+const CACHE_KEY = "mygizi_reports_cache_v1";
+const REPORT_COLUMNS =
+  "id, created_at, extracted_data, status, tanggal, porsi_besar, porsi_kecil, menu, energi, protein, lemak, karbohidrat, serat, photo_url, poster_url";
+
+function readCachedReports(): MBGReport[] | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.sessionStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MBGReport[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedReports(rows: MBGReport[]): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.sessionStorage.setItem(CACHE_KEY, JSON.stringify(rows.slice(0, 120)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export function useLaporanRealtime() {
   const [reports, setReports] = useState<MBGReport[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    // 1. Fetch initial reports from Supabase mbg_reports table
+    let active = true;
+
+    // 0 & 1. Instant SWR hydration from sessionStorage + lean fetch from Supabase
     async function fetchInitialReports() {
-      try {
+      const cached = readCachedReports();
+      if (cached && cached.length > 0 && active) {
+        setReports(cached);
+        setLoading(false);
+      } else if (active) {
         setLoading(true);
-        const { data, error } = await supabase
+      }
+
+      try {
+        const { data, error: fetchError } = await supabase
           .from("mbg_reports")
-          .select("*")
+          .select(REPORT_COLUMNS)
           .order("created_at", { ascending: false });
 
-        if (error) {
-          throw error;
-        }
+        if (fetchError) throw fetchError;
+        if (!active) return;
 
-        setReports((data as MBGReport[]) || []);
+        const rows = (data as MBGReport[]) || [];
+        setReports(rows);
+        writeCachedReports(rows);
       } catch (err: unknown) {
+        if (!active) return;
         console.error("useLaporanRealtime: Error fetching initial reports:", err);
         setError(err instanceof Error ? err : new Error(String(err)));
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
-    fetchInitialReports();
+    const initTimer = setTimeout(() => {
+      void fetchInitialReports();
+    }, 0);
 
     // 2. Setup Supabase Realtime Subscription for mbg_reports table
     const reportsChannel = supabase
@@ -84,28 +122,34 @@ export function useLaporanRealtime() {
       .on(
         "postgres_changes",
         {
-          event: "*", // Listen for INSERT, UPDATE, and DELETE events
+          event: "*",
           schema: "public",
-          table: "mbg_reports"
+          table: "mbg_reports",
         },
         (payload) => {
           const { eventType, new: newRow, old: oldRow } = payload;
 
-          if (eventType === "INSERT") {
-            setReports((prev) => [newRow as MBGReport, ...prev]);
-          } else if (eventType === "UPDATE") {
-            setReports((prev) =>
-              prev.map((item) => (item.id === newRow.id ? (newRow as MBGReport) : item))
-            );
-          } else if (eventType === "DELETE") {
-            setReports((prev) => prev.filter((item) => item.id !== oldRow.id));
-          }
+          setReports((prev) => {
+            let next = prev;
+            if (eventType === "INSERT") {
+              next = [newRow as MBGReport, ...prev.filter((i) => i.id !== (newRow as MBGReport).id)];
+            } else if (eventType === "UPDATE") {
+              next = prev.map((item) =>
+                item.id === newRow.id ? (newRow as MBGReport) : item
+              );
+            } else if (eventType === "DELETE") {
+              next = prev.filter((item) => item.id !== oldRow.id);
+            }
+            writeCachedReports(next);
+            return next;
+          });
         }
       )
       .subscribe();
 
-    // Cleanup subscription channel on unmount
     return () => {
+      active = false;
+      clearTimeout(initTimer);
       supabase.removeChannel(reportsChannel);
     };
   }, []);
@@ -114,6 +158,6 @@ export function useLaporanRealtime() {
     reports,
     loading,
     error,
-    setReports
+    setReports,
   };
 }

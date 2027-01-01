@@ -33,6 +33,7 @@ async function uploadPhotoToStorage(base64Data: string, reportId: string): Promi
     .from("posters")
     .upload(fileName, buffer, {
       contentType,
+      cacheControl: "31536000",
       upsert: true
     });
 

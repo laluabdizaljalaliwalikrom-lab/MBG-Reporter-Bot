@@ -224,14 +224,14 @@ export function finalizeCutoutFromCanvas(srcCanvas: HTMLCanvasElement): CutoutRe
   const cropW = Math.max(1, maxX - minX + 1);
   const cropH = Math.max(1, maxY - minY + 1);
 
-  const maxObjDim = 960;
+  const maxObjDim = 720;
   const scale = Math.min(1, maxObjDim / Math.max(cropW, cropH));
   const drawW = Math.max(1, Math.round(cropW * scale));
   const drawH = Math.max(1, Math.round(cropH * scale));
 
-  const padX = 48;
-  const padTop = 34;
-  const padBottom = 64;
+  const padX = 36;
+  const padTop = 26;
+  const padBottom = 48;
 
   const outCanvas = document.createElement("canvas");
   outCanvas.width = drawW + padX * 2;

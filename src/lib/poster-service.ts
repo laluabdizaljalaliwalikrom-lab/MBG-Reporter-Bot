@@ -410,7 +410,11 @@ export async function generatePoster(reportId: string, templateId: string = '1')
   const fileName = `poster-${reportId}-t${templateId}-${Date.now()}.png`;
   const { error: uploadError } = await supabase.storage
     .from('posters')
-    .upload(fileName, pngData, { contentType: 'image/png', upsert: true });
+    .upload(fileName, pngData, {
+      contentType: 'image/png',
+      cacheControl: '31536000',
+      upsert: true,
+    });
 
   if (uploadError) throw uploadError;
 

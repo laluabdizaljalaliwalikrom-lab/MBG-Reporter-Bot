@@ -3,11 +3,13 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 import { getRequiredApiPermission, hasModulePermission } from "@/lib/rbac";
 
-const PUBLIC_PAGES = ["/login", "/menu"];
+const PUBLIC_PAGES = ["/login", "/menu", "/forgot-password", "/reset-password"];
 const PUBLIC_API_PREFIXES = [
   "/api/auth/login",
   "/api/auth/logout",
   "/api/auth/me",
+  "/api/auth/forgot-password",
+  "/api/auth/reset-password",
   "/api/public",
 ];
 

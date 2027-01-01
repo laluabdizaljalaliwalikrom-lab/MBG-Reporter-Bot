@@ -99,3 +99,72 @@ export async function requireAdmin(): Promise<SessionUser | null> {
   if (!session || !isAdminRole(session.role_name)) return null;
   return session;
 }
+
+export interface ResetTokenPayload {
+  uid: string;
+  email: string;
+  exp: number;
+}
+
+function getResetSecret(passwordHash: string): string {
+  return `${getAuthSecret()}:reset:${passwordHash}`;
+}
+
+/**
+ * Creates a stateless, 30-minute, single-use password reset token.
+ * Bound to the user's current password_hash so the token automatically
+ * becomes invalid the moment the password is changed.
+ */
+export function signPasswordResetToken(
+  userId: string,
+  email: string,
+  currentPasswordHash: string,
+  ttlMs: number = 1000 * 60 * 30
+): string {
+  const payload: ResetTokenPayload = {
+    uid: userId,
+    email: email.toLowerCase(),
+    exp: Date.now() + ttlMs,
+  };
+  const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getResetSecret(currentPasswordHash))
+    .update(data)
+    .digest("base64url");
+  return `${data}.${sig}`;
+}
+
+export function decodePasswordResetToken(token: string | undefined): ResetTokenPayload | null {
+  if (!token || !token.includes(".")) return null;
+  const [data] = token.split(".");
+  if (!data) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as ResetTokenPayload;
+    if (!parsed.uid || !parsed.email || !parsed.exp) return null;
+    if (Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function verifyPasswordResetToken(
+  token: string | undefined,
+  currentPasswordHash: string
+): ResetTokenPayload | null {
+  if (!token || !token.includes(".")) return null;
+  const [data, sig] = token.split(".");
+  if (!data || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac("sha256", getResetSecret(currentPasswordHash))
+    .update(data)
+    .digest("base64url");
+
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+    return null;
+  }
+
+  return decodePasswordResetToken(token);
+}

@@ -24,7 +24,7 @@ interface PeriodContextType {
 
 const PeriodContext = createContext<PeriodContextType | undefined>(undefined);
 const STORAGE_KEY = "mbg_active_period_id";
-const PUBLIC_PATHS = ["/login", "/menu"];
+const PUBLIC_PATHS = ["/login", "/menu", "/forgot-password", "/reset-password"];
 
 export function PeriodProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

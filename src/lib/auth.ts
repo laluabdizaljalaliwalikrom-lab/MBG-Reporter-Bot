@@ -37,10 +37,13 @@ export function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(hashBuffer, keyBuffer);
 }
 
-export function signSessionToken(user: Omit<SessionUser, "exp">): string {
+export function signSessionToken(
+  user: Omit<SessionUser, "exp">,
+  ttlMs: number = 1000 * 60 * 60 * 24 * 7
+): string {
   const payload: SessionUser = {
     ...user,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
+    exp: Date.now() + ttlMs,
   };
   const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = crypto

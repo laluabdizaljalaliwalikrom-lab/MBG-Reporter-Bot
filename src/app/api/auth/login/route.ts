@@ -18,6 +18,16 @@ export async function POST(request: Request) {
     const body = await request.json();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
+    const rememberDevice = body.rememberDevice !== false;
+    const sessionTtlMs = rememberDevice
+      ? 1000 * 60 * 60 * 24 * 30 // 30 days
+      : 1000 * 60 * 60 * 24; // 24h token exp with browser-session cookie
+    const cookieOpts = {
+      httpOnly: true,
+      sameSite: "lax" as const,
+      path: "/",
+      ...(rememberDevice ? { maxAge: 60 * 60 * 24 * 30 } : {}),
+    };
 
     if (!email || !password) {
       return NextResponse.json(
@@ -75,14 +85,17 @@ export async function POST(request: Request) {
       }
     } else if (userErr && email === DEFAULT_BOOTSTRAP_EMAIL && password === DEFAULT_BOOTSTRAP_PASS) {
       // Fallback if mbg_users table has not been migrated in Supabase yet
-      const token = signSessionToken({
-        id: "bootstrap-admin",
-        nama_lengkap: "Admin SPPG",
-        email: DEFAULT_BOOTSTRAP_EMAIL,
-        role_name: "Super Admin",
-        sppg_id: null,
-        permissions: ["*"],
-      });
+      const token = signSessionToken(
+        {
+          id: "bootstrap-admin",
+          nama_lengkap: "Admin SPPG",
+          email: DEFAULT_BOOTSTRAP_EMAIL,
+          role_name: "Super Admin",
+          sppg_id: null,
+          permissions: ["*"],
+        },
+        sessionTtlMs
+      );
       const res = NextResponse.json({
         status: "success",
         user: {
@@ -92,12 +105,7 @@ export async function POST(request: Request) {
           role_name: "Super Admin",
         },
       });
-      res.cookies.set(SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      res.cookies.set(SESSION_COOKIE_NAME, token, cookieOpts);
       return res;
     }
 
@@ -143,14 +151,17 @@ export async function POST(request: Request) {
 
     const resolvedPermissions = normalizePermissions(rolePermsRaw, userRecord.role_name);
 
-    const token = signSessionToken({
-      id: userRecord.id,
-      nama_lengkap: userRecord.nama_lengkap,
-      email: userRecord.email,
-      role_name: userRecord.role_name || "Relawan",
-      sppg_id: userRecord.sppg_id || null,
-      permissions: resolvedPermissions,
-    });
+    const token = signSessionToken(
+      {
+        id: userRecord.id,
+        nama_lengkap: userRecord.nama_lengkap,
+        email: userRecord.email,
+        role_name: userRecord.role_name || "Relawan",
+        sppg_id: userRecord.sppg_id || null,
+        permissions: resolvedPermissions,
+      },
+      sessionTtlMs
+    );
 
     // Best-effort audit log
     await supabase.from("mbg_audit_logs").insert({
@@ -172,12 +183,7 @@ export async function POST(request: Request) {
         permissions: resolvedPermissions,
       },
     });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, cookieOpts);
     return res;
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "Gagal memproses login.";

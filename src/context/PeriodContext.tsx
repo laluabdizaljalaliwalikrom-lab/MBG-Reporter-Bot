@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 export interface PeriodItem {
   id: string;
@@ -23,16 +24,21 @@ interface PeriodContextType {
 
 const PeriodContext = createContext<PeriodContextType | undefined>(undefined);
 const STORAGE_KEY = "mbg_active_period_id";
+const PUBLIC_PATHS = ["/login", "/menu"];
 
 export function PeriodProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [periods, setPeriods] = useState<PeriodItem[]>([]);
   const [activePeriodId, setActivePeriodIdState] = useState<string>("");
   const [loading, setLoading] = useState(false);
 
+  const isPublicPage = PUBLIC_PATHS.some((p) => pathname === p || pathname?.startsWith(`${p}/`));
+
   const refreshPeriods = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/sistem/periods");
+      const res = await fetch("/api/sistem/periods", { cache: "no-store" });
+      if (!res.ok) return;
       const json = await res.json();
       if (json.status === "success" && Array.isArray(json.data)) {
         const list = json.data as PeriodItem[];
@@ -62,9 +68,11 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (isPublicPage) return;
+    if (periods.length > 0) return;
     const t = setTimeout(() => void refreshPeriods(), 0);
     return () => clearTimeout(t);
-  }, [refreshPeriods]);
+  }, [isPublicPage, periods.length, refreshPeriods]);
 
   const setActivePeriodId = useCallback((id: string) => {
     setActivePeriodIdState(id);

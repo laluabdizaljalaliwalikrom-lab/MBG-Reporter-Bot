@@ -34,7 +34,9 @@ export function proxy(request: NextRequest) {
     pathname === "/icon.png" ||
     pathname === "/apple-icon.png" ||
     pathname === "/manifest.json" ||
-    pathname === "/sw.js"
+    pathname === "/sw.js" ||
+    pathname === "/theme-init.js" ||
+    (!pathname.startsWith("/api/") && /\.(?:js|css|svg|png|jpg|jpeg|webp|ico|woff2?|ttf)$/i.test(pathname))
   ) {
     return NextResponse.next();
   }
@@ -87,6 +89,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|manifest.json|sw.js).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|manifest.json|sw.js|theme-init.js).*)",
   ],
 };

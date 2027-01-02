@@ -65,28 +65,28 @@ export default function SbModal({
 
       <div
         className={cn(
-          "relative z-10 w-full bg-card border border-border rounded-[12px] shadow-lg overflow-hidden animate-modal-enter",
+          "relative z-10 w-full max-h-[90dvh] flex flex-col bg-card border border-border rounded-[12px] shadow-lg overflow-hidden animate-modal-enter",
           widthClassName,
           className
         )}
       >
         {(title || subtitle) && (
-          <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-3">
-            <div>
+          <div className="shrink-0 px-5 sm:px-6 py-4 border-b border-border flex items-center justify-between gap-3">
+            <div className="min-w-0">
               {title && (
-                <h3 className="text-base font-bold text-foreground">
+                <h3 className="text-base font-bold text-foreground truncate">
                   {title}
                 </h3>
               )}
               {subtitle && (
-                <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
+                <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
               )}
             </div>
             {onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
                 aria-label="Tutup"
               >
                 <X size={17} />
@@ -94,7 +94,7 @@ export default function SbModal({
             )}
           </div>
         )}
-        <div className="p-5 sm:p-6 text-foreground">{children}</div>
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 text-foreground">{children}</div>
       </div>
     </div>,
     document.body

@@ -1524,150 +1524,250 @@ export default function PenerimaTab(props: PenerimaTabProps) {
         onClose={() => setAdjustUnit(null)}
         title={`Sesuaikan Porsi — ${adjustUnit?.nama_kelompok || ""}`}
         subtitle={`Tanggal aktif: ${formatDateLongId(selectedDate)}`}
-        widthClassName="max-w-lg"
+        widthClassName="max-w-xl"
       >
-        <form onSubmit={handleSaveAdjust} className="space-y-4">
-          {/* Hybrid Helper: Hitung dari Data Individu */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[7px] border border-border bg-muted/40 px-3 py-2">
-            <span className="text-[11px] text-muted-foreground">
-              Data personal unit ini sudah lengkap?
-            </span>
-            <button
-              type="button"
-              disabled={calcLoading}
-              onClick={() => void handleCalcFromIndividuals()}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-lightprimary hover:bg-primary hover:text-white px-2.5 text-[11px] font-semibold text-primary transition-colors disabled:opacity-50"
-            >
-              <Icon
-                icon={calcLoading ? "solar:refresh-linear" : "solar:users-group-rounded-linear"}
-                width={13}
-                height={13}
-                className={calcLoading ? "animate-spin" : ""}
-              />
-              <span>{calcLoading ? "Menghitung..." : "Hitung dari Data Individu"}</span>
-            </button>
-          </div>
-          {calcInfo && (
-            <p className="text-[11px] font-medium text-primary bg-lightprimary/60 rounded-[7px] px-3 py-1.5">
-              {calcInfo}
-            </p>
-          )}
+        {(() => {
+          const prevTotal =
+            (Number(adjustUnit?.porsi_kecil) || 0) +
+            (Number(adjustUnit?.porsi_besar) || 0) +
+            (Number(adjustUnit?.guru) || 0) +
+            (Number(adjustUnit?.balita) || 0) +
+            (Number(adjustUnit?.bumil) || 0) +
+            (Number(adjustUnit?.busui) || 0) +
+            (Number(adjustUnit?.lainnya) || 0);
+          const nextKecil = (Number(adjustForm.porsi_kecil) || 0) + (Number(adjustForm.balita) || 0);
+          const nextBesar =
+            (Number(adjustForm.porsi_besar) || 0) +
+            (Number(adjustForm.guru) || 0) +
+            (Number(adjustForm.bumil) || 0) +
+            (Number(adjustForm.busui) || 0);
+          const nextTotal = nextKecil + nextBesar + (Number(adjustForm.lainnya) || 0);
+          const delta = nextTotal - prevTotal;
 
-          {/* Grid Input dengan Quick Stepper -1 / +1 */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {(
-              [
-                ["porsi_kecil", "Porsi Kecil"],
-                ["porsi_besar", "Porsi Besar"],
-                ["guru", "Guru / Tendik"],
-                ["balita", "Balita"],
-                ["bumil", "Ibu Hamil"],
-                ["busui", "Ibu Menyusui"],
-              ] as const
-            ).map(([field, label]) => (
-              <div key={field} className="rounded-[7px] border border-border bg-background p-2.5 space-y-1.5">
-                <label className="block text-[11px] font-semibold text-muted-foreground">
-                  {label}
-                </label>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAdjustForm((p) => ({ ...p, [field]: Math.max(0, Number(p[field]) - 1) }))
-                    }
-                    className="h-8 w-7 shrink-0 rounded-md border border-border bg-card hover:bg-lighterror hover:text-error text-xs font-bold transition-colors"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    min={0}
-                    value={adjustForm[field]}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) =>
-                      setAdjustForm((p) => ({ ...p, [field]: Math.max(0, Number(e.target.value) || 0) }))
-                    }
-                    className="h-8 w-full min-w-0 rounded-md border border-border bg-card px-1.5 text-center text-xs font-bold tabular-nums text-foreground outline-none focus:border-primary"
+          return (
+            <form onSubmit={handleSaveAdjust} className="space-y-4">
+              {/* Ringkasan Live Total & Selisih + Hybrid Helper */}
+              <div className="rounded-[7px] border border-border bg-muted/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  <div>
+                    <span className="block text-[11px] text-muted-foreground">Total Porsi</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-base font-bold text-foreground tabular-nums">
+                        {nextTotal.toLocaleString("id-ID")}
+                      </span>
+                      {delta !== 0 && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            delta > 0
+                              ? "bg-lightsuccess text-success"
+                              : "bg-lighterror text-error"
+                          }`}
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="h-7 w-px bg-border hidden sm:block" />
+                  <div className="flex items-center gap-3 text-xs tabular-nums">
+                    <div>
+                      <span className="block text-[11px] text-muted-foreground">Kecil (BGN)</span>
+                      <span className="font-semibold text-foreground">{nextKecil}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[11px] text-muted-foreground">Besar (BGN)</span>
+                      <span className="font-semibold text-foreground">{nextBesar}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={calcLoading}
+                  onClick={() => void handleCalcFromIndividuals()}
+                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[7px] border border-primary/30 bg-lightprimary hover:bg-primary hover:text-white px-3 text-[11px] font-semibold text-primary transition-colors disabled:opacity-50"
+                >
+                  <Icon
+                    icon={calcLoading ? "solar:refresh-linear" : "solar:users-group-rounded-linear"}
+                    width={14}
+                    height={14}
+                    className={calcLoading ? "animate-spin" : ""}
                   />
+                  <span>{calcLoading ? "Menghitung..." : "Hitung dari Individu"}</span>
+                </button>
+              </div>
+
+              {calcInfo && (
+                <p className="text-[11px] font-medium text-primary bg-lightprimary/60 rounded-[7px] px-3 py-2">
+                  {calcInfo}
+                </p>
+              )}
+
+              {/* Grid Input dengan Quick Stepper Bersih (Tanpa Spin Arrow Browser) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {(
+                  [
+                    ["porsi_kecil", "Porsi Kecil", "Siswa · Rp8rb"],
+                    ["balita", "Balita", "B3 · Rp8rb"],
+                    ["porsi_besar", "Porsi Besar", "Siswa · Rp10rb"],
+                    ["guru", "Guru / Tendik", "Rp10rb"],
+                    ["bumil", "Ibu Hamil", "B3 · Rp10rb"],
+                    ["busui", "Ibu Menyusui", "B3 · Rp10rb"],
+                  ] as const
+                ).map(([field, label, hint]) => (
+                  <div
+                    key={field}
+                    className="rounded-[7px] border border-border bg-background p-2.5 space-y-2"
+                  >
+                    <div className="flex items-baseline justify-between gap-1">
+                      <label className="text-xs font-semibold text-foreground truncate">
+                        {label}
+                      </label>
+                      <span className="text-[11px] text-muted-foreground shrink-0">{hint}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAdjustForm((p) => ({
+                            ...p,
+                            [field]: Math.max(0, Number(p[field]) - 1),
+                          }))
+                        }
+                        aria-label={`Kurangi ${label}`}
+                        className="h-9 w-8 shrink-0 rounded-[7px] border border-border bg-card hover:bg-lighterror hover:text-error hover:border-error/30 text-sm font-bold transition-colors active:scale-95"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        value={adjustForm[field]}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) =>
+                          setAdjustForm((p) => ({
+                            ...p,
+                            [field]: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className="h-9 w-full min-w-0 rounded-[7px] border border-border bg-card px-2 text-center text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAdjustForm((p) => ({ ...p, [field]: Number(p[field]) + 1 }))
+                        }
+                        aria-label={`Tambah ${label}`}
+                        className="h-9 w-8 shrink-0 rounded-[7px] border border-border bg-card hover:bg-lightsuccess hover:text-success hover:border-success/30 text-sm font-bold transition-colors active:scale-95"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Catatan Perubahan */}
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1.5">
+                  Catatan Perubahan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={adjustForm.note}
+                  onChange={(e) => setAdjustForm((p) => ({ ...p, note: e.target.value }))}
+                  placeholder="Contoh: +1 Balita lahir, +1 Bumil baru, atau Kelas 6 studi tur"
+                  className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              {/* Pilihan Lingkup: Hanya Tanggal Ini vs Mulai Tanggal Ini Ke Depan */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-foreground">
+                  Berlakukan Perubahan Untuk:
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setAdjustForm((p) => ({ ...p, [field]: Number(p[field]) + 1 }))
-                    }
-                    className="h-8 w-7 shrink-0 rounded-md border border-border bg-card hover:bg-lightsuccess hover:text-success text-xs font-bold transition-colors"
+                    onClick={() => setAdjustScope("this_date")}
+                    className={`flex items-start gap-2.5 text-left rounded-[7px] border p-3 transition-all ${
+                      adjustScope === "this_date"
+                        ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
+                        : "border-border bg-background hover:border-primary/40"
+                    }`}
                   >
-                    +
+                    <span
+                      className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                        adjustScope === "this_date"
+                          ? "border-primary bg-primary text-white"
+                          : "border-muted-foreground/40 bg-card"
+                      }`}
+                    >
+                      {adjustScope === "this_date" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-foreground">Hanya tanggal ini</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Sementara untuk {selectedDate}; besok kembali normal.
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAdjustScope("from_this_date")}
+                    className={`flex items-start gap-2.5 text-left rounded-[7px] border p-3 transition-all ${
+                      adjustScope === "from_this_date"
+                        ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
+                        : "border-border bg-background hover:border-primary/40"
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                        adjustScope === "from_this_date"
+                          ? "border-primary bg-primary text-white"
+                          : "border-muted-foreground/40 bg-card"
+                      }`}
+                    >
+                      {adjustScope === "from_this_date" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-foreground">
+                        Mulai tanggal ini ke depan
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Permanen (balita lahir/bumil baru); hari sebelumnya tetap aman.
+                      </p>
+                    </div>
                   </button>
                 </div>
               </div>
-            ))}
-          </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-foreground mb-1">
-              Catatan Perubahan (Opsional)
-            </label>
-            <input
-              type="text"
-              value={adjustForm.note}
-              onChange={(e) => setAdjustForm((p) => ({ ...p, note: e.target.value }))}
-              placeholder="Contoh: +1 Balita lahir, +1 Bumil baru, atau Kelas 6 studi tur"
-              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
-            />
-          </div>
-
-          {/* Pilihan Lingkup: Hanya Tanggal Ini vs Mulai Tanggal Ini Ke Depan */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-foreground">Berlakukan Perubahan Untuk:</span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setAdjustScope("this_date")}
-                className={`text-left rounded-[7px] border p-3 transition-all ${
-                  adjustScope === "this_date"
-                    ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
-                    : "border-border bg-background hover:border-primary/40"
-                }`}
-              >
-                <p className="text-xs font-bold text-foreground">Hanya tanggal ini</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Sementara untuk {selectedDate} saja; besok kembali ke normal.
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdjustScope("from_this_date")}
-                className={`text-left rounded-[7px] border p-3 transition-all ${
-                  adjustScope === "from_this_date"
-                    ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
-                    : "border-border bg-background hover:border-primary/40"
-                }`}
-              >
-                <p className="text-xs font-bold text-foreground">Mulai tanggal ini ke depan</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Permanen (mis. balita lahir / bumil baru); riwayat hari sebelumnya tetap aman.
-                </p>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-border">
-            <button
-              type="button"
-              onClick={() => setAdjustUnit(null)}
-              className="h-9 px-4 rounded-[7px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={savingAdjust}
-              className="h-9 px-4 rounded-[7px] bg-primary hover:bg-primaryemphasis text-xs font-semibold text-white transition-all active:scale-[0.98] disabled:opacity-50"
-            >
-              {savingAdjust ? "Menyimpan..." : "Simpan Penyesuaian"}
-            </button>
-          </div>
-        </form>
+              {/* Footer Actions */}
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setAdjustUnit(null)}
+                  className="h-10 sm:h-9 px-4 rounded-[7px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAdjust}
+                  className="h-10 sm:h-9 px-4 rounded-[7px] bg-primary hover:bg-primaryemphasis text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+                >
+                  {savingAdjust ? "Menyimpan..." : "Simpan Penyesuaian"}
+                </button>
+              </div>
+            </form>
+          );
+        })()}
       </SbModal>
     </div>
   );

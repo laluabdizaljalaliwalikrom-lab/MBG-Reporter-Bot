@@ -23,10 +23,9 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
+import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 import PurchaseOrderPreview from "./PurchaseOrderPreview";
 import PurchaseOrderReceiptPreview from "./PurchaseOrderReceiptPreview";
-import PurchaseOrderPDF, { PurchaseOrderReceiptPDF } from "./PurchaseOrderPDF";
-import { pdf } from "@react-pdf/renderer";
 import type { PurchaseOrder, POItem } from "@/types/po";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
@@ -236,11 +235,14 @@ export default function PurchaseOrderTab({
     ]
   );
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (force = false) => {
     setLoadingOrders(true);
     try {
-      const res = await fetch("/api/purchase-orders");
-      const json = await res.json();
+      if (force) invalidateCache("/api/purchase-orders");
+      const json = await fetchCachedJson<{ status?: string; data?: PurchaseOrder[] }>(
+        "/api/purchase-orders",
+        { force }
+      );
       if (json.status === "success") {
         setSavedOrders(json.data || []);
       }
@@ -499,7 +501,7 @@ export default function PurchaseOrderTab({
       if (overrideStatus) setStatusPo(overrideStatus);
       if (json.data?.id) setEditingPoId(json.data.id);
       showToast("Purchase Order berhasil disimpan!", "success");
-      await fetchOrders();
+      await fetchOrders(true);
       setActiveView("list");
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Gagal menyimpan PO.", "error");
@@ -515,7 +517,7 @@ export default function PurchaseOrderTab({
       const json = await res.json();
       if (!res.ok || json.status !== "success") throw new Error(json.message);
       showToast("PO berhasil dihapus.", "success");
-      await fetchOrders();
+      await fetchOrders(true);
     } catch {
       showToast("Gagal menghapus PO.", "error");
     }
@@ -590,6 +592,10 @@ export default function PurchaseOrderTab({
   const handleDownloadPdf = async (isReceipt = false) => {
     setIsPdfGenerating(true);
     try {
+      const [{ pdf }, { default: PurchaseOrderPDF, PurchaseOrderReceiptPDF }] = await Promise.all([
+        import("@react-pdf/renderer"),
+        import("./PurchaseOrderPDF"),
+      ]);
       const docEl = isReceipt ? <PurchaseOrderReceiptPDF po={currentPo} /> : <PurchaseOrderPDF po={currentPo} />;
       const blob = await pdf(docEl).toBlob();
       const url = URL.createObjectURL(blob);
@@ -844,7 +850,7 @@ export default function PurchaseOrderTab({
               </span>
               <button
                 type="button"
-                onClick={fetchOrders}
+                onClick={() => void fetchOrders(true)}
                 title="Muat ulang daftar PO"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-border bg-background text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
               >

@@ -8,7 +8,7 @@ interface CacheEntry<T> {
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inflightRequests = new Map<string, Promise<unknown>>();
 
-const DEFAULT_STALE_MS = 30_000; // 30s fresh window before background refresh
+const DEFAULT_STALE_MS = 60_000; // 60s fresh window before background refresh
 
 /**
  * Lightweight Stale-While-Revalidate JSON fetch helper.

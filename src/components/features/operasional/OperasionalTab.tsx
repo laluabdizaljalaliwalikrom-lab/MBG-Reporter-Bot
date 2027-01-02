@@ -20,6 +20,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
+import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 import masterOperasionalRaw from "@/data/master_barang_operasional.json";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
@@ -179,15 +180,22 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
   const reportStart = reportStartOverride ?? (activePeriod?.start_date?.split("T")[0] || today);
   const reportEnd = reportEndOverride ?? (activePeriod?.end_date?.split("T")[0] || today);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (force = true) => {
     setLoading(true);
     try {
+      if (force) {
+        invalidateCache("/api/purchase-orders");
+        invalidateCache("/api/sistem/suppliers");
+        invalidateCache("/api/absensi/relawan");
+        invalidateCache("/api/keuangan");
+        invalidateCache("/api/sistem/users");
+      }
       const [poRes, supRes, attRes, finRes, usrRes] = await Promise.all([
-        fetch("/api/purchase-orders").then((r) => r.json()),
-        fetch("/api/sistem/suppliers").then((r) => r.json()),
-        fetch(`/api/absensi/relawan?tanggal=${attDate}`).then((r) => r.json()),
-        fetch("/api/keuangan").then((r) => r.json()),
-        fetch("/api/sistem/users").then((r) => r.json()),
+        fetchCachedJson<{ status?: string; data?: OpsPurchaseOrder[] }>("/api/purchase-orders", { force }),
+        fetchCachedJson<{ status?: string; data?: SupplierItem[] }>("/api/sistem/suppliers", { force }),
+        fetchCachedJson<{ status?: string; data?: AttendanceRow[] }>(`/api/absensi/relawan?tanggal=${attDate}`, { force }),
+        fetchCachedJson<{ status?: string; data?: { payroll?: PayrollSlipRow[] } }>("/api/keuangan", { force }),
+        fetchCachedJson<{ status?: string; data?: UserItem[] }>("/api/sistem/users", { force }),
       ]);
 
       if (poRes?.status === "success" && Array.isArray(poRes.data)) {
@@ -221,7 +229,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
 
   useEffect(() => {
     const t = setTimeout(() => {
-      void loadAll();
+      void loadAll(false);
     }, 0);
     return () => clearTimeout(t);
   }, [loadAll]);
@@ -642,7 +650,7 @@ export default function OperasionalTab({ sppgList, showToast }: OperasionalTabPr
               variant="outline"
               size="sm"
               startIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
-              onClick={() => void loadAll()}
+              onClick={() => void loadAll(true)}
               className="h-10 sm:h-9"
             >
               Muat Ulang

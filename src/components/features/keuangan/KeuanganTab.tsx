@@ -31,7 +31,7 @@ import {
   type PoSummaryRow,
   type TransactionRow,
 } from "./finance-utils";
-import { exportBpkExcelWorkbook, type DailyAnggaranRow } from "@/lib/bpk-excel-export";
+import type { DailyAnggaranRow } from "@/lib/bpk-excel-export";
 import TransactionModal, { type TransactionFormState } from "./TransactionModal";
 import SaldoAwalModal from "./SaldoAwalModal";
 import KeuanganLaporanSubTab from "./KeuanganLaporanSubTab";
@@ -541,8 +541,9 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const totalRealisasi = realisasiBahan + realisasiOps + realisasiFasilitas;
   const serapanPct = totalPagu > 0 ? Math.min(100, Math.round((totalRealisasi / totalPagu) * 100)) : 0;
 
-  const handleExportExcelBpk = () => {
+  const handleExportExcelBpk = async () => {
     try {
+      const { exportBpkExcelWorkbook } = await import("@/lib/bpk-excel-export");
       exportBpkExcelWorkbook({
         activeSppg,
         activePeriod,

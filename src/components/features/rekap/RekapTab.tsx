@@ -7,6 +7,7 @@ import type { KelompokData, BeneficiaryData } from "@/types/penerima";
 import { fetchKelompokListApi } from "@/lib/api/kelompok";
 import { fetchBeneficiaryListApi } from "@/lib/api/penerima";
 import CardBox from "@/components/shared/CardBox";
+import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 
 interface RekapRow {
   key: string;
@@ -52,11 +53,14 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
   const [loadingRekap, setLoadingRekap] = useState(false);
   const [rekapError, setRekapError] = useState<string | null>(null);
 
-  const fetchPembelianSummary = useCallback(async () => {
+  const fetchPembelianSummary = useCallback(async (force = false) => {
     setLoadingPembelian(true);
     try {
-      const res = await fetch("/api/rekapan/summary");
-      const json = await res.json();
+      if (force) invalidateCache("/api/rekapan/summary");
+      const json = await fetchCachedJson<{ status?: string; data?: { pembelian?: PembelianRekapRow[] } }>(
+        "/api/rekapan/summary",
+        { force }
+      );
       if (json.status === "success" && json.data) {
         setPembelianRows(json.data.pembelian || []);
       }
@@ -200,7 +204,7 @@ export default function RekapTab({ sppgList }: RekapTabProps) {
             <>
               <button
                 type="button"
-                onClick={fetchPembelianSummary}
+                onClick={() => void fetchPembelianSummary(true)}
                 title="Muat ulang"
                 className="inline-flex h-10 sm:h-9 w-10 sm:w-9 items-center justify-center rounded-[7px] border border-border bg-card text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
               >

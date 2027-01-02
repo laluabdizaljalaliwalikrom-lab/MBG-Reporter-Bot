@@ -96,21 +96,48 @@ export default function Dashboard() {
   const searchParams = useSearchParams();
 
   const tabFromUrl = searchParams.get("tab");
-  const activeTab: DashboardTab = isValidTab(tabFromUrl) ? tabFromUrl : "dashboard";
+  const initialTab: DashboardTab = isValidTab(tabFromUrl) ? tabFromUrl : "dashboard";
+  const [activeTab, setActiveTabState] = useState<DashboardTab>(initialTab);
+  const [recentTabs, setRecentTabs] = useState<DashboardTab[]>([initialTab]);
 
+  // Instant 0ms tab switching (no Next.js server round-trip) + URL & browser history sync
   const setActiveTab = useCallback(
     (nextTab: DashboardTab) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (nextTab === "dashboard") {
-        params.delete("tab");
-      } else {
-        params.set("tab", nextTab);
+      setActiveTabState(nextTab);
+      setRecentTabs((prev) => [nextTab, ...prev.filter((t) => t !== nextTab)].slice(0, 4));
+
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (nextTab === "dashboard") {
+          params.delete("tab");
+        } else {
+          params.set("tab", nextTab);
+        }
+        const query = params.toString();
+        const targetUrl = query ? `${pathname}?${query}` : pathname;
+        if (window.location.pathname + window.location.search !== targetUrl) {
+          window.history.pushState({ tab: nextTab }, "", targetUrl);
+        }
       }
-      const query = params.toString();
-      const targetUrl = query ? `${pathname}?${query}` : pathname;
-      router.push(targetUrl, { scroll: false });
     },
-    [pathname, router, searchParams]
+    [pathname]
+  );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const t = params.get("tab");
+      const next: DashboardTab = isValidTab(t) ? t : "dashboard";
+      setActiveTabState(next);
+      setRecentTabs((prev) => [next, ...prev.filter((x) => x !== next)].slice(0, 4));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const isKeptMounted = useCallback(
+    (tab: DashboardTab) => activeTab === tab || recentTabs.includes(tab),
+    [activeTab, recentTabs]
   );
   const { isExpanded, isHovered, isMobileOpen } = useSidebar();
   const { theme, toggleTheme } = useTheme();
@@ -942,7 +969,7 @@ export default function Dashboard() {
               </div>
             )}
 
-            <div key={activeTab} className="animate-ui-enter space-y-5">
+            <div className="space-y-5">
             {authUser && !canAccessTab(authUser.permissions, activeTab, authUser.role_name) ? (
               <div className="rounded-[7px] border border-border bg-card p-8 text-center max-w-md mx-auto my-12 space-y-3">
                 <h2 className="text-base font-bold text-foreground">Akses Modul Dibatasi</h2>
@@ -959,8 +986,9 @@ export default function Dashboard() {
               </div>
             ) : (
             <>
-            {/* TAB: DASHBOARD */}
-            {activeTab === "dashboard" && (
+            {/* TAB: DASHBOARD (Keep-Alive) */}
+            {isKeptMounted("dashboard") && (
+              <div className={activeTab === "dashboard" ? "animate-ui-enter" : "hidden print:hidden"}>
               <DashboardOverviewTab
                 metrics={metrics}
                 todayCount={todayCount}
@@ -978,15 +1006,19 @@ export default function Dashboard() {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               />
+              </div>
             )}
 
             {/* TAB: LAPORAN HARIAN */}
             {activeTab === "laporan" && (
-              <LaporanFormTab sppgList={sppgList} reports={reports} form={reportForm} />
+              <div className="animate-ui-enter">
+                <LaporanFormTab sppgList={sppgList} reports={reports} form={reportForm} />
+              </div>
             )}
 
-            {/* TAB: RIWAYAT LAPORAN */}
-            {activeTab === "riwayat" && (
+            {/* TAB: RIWAYAT LAPORAN (Keep-Alive) */}
+            {isKeptMounted("riwayat") && (
+              <div className={activeTab === "riwayat" ? "animate-ui-enter" : "hidden print:hidden"}>
               <RiwayatLaporanTab
                 reports={reports}
                 dbReports={dbReports}
@@ -1009,13 +1041,19 @@ export default function Dashboard() {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               />
+              </div>
             )}
 
             {/* TAB: LAPORAN MINGGUAN */}
-            {activeTab === "mingguan" && <WeeklyReportView reports={dbReports} sppgList={sppgList} />}
+            {activeTab === "mingguan" && (
+              <div className="animate-ui-enter">
+                <WeeklyReportView reports={dbReports} sppgList={sppgList} />
+              </div>
+            )}
 
-            {/* TAB: PENERIMA MANFAAT */}
-            {activeTab === "penerima" && (
+            {/* TAB: PENERIMA MANFAAT (Keep-Alive) */}
+            {isKeptMounted("penerima") && (
+              <div className={activeTab === "penerima" ? "animate-ui-enter" : "hidden print:hidden"}>
               <PenerimaTab
                 beneficiaryView={beneficiaryView}
                 setBeneficiaryView={setBeneficiaryView}
@@ -1108,79 +1146,102 @@ export default function Dashboard() {
                 handleDownloadTemplate={downloadTemplateCsv}
                 fetchBeneficiaryList={fetchBeneficiaryList}
               />
+              </div>
             )}
 
             {/* TAB: REKAP DISTRIBUSI */}
-            {activeTab === "rekap" && <RekapTab sppgList={sppgList} />}
+            {activeTab === "rekap" && (
+              <div className="animate-ui-enter">
+                <RekapTab sppgList={sppgList} />
+              </div>
+            )}
 
             {/* TAB: MASTER DATA SPPG (DIALIHKAN KE MANAJEMEN SISTEM) */}
             {activeTab === "sppg" && (
-              <ManajemenSistemTab
-                sppgList={sppgList}
-                showToast={showSettingsToast}
-                onRefreshSppg={fetchSppgList}
-                initialSubTab="sppg"
-              />
+              <div className="animate-ui-enter">
+                <ManajemenSistemTab
+                  sppgList={sppgList}
+                  showToast={showSettingsToast}
+                  onRefreshSppg={fetchSppgList}
+                  initialSubTab="sppg"
+                />
+              </div>
             )}
 
-            {/* TAB: MENU PLANNER */}
-            {activeTab === "menu" && (
-              <MBGMaker
-                sppgList={sppgList}
-                onNavigateToPo={(menuId) => {
-                  setTargetMenuIdForPo(menuId);
-                  setActiveTab("po");
-                }}
-              />
+            {/* TAB: MENU PLANNER (Keep-Alive) */}
+            {isKeptMounted("menu") && (
+              <div className={activeTab === "menu" ? "animate-ui-enter" : "hidden print:hidden"}>
+                <MBGMaker
+                  sppgList={sppgList}
+                  onNavigateToPo={(menuId) => {
+                    setTargetMenuIdForPo(menuId);
+                    setActiveTab("po");
+                  }}
+                />
+              </div>
             )}
 
-            {/* TAB: PREORDER BAHAN (PO) */}
-            {activeTab === "po" && (
-              <PurchaseOrderTab
-                sppgList={sppgList}
-                showToast={showSettingsToast}
-                initialMenuId={targetMenuIdForPo}
-                onClearInitialMenuId={() => setTargetMenuIdForPo(null)}
-              />
+            {/* TAB: PREORDER BAHAN (PO) (Keep-Alive) */}
+            {isKeptMounted("po") && (
+              <div className={activeTab === "po" ? "animate-ui-enter" : "hidden print:hidden"}>
+                <PurchaseOrderTab
+                  sppgList={sppgList}
+                  showToast={showSettingsToast}
+                  initialMenuId={targetMenuIdForPo}
+                  onClearInitialMenuId={() => setTargetMenuIdForPo(null)}
+                />
+              </div>
             )}
 
             {/* TAB: STIKER OMPRENG STANDALONE */}
             {activeTab === "stiker" && (
-              <StikerTab
-                sticker={stickerManager}
-                sppgList={sppgList}
-                reports={reports}
-                showToast={showSettingsToast}
-              />
+              <div className="animate-ui-enter">
+                <StikerTab
+                  sticker={stickerManager}
+                  sppgList={sppgList}
+                  reports={reports}
+                  showToast={showSettingsToast}
+                />
+              </div>
             )}
 
-            {/* TAB: OPERASIONAL DAPUR */}
-            {activeTab === "operasional" && (
-              <OperasionalTab sppgList={sppgList} showToast={showSettingsToast} />
+            {/* TAB: OPERASIONAL DAPUR (Keep-Alive) */}
+            {isKeptMounted("operasional") && (
+              <div className={activeTab === "operasional" ? "animate-ui-enter" : "hidden print:hidden"}>
+                <OperasionalTab sppgList={sppgList} showToast={showSettingsToast} />
+              </div>
             )}
 
-            {/* TAB: MANAJEMEN STOK */}
-            {activeTab === "stok" && (
-              <ManajemenStokTab sppgList={sppgList} showToast={showSettingsToast} />
+            {/* TAB: MANAJEMEN STOK (Keep-Alive) */}
+            {isKeptMounted("stok") && (
+              <div className={activeTab === "stok" ? "animate-ui-enter" : "hidden print:hidden"}>
+                <ManajemenStokTab sppgList={sppgList} showToast={showSettingsToast} />
+              </div>
             )}
 
             {/* TAB: ABSENSI & OMPRENG */}
             {activeTab === "absensi" && (
-              <AbsensiTab sppgList={sppgList} kelompokList={kelompokList} showToast={showSettingsToast} />
+              <div className="animate-ui-enter">
+                <AbsensiTab sppgList={sppgList} kelompokList={kelompokList} showToast={showSettingsToast} />
+              </div>
             )}
 
-            {/* TAB: KEUANGAN & LPDH */}
-            {activeTab === "keuangan" && (
-              <KeuanganTab sppgList={sppgList} showToast={showSettingsToast} />
+            {/* TAB: KEUANGAN & LPDH (Keep-Alive) */}
+            {isKeptMounted("keuangan") && (
+              <div className={activeTab === "keuangan" ? "animate-ui-enter" : "hidden print:hidden"}>
+                <KeuanganTab sppgList={sppgList} showToast={showSettingsToast} />
+              </div>
             )}
 
-            {/* TAB: MANAJEMEN SISTEM */}
-            {activeTab === "sistem" && (
-              <ManajemenSistemTab
-                sppgList={sppgList}
-                showToast={showSettingsToast}
-                onRefreshSppg={fetchSppgList}
-              />
+            {/* TAB: MANAJEMEN SISTEM (Keep-Alive) */}
+            {isKeptMounted("sistem") && (
+              <div className={activeTab === "sistem" ? "animate-ui-enter" : "hidden print:hidden"}>
+                <ManajemenSistemTab
+                  sppgList={sppgList}
+                  showToast={showSettingsToast}
+                  onRefreshSppg={fetchSppgList}
+                />
+              </div>
             )}
 
             {/* TAB: PENGATURAN */}

@@ -8,6 +8,7 @@ import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
 import SbModal from "@/components/ui/SbModal";
 import { usePeriod } from "@/context/PeriodContext";
+import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 import { MODULE_PERMISSIONS } from "@/lib/rbac";
 import type { SppgData } from "@/types/sppg";
 import type { ToastCallback } from "@/types/dashboard";
@@ -227,18 +228,22 @@ export default function ManajemenSistemTab({
     pengawas_gizi: "",
   };
 
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (force = true) => {
     setLoading(true);
     try {
+      if (force) {
+        invalidateCache("/api/sistem/");
+        invalidateCache("/api/master-bahan");
+      }
       const [perRes, posRes, roleRes, usrRes, supRes, audRes, bahanRes, opsRes] = await Promise.all([
-        fetch("/api/sistem/periods").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/sistem/positions").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/sistem/roles").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/sistem/users").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/sistem/suppliers").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/sistem/audit-logs").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/master-bahan?type=bahan_baku&limit=1").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/master-bahan?type=operasional&limit=1").then((r) => r.json()).catch(() => ({})),
+        fetchCachedJson<{ status?: string; data?: PeriodItem[] }>("/api/sistem/periods", { force }).catch(() => ({ status: "", data: [] as PeriodItem[] })),
+        fetchCachedJson<{ status?: string; data?: PositionItem[] }>("/api/sistem/positions", { force }).catch(() => ({ status: "", data: [] as PositionItem[] })),
+        fetchCachedJson<{ status?: string; data?: RoleItem[] }>("/api/sistem/roles", { force }).catch(() => ({ status: "", data: [] as RoleItem[] })),
+        fetchCachedJson<{ status?: string; data?: UserItem[] }>("/api/sistem/users", { force }).catch(() => ({ status: "", data: [] as UserItem[] })),
+        fetchCachedJson<{ status?: string; data?: SupplierItem[] }>("/api/sistem/suppliers", { force }).catch(() => ({ status: "", data: [] as SupplierItem[] })),
+        fetchCachedJson<{ status?: string; data?: AuditLogItem[] }>("/api/sistem/audit-logs", { force }).catch(() => ({ status: "", data: [] as AuditLogItem[] })),
+        fetchCachedJson<{ status?: string; data?: MasterBahanItem[]; total?: number }>("/api/master-bahan?type=bahan_baku&limit=1", { force }).catch(() => ({ status: "", data: [] as MasterBahanItem[], total: 0 })),
+        fetchCachedJson<{ status?: string; data?: MasterBahanItem[]; total?: number }>("/api/master-bahan?type=operasional&limit=1", { force }).catch(() => ({ status: "", data: [] as MasterBahanItem[], total: 0 })),
       ]);
       if (perRes.status === "success") setPeriods(perRes.data || []);
       if (posRes.status === "success") setPositions(posRes.data || []);
@@ -263,7 +268,7 @@ export default function ManajemenSistemTab({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      void fetchAll();
+      void fetchAll(false);
     }, 0);
     return () => clearTimeout(t);
   }, [fetchAll]);
@@ -795,7 +800,7 @@ export default function ManajemenSistemTab({
 
         <button
           type="button"
-          onClick={() => void fetchAll()}
+          onClick={() => void fetchAll(true)}
           disabled={loading}
           title="Muat ulang data sistem"
           className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary px-3.5 text-xs font-semibold text-foreground transition-all duration-150 active:scale-[0.98] self-start sm:self-auto"

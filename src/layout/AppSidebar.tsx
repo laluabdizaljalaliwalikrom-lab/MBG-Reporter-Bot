@@ -51,7 +51,7 @@ interface AppSidebarProps {
   roleName?: string;
 }
 
-export default function AppSidebar({ activeTab, onSelectTab, permissions, roleName }: AppSidebarProps) {
+function AppSidebar({ activeTab, onSelectTab, permissions, roleName }: AppSidebarProps) {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered, closeMobileSidebar } = useSidebar();
 
   const showFull = isExpanded || isHovered || isMobileOpen;
@@ -68,10 +68,26 @@ export default function AppSidebar({ activeTab, onSelectTab, permissions, roleNa
       prefetchJson("/api/purchase-orders?summary=1");
     } else if (tab === "po") {
       prefetchJson("/api/purchase-orders");
+      prefetchJson("/api/sistem/suppliers");
+    } else if (tab === "operasional") {
+      prefetchJson("/api/purchase-orders");
+      prefetchJson("/api/sistem/suppliers");
+      prefetchJson("/api/keuangan");
+      prefetchJson("/api/sistem/users");
     } else if (tab === "stok") {
       prefetchJson("/api/stok?item_type=bahan_baku&limit=1000");
     } else if (tab === "penerima") {
       prefetchJson("/api/kelompok-penerima-manfaat");
+    } else if (tab === "menu") {
+      prefetchJson("/api/menus");
+      prefetchJson("/api/menus/holidays");
+    } else if (tab === "rekap") {
+      prefetchJson("/api/rekapan/summary");
+    } else if (tab === "sistem") {
+      prefetchJson("/api/sistem/users");
+      prefetchJson("/api/sistem/roles");
+      prefetchJson("/api/sistem/positions");
+      prefetchJson("/api/sistem/suppliers");
     } else if (tab === "dashboard") {
       prefetchJson("/api/keuangan");
       prefetchJson("/api/purchase-orders?summary=1");
@@ -206,3 +222,5 @@ export default function AppSidebar({ activeTab, onSelectTab, permissions, roleNa
     </aside>
   );
 }
+
+export default React.memo(AppSidebar);

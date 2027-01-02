@@ -2,11 +2,9 @@
 
 import React, { useState, useMemo } from "react";
 import { Icon } from "@iconify/react";
-import { pdf } from "@react-pdf/renderer";
 import CardBox from "@/components/shared/CardBox";
 import Badge from "@/components/ui/Badge";
 import { usePeriod } from "@/context/PeriodContext";
-import WeeklyReportPDF from "./WeeklyReportPDF";
 
 interface ReportData {
   id: string;
@@ -233,6 +231,10 @@ export default function WeeklyReportView({ reports = [], sppgList = [] }: Weekly
     setIsPdfGenerating(true);
 
     try {
+      const [{ pdf }, { default: WeeklyReportPDF }] = await Promise.all([
+        import("@react-pdf/renderer"),
+        import("./WeeklyReportPDF"),
+      ]);
       const blob = await pdf(
         <WeeklyReportPDF
           reports={filteredReports}

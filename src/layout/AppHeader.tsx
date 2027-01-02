@@ -36,7 +36,7 @@ interface AppHeaderProps {
   onLogout?: () => void;
 }
 
-export default function AppHeader({
+function AppHeader({
   userName,
   userRole = "Admin SPPG • BGN",
   permissions,
@@ -283,3 +283,5 @@ export default function AppHeader({
     </header>
   );
 }
+
+export default React.memo(AppHeader);

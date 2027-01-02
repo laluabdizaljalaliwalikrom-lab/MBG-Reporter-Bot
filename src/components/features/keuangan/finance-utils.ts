@@ -116,6 +116,33 @@ export function encodeTrxCatatan(cleanCatatan: string, kasAkun: "bp_bank" | "bp_
   return base ? `${base} ${tag}` : tag;
 }
 
+const INTERNAL_TRANSFER_REGEX =
+  /\b(mutasi\s*kas|tarik\s*tunai|setor\s*tunai|pindah\s*kas|pindah\s*buku|perpindahan\s*(saldo|kas|dana)|transfer\s*kas|bank\s*(ke|->|→)\s*petty|petty\s*(ke|->|→)\s*bank|isi\s*petty|pat+y\s*cash)\b/i;
+
+/**
+ * Returns true if a transaction was explicitly recorded with buku_pembantu = "mutasi_kas"
+ * (1-row auto-paired transfer created by TransactionModal).
+ */
+export function isExplicitMutasiKas(
+  trx: Pick<TransactionRow, "buku_pembantu">
+): boolean {
+  return trx.buku_pembantu === "mutasi_kas";
+}
+
+/**
+ * Returns true if a transaction represents an internal cash transfer between
+ * Kas di Bank (1102) and Petty Cash (1101) — either explicit `mutasi_kas` (1-row)
+ * or a legacy Dapur Online transfer row matched by uraian (2-row paired entries).
+ */
+export function isMutasiKasTransaction(
+  trx: Pick<TransactionRow, "buku_pembantu" | "uraian" | "tipe">
+): boolean {
+  if (trx.buku_pembantu === "mutasi_kas") return true;
+  const uraian = String(trx.uraian || "");
+  if (INTERNAL_TRANSFER_REGEX.test(uraian)) return true;
+  return false;
+}
+
 export function getBukuPembantuLabel(id: string): string {
   const found = BPK_JENIS_BUKU_OPTIONS.find((o) => o.id === id);
   if (found) return found.label;
@@ -199,8 +226,8 @@ export function computeBpkSummary(
     if (nom <= 0) continue;
     const { kasAkun } = extractTrxMeta(t);
 
-    if (t.buku_pembantu === "mutasi_kas") {
-      // Internal transfer: KELUAR from kasAkun goes MASUK to the other kasAkun (BKU net = 0)
+    if (isExplicitMutasiKas(t)) {
+      // Explicit 1-row internal transfer: KELUAR from kasAkun goes MASUK to the other kasAkun (BKU net = 0)
       if (t.tipe === "KELUAR") {
         if (kasAkun === "bp_bank") {
           bankDelta -= nom;
@@ -217,6 +244,19 @@ export function computeBpkSummary(
           pettyDelta += nom;
           bankDelta -= nom;
         }
+      }
+      continue;
+    }
+
+    if (isMutasiKasTransaction(t)) {
+      // Legacy 2-row transfer (e.g. Dapur Online "Paty Cash" KELUAR Bank + "Paty cash" MASUK Petty):
+      // Only update ITS OWN kasAkun so the pair is NOT double-counted, and exclude from Pemasukan/Pengeluaran.
+      if (t.tipe === "MASUK") {
+        if (kasAkun === "bp_bank") bankDelta += nom;
+        else pettyDelta += nom;
+      } else {
+        if (kasAkun === "bp_bank") bankDelta -= nom;
+        else pettyDelta -= nom;
       }
       continue;
     }

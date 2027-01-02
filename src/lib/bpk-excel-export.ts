@@ -9,6 +9,8 @@ import {
   extractTrxMeta,
   formatTanggalIndo,
   getBukuPembantuLabel,
+  isExplicitMutasiKas,
+  isMutasiKasTransaction,
   type BalanceRow,
   type PayrollRow,
   type TransactionRow,
@@ -38,7 +40,7 @@ export interface BpkExcelExportInput {
   paguOps: number;
   paguFasilitas: number;
   opsRatePerPorsi: number;
-  fasilitasRatePerDay: number;
+  fasilitasRatePerPorsi: number;
 }
 
 function autoWidth(rows: Array<Array<string | number>>, minW = 12, maxW = 48) {
@@ -102,7 +104,7 @@ export function exportBpkExcelWorkbook(input: BpkExcelExportInput) {
     paguOps,
     paguFasilitas,
     opsRatePerPorsi,
-    fasilitasRatePerDay,
+    fasilitasRatePerPorsi,
   } = input;
 
   const wb = XLSX.utils.book_new();
@@ -167,7 +169,7 @@ export function exportBpkExcelWorkbook(input: BpkExcelExportInput) {
   // 3. Anggaran (3 Pos Harian)
   const angRows: Array<Array<string | number>> = [
     ["ANGGARAN 3 POS HARIAN (BAHAN MAKANAN, OPERASIONAL, INSENTIF FASILITAS)"],
-    ["Periode", periodLabel, "Tarif Ops/Paket", opsRatePerPorsi, "Insentif Fasilitas/Hari", fasilitasRatePerDay],
+    ["Periode", periodLabel, "Tarif Ops/Paket", opsRatePerPorsi, "Tarif Fasilitas/Paket", fasilitasRatePerPorsi],
     [],
     [
       "Hari/Tanggal",
@@ -244,7 +246,7 @@ export function exportBpkExcelWorkbook(input: BpkExcelExportInput) {
 
   // 5. BKU (excluding internal mutasi_kas net 0)
   const bkuItems = sortedTrx
-    .filter((t) => t.buku_pembantu !== "mutasi_kas")
+    .filter((t) => !isMutasiKasTransaction(t))
     .map((t) => ({
       tanggal: t.tanggal,
       nomor_bukti: t.nomor_bukti,
@@ -260,8 +262,8 @@ export function exportBpkExcelWorkbook(input: BpkExcelExportInput) {
   for (const t of sortedTrx) {
     const { kasAkun } = extractTrxMeta(t);
     const nom = Number(t.nominal || 0);
-    if (t.buku_pembantu === "mutasi_kas") {
-      if (t.tipe === "KELUAR" && kasAkun === "bp_bank") {
+    if (isExplicitMutasiKas(t)) {
+      if ((t.tipe === "KELUAR" && kasAkun === "bp_bank") || (t.tipe === "MASUK" && kasAkun === "bp_petty")) {
         bankItems.push({ tanggal: t.tanggal, nomor_bukti: t.nomor_bukti, uraian: `${t.uraian} (Mutasi ke Petty Cash)`, debet: 0, kredit: nom });
         pettyItems.push({ tanggal: t.tanggal, nomor_bukti: t.nomor_bukti, uraian: `${t.uraian} (Mutasi dari Bank)`, debet: nom, kredit: 0 });
       } else {

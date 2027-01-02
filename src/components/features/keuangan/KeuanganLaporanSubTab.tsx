@@ -35,7 +35,7 @@ interface KeuanganLaporanSubTabProps {
   realisasiFasilitas: number;
   dailyAnggaran?: DailyAnggaranRow[];
   opsRatePerPorsi?: number;
-  fasilitasRatePerDay?: number;
+  fasilitasRatePerPorsi?: number;
   controlledDoc?: "lp_anggaran" | "sp_tanggungjawab" | "bap_sisadana" | "catatan_harian" | "dafnom" | "excel";
   onRefresh?: () => void;
   showToast: ToastCallback;
@@ -57,7 +57,7 @@ export default function KeuanganLaporanSubTab({
   realisasiFasilitas,
   dailyAnggaran = [],
   opsRatePerPorsi = 3000,
-  fasilitasRatePerDay = 6000000,
+  fasilitasRatePerPorsi = 2000,
   controlledDoc,
   onRefresh,
   showToast,
@@ -114,7 +114,7 @@ export default function KeuanganLaporanSubTab({
         paguOps,
         paguFasilitas,
         opsRatePerPorsi,
-        fasilitasRatePerDay,
+        fasilitasRatePerPorsi,
       });
       showToast("Workbook Excel Format BPK (.xlsx, 14 Sheet) berhasil diunduh!", "success");
     } catch {

@@ -26,6 +26,8 @@ import {
   formatRupiah,
   formatTanggalIndo,
   getBukuPembantuLabel,
+  isExplicitMutasiKas,
+  isMutasiKasTransaction,
   resolveEffectivePeriodBalances,
   type BalanceRow,
   type LpdhRow,
@@ -62,7 +64,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   // Anggaran focus card
   const [anggaranSubTab, setAnggaranSubTab] = useState<"bahan" | "ops" | "fasilitas">("bahan");
   const [opsRatePerPorsi, setOpsRatePerPorsi] = useState(3000);
-  const [fasilitasRatePerDay, setFasilitasRatePerDay] = useState(6000000);
+  const [fasilitasRatePerPorsi, setFasilitasRatePerPorsi] = useState(2000);
 
   // Buku Pembantu state
   const [bpTab, setBpTab] = useState<string>("bku");
@@ -82,7 +84,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const [poList, setPoList] = useState<PoSummaryRow[]>([]);
   const [jurnalSearch, setJurnalSearch] = useState("");
   const [jurnalPosFilter, setJurnalPosFilter] = useState<string>("all");
-  const [jurnalTypeFilter, setJurnalTypeFilter] = useState<"all" | "KELUAR" | "MASUK">("all");
+  const [jurnalTypeFilter, setJurnalTypeFilter] = useState<"all" | "KELUAR" | "MASUK" | "MUTASI">("all");
   const [showAddJurnal, setShowAddJurnal] = useState(false);
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [savingJurnal, setSavingJurnal] = useState(false);
@@ -93,6 +95,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const [dailyKpmByDate, setDailyKpmByDate] = useState<
     Record<string, { paket_kecil_bgn: number; paket_besar_bgn: number; total_aktif: number }>
   >({});
+  const [menuHolidayMap, setMenuHolidayMap] = useState<Record<string, string>>({});
 
   // Saldo Awal accounts override
   const [saldoOverrides, setSaldoOverrides] = useState<Record<string, number>>({});
@@ -118,10 +121,11 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       if (force) {
         invalidateCache("/api/keuangan");
         invalidateCache("/api/purchase-orders");
+        invalidateCache("/api/menus/holidays");
       }
       const rangeStart = activePeriod?.start_date?.slice(0, 10) || today;
       const rangeEnd = activePeriod?.end_date?.slice(0, 10) || today;
-      const [finRes, poRes, dailyKpmRes] = await Promise.all([
+      const [finRes, poRes, dailyKpmRes, holidayRes] = await Promise.all([
         fetchCachedJson<{
           status?: string;
           needsMigration?: boolean;
@@ -143,6 +147,10 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
           `/api/kelompok-penerima-manfaat/daily-state?start_date=${encodeURIComponent(rangeStart)}&end_date=${encodeURIComponent(rangeEnd)}`,
           { force }
         ).catch(() => null),
+        fetchCachedJson<{
+          status?: string;
+          data?: Array<{ tanggal?: string; keterangan?: string }>;
+        }>("/api/menus/holidays", { force }).catch(() => null),
       ]);
       setNeedsMigration(Boolean(finRes.needsMigration));
       if (finRes.status === "success" && finRes.data) {
@@ -165,6 +173,14 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
             besar: Number(firstDay.paket_besar_bgn || 0),
           });
         }
+      }
+      if (holidayRes?.status === "success" && Array.isArray(holidayRes.data)) {
+        const hMap: Record<string, string> = {};
+        for (const h of holidayRes.data) {
+          const d = (h.tanggal || "").slice(0, 10);
+          if (d) hMap[d] = String(h.keterangan || "Hari Libur Operasional");
+        }
+        setMenuHolidayMap(hMap);
       }
     } catch {
       showToast("Gagal memuat data keuangan.", "error");
@@ -244,7 +260,6 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const dailyPaketBesar = kpmCounts
     ? kpmCounts.besar
     : (activeSppg?.porsi_besar || 0) + (activeSppg?.bumil || 0) + (activeSppg?.busui || 0);
-  const totalPorsiSppg = dailyPaketKecil + dailyPaketBesar;
 
   // Daily dates in active period (Mon-Fri weekdays)
   const periodDates = useMemo(() => {
@@ -265,22 +280,33 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     return out;
   }, [activePeriod]);
 
-  const activeDaysInPeriod = Math.max(1, periodDates.length || 10);
-
-  // Daily BPK 3-Pos Anggaran Matrix (RAB vs Aktual per tanggal — dinamis sesuai penerima harian!)
+  // Daily BPK 3-Pos Anggaran Matrix (RAB vs Aktual per tanggal — dinamis sesuai penerima aktif harian & libur!)
   const dailyAnggaran: DailyAnggaranRow[] = useMemo(() => {
     const dates = periodDates.length > 0 ? periodDates : [today];
 
     return dates.map((tgl) => {
+      const isMenuHoliday = Boolean(menuHolidayMap[tgl]);
       const dayKpm = dailyKpmByDate[tgl];
-      const pk = dayKpm ? Number(dayKpm.paket_kecil_bgn || 0) : dailyPaketKecil;
-      const pb = dayKpm ? Number(dayKpm.paket_besar_bgn || 0) : dailyPaketBesar;
+      const pk = isMenuHoliday
+        ? 0
+        : dayKpm
+        ? Number(dayKpm.paket_kecil_bgn || 0)
+        : dailyPaketKecil;
+      const pb = isMenuHoliday
+        ? 0
+        : dayKpm
+        ? Number(dayKpm.paket_besar_bgn || 0)
+        : dailyPaketBesar;
       const tot = pk + pb;
       const rabBahan = pk * 8000 + pb * 10000;
       const rabOps = tot * opsRatePerPorsi;
+      const rabFasilitas = tot * fasilitasRatePerPorsi;
 
       const dayTrx = scopedTransactions.filter(
-        (t) => t.tipe === "KELUAR" && (t.tanggal || "").slice(0, 10) === tgl
+        (t) =>
+          t.tipe === "KELUAR" &&
+          !isMutasiKasTransaction(t) &&
+          (t.tanggal || "").slice(0, 10) === tgl
       );
       const aktualBahan = dayTrx
         .filter((t) => t.buku_pembantu === "bp_bahan")
@@ -301,20 +327,24 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         aktualBahan,
         rabOps,
         aktualOps,
-        rabFasilitas: fasilitasRatePerDay,
+        rabFasilitas,
         aktualFasilitas,
       };
     });
   }, [
     periodDates,
     today,
+    menuHolidayMap,
     dailyKpmByDate,
     scopedTransactions,
     dailyPaketKecil,
     dailyPaketBesar,
     opsRatePerPorsi,
-    fasilitasRatePerDay,
+    fasilitasRatePerPorsi,
   ]);
+
+  const activeOperationalDays = dailyAnggaran.filter((r) => r.totalPaket > 0).length;
+  const holidayOperationalDays = dailyAnggaran.length - activeOperationalDays;
 
   const paguBahan = dailyAnggaran.reduce((s, r) => s + r.rabBahan, 0);
   const paguOps = dailyAnggaran.reduce((s, r) => s + r.rabOps, 0);
@@ -489,10 +519,10 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       const { kasAkun } = extractTrxMeta(t);
       const nom = Number(t.nominal || 0);
       if (bpTab === "bku") {
-        if (t.buku_pembantu === "mutasi_kas") continue;
+        if (isMutasiKasTransaction(t)) continue;
         mapped.push({ ...t, debet: t.tipe === "MASUK" ? nom : 0, kredit: t.tipe === "KELUAR" ? nom : 0 });
       } else if (bpTab === "bp_bank" || bpTab === "bp_petty") {
-        if (t.buku_pembantu === "mutasi_kas") {
+        if (isExplicitMutasiKas(t)) {
           const isSource = kasAkun === bpTab;
           if (t.tipe === "KELUAR") {
             mapped.push({
@@ -580,7 +610,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         paguOps,
         paguFasilitas,
         opsRatePerPorsi,
-        fasilitasRatePerDay,
+        fasilitasRatePerPorsi,
       });
       showToast("Workbook Excel Format BPK (.xlsx, 14 Sheet) berhasil diunduh!", "success");
     } catch {
@@ -777,8 +807,17 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         {/* ════════════════════════════════════════════════════════════════ */}
         {mainTab === "transaksi" && (() => {
           const filteredJurnal = scopedTransactions
-            .filter((t) => (jurnalTypeFilter === "all" ? true : t.tipe === jurnalTypeFilter))
-            .filter((t) => (jurnalPosFilter === "all" ? true : t.buku_pembantu === jurnalPosFilter))
+            .filter((t) => {
+              const isMutasi = isMutasiKasTransaction(t);
+              if (jurnalTypeFilter === "all") return true;
+              if (jurnalTypeFilter === "MUTASI") return isMutasi;
+              return !isMutasi && t.tipe === jurnalTypeFilter;
+            })
+            .filter((t) => {
+              if (jurnalPosFilter === "all") return true;
+              if (jurnalPosFilter === "mutasi_kas") return isMutasiKasTransaction(t);
+              return !isMutasiKasTransaction(t) && t.buku_pembantu === jurnalPosFilter;
+            })
             .filter((t) =>
               !jurnalSearch.trim()
                 ? true
@@ -787,40 +826,44 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   (t.penerima_dana || "").toLowerCase().includes(jurnalSearch.toLowerCase())
             );
           const sumDebet = filteredJurnal
-            .filter((t) => t.tipe === "MASUK")
+            .filter((t) => t.tipe === "MASUK" && !isMutasiKasTransaction(t))
             .reduce((s, t) => s + Number(t.nominal || 0), 0);
           const sumKredit = filteredJurnal
-            .filter((t) => t.tipe === "KELUAR")
+            .filter((t) => t.tipe === "KELUAR" && !isMutasiKasTransaction(t))
+            .reduce((s, t) => s + Number(t.nominal || 0), 0);
+          const sumMutasi = filteredJurnal
+            .filter((t) => isMutasiKasTransaction(t))
             .reduce((s, t) => s + Number(t.nominal || 0), 0);
 
           return (
             <div className="animate-ui-enter rounded-[7px] border border-border bg-card overflow-hidden">
               {/* Baris Filter Ringkas (Search + Quick Type Pills + Dropdown Pos + Refresh) */}
-              <div className="p-4 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-                  <div className="relative w-full sm:w-64">
+              <div className="p-3.5 sm:p-4 border-b border-border flex flex-col lg:flex-row lg:flex-nowrap lg:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 flex-1 min-w-0">
+                  <div className="relative w-full sm:w-52 lg:w-auto lg:flex-1 lg:min-w-[160px] lg:max-w-[240px]">
                     <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={jurnalSearch}
                       onChange={(e) => setJurnalSearch(e.target.value)}
-                      placeholder="Cari uraian, no. bukti, penerima..."
+                      placeholder="Cari uraian, bukti..."
                       className="h-10 sm:h-9 w-full pl-9 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
                     />
                   </div>
 
                   {/* Quick Type Filter Pills */}
-                  <div className="inline-flex rounded-[7px] bg-muted p-0.5 text-xs font-semibold">
+                  <div className="inline-flex shrink-0 rounded-[7px] bg-muted p-0.5 text-xs font-semibold">
                     {[
                       { id: "all", label: "Semua" },
                       { id: "KELUAR", label: "Pengeluaran" },
                       { id: "MASUK", label: "Pemasukan" },
+                      { id: "MUTASI", label: "Mutasi" },
                     ].map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setJurnalTypeFilter(opt.id as typeof jurnalTypeFilter)}
-                        className={`px-3 py-1.5 rounded-[5px] transition-all duration-150 ${
+                        className={`px-2.5 py-1.5 rounded-[5px] whitespace-nowrap transition-all duration-150 ${
                           jurnalTypeFilter === opt.id
                             ? "bg-card text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground"
@@ -834,7 +877,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   <select
                     value={jurnalPosFilter}
                     onChange={(e) => setJurnalPosFilter(e.target.value)}
-                    className="h-10 sm:h-9 rounded-[7px] border border-border bg-background px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+                    className="h-10 sm:h-9 w-full sm:w-auto lg:max-w-[190px] shrink-0 rounded-[7px] border border-border bg-background px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary"
                   >
                     <option value="all">Semua Pos Buku</option>
                     <option value="bp_bahan">2120 — Bahan Baku</option>
@@ -846,15 +889,15 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0">
+                <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0 whitespace-nowrap">
                   <span className="text-[11px] text-muted-foreground tabular-nums">
-                    Menampilkan <strong className="text-foreground">{filteredJurnal.length}</strong> transaksi
+                    <strong className="text-foreground">{filteredJurnal.length}</strong> trx
                   </span>
                   <button
                     type="button"
                     onClick={() => void fetchAll(true)}
                     title="Muat ulang data keuangan"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-border bg-background text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] border border-border bg-background text-muted-foreground hover:bg-lightprimary hover:text-primary transition-all duration-150 active:scale-[0.98]"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
                   </button>
@@ -893,7 +936,13 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     ) : (
                       filteredJurnal.map((t) => {
                         const { kasAkun } = extractTrxMeta(t);
+                        const isMutasi = isMutasiKasTransaction(t);
                         const isMasuk = t.tipe === "MASUK";
+                        const transferLabel =
+                          (t.tipe === "KELUAR" && kasAkun === "bp_bank") ||
+                          (t.tipe === "MASUK" && kasAkun === "bp_petty")
+                            ? "Bank → Petty"
+                            : "Petty → Bank";
                         return (
                           <tr key={t.id} className="hover:bg-lightprimary/25 transition-colors">
                             <td className="px-4 py-3 whitespace-nowrap align-top">
@@ -916,21 +965,33 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap align-top">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge color="info" className="text-[11px]">
-                                  {getBukuPembantuLabel(t.buku_pembantu)}
-                                </Badge>
-                                <span className="inline-flex items-center rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                                  {kasAkun === "bp_bank" ? "Kas Bank" : "Petty Cash"}
-                                </span>
+                                {isMutasi ? (
+                                  <Badge color="primary" className="text-[11px]">
+                                    ⇄ {transferLabel}
+                                  </Badge>
+                                ) : (
+                                  <>
+                                    <Badge color="info" className="text-[11px]">
+                                      {getBukuPembantuLabel(t.buku_pembantu)}
+                                    </Badge>
+                                    <span className="inline-flex items-center rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                      {kasAkun === "bp_bank" ? "Kas Bank" : "Petty Cash"}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </td>
                             <td className="px-4 py-3 text-right whitespace-nowrap align-top">
                               <span
                                 className={`font-bold tabular-nums text-sm ${
-                                  isMasuk ? "text-success" : "text-error"
+                                  isMutasi
+                                    ? "text-primary"
+                                    : isMasuk
+                                    ? "text-success"
+                                    : "text-error"
                                 }`}
                               >
-                                {isMasuk ? "+" : "-"}
+                                {isMutasi ? "⇄ " : isMasuk ? "+" : "-"}
                                 {formatRupiah(t.nominal)}
                               </span>
                             </td>
@@ -976,6 +1037,12 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       Keluar:{" "}
                       <strong className="text-error">{formatRupiah(sumKredit)}</strong>
                     </span>
+                    {sumMutasi > 0 && (
+                      <span className="text-muted-foreground">
+                        Mutasi Kas:{" "}
+                        <strong className="text-primary">{formatRupiah(sumMutasi)}</strong>
+                      </span>
+                    )}
                   </div>
                 </div>
               )}
@@ -987,27 +1054,31 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         {/* TAB 2: ANGGARAN 3 POS HARIAN BPK (3 KARTU INTERAKTIF + TABEL)   */}
         {/* ════════════════════════════════════════════════════════════════ */}
         {mainTab === "anggaran" && (() => {
+          const totalKecilPeriode = dailyAnggaran.reduce((s, r) => s + r.paketKecil, 0);
+          const totalBesarPeriode = dailyAnggaran.reduce((s, r) => s + r.paketBesar, 0);
+          const totalPaketPeriode = totalKecilPeriode + totalBesarPeriode;
+
           const posCards = [
             {
               id: "bahan" as const,
               title: "1. Bahan Baku",
               pagu: paguBahan,
               real: realisasiBahan,
-              meta: `${dailyPaketKecil} Kecil (@Rp8rb) + ${dailyPaketBesar} Besar (@Rp10rb)`,
+              meta: `${totalKecilPeriode.toLocaleString("id-ID")} Kecil (@Rp8rb) + ${totalBesarPeriode.toLocaleString("id-ID")} Besar (@Rp10rb)`,
             },
             {
               id: "ops" as const,
               title: "2. Operasional",
               pagu: paguOps,
               real: realisasiOps,
-              meta: `${totalPorsiSppg} paket × ${formatRupiah(opsRatePerPorsi)}/hari`,
+              meta: `${totalPaketPeriode.toLocaleString("id-ID")} paket × ${formatRupiah(opsRatePerPorsi)}`,
             },
             {
               id: "fasilitas" as const,
               title: "3. Insentif Fasilitas",
               pagu: paguFasilitas,
               real: realisasiFasilitas,
-              meta: `${activeDaysInPeriod} hari × ${formatRupiah(fasilitasRatePerDay)}/hari`,
+              meta: `${totalPaketPeriode.toLocaleString("id-ID")} paket × ${formatRupiah(fasilitasRatePerPorsi)}`,
             },
           ];
           const activePos = posCards.find((c) => c.id === anggaranSubTab) || posCards[0];
@@ -1035,12 +1106,12 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                     />
                   </label>
                   <label className="inline-flex items-center gap-1.5 rounded-[7px] border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                    <span className="text-[11px] font-medium">Fasilitas/Hari</span>
+                    <span className="text-[11px] font-medium">Fasilitas/Paket</span>
                     <input
                       type="number"
-                      value={fasilitasRatePerDay}
-                      onChange={(e) => setFasilitasRatePerDay(Number(e.target.value))}
-                      className="w-24 bg-transparent text-right tabular-nums font-semibold text-foreground outline-none"
+                      value={fasilitasRatePerPorsi}
+                      onChange={(e) => setFasilitasRatePerPorsi(Number(e.target.value))}
+                      className="w-20 bg-transparent text-right tabular-nums font-semibold text-foreground outline-none"
                     />
                   </label>
                 </div>
@@ -1120,10 +1191,29 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                           ? row.aktualOps
                           : row.aktualFasilitas;
                       const selRow = rabRow - aktRow;
+                      const isHolidayRow = row.totalPaket === 0;
+                      const holidayReason = menuHolidayMap[row.tanggal] || "Libur / 0 penerima aktif";
                       return (
-                        <tr key={row.tanggal} className="hover:bg-lightprimary/25 transition-colors">
+                        <tr
+                          key={row.tanggal}
+                          className={`transition-colors ${
+                            isHolidayRow
+                              ? "bg-muted/30 text-muted-foreground"
+                              : "hover:bg-lightprimary/25"
+                          }`}
+                        >
                           <td className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                            {formatTanggalIndo(row.tanggal)}
+                            <div className="flex items-center gap-2">
+                              <span>{formatTanggalIndo(row.tanggal)}</span>
+                              {isHolidayRow && (
+                                <span
+                                  title={holidayReason}
+                                  className="inline-flex items-center rounded bg-lightwarning px-1.5 py-0.5 text-[11px] font-semibold text-warning"
+                                >
+                                  Libur
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3.5 py-2.5 text-right tabular-nums">{row.paketKecil.toLocaleString("id-ID")}</td>
                           <td className="px-3.5 py-2.5 text-right tabular-nums">{row.paketBesar.toLocaleString("id-ID")}</td>
@@ -1139,7 +1229,10 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                       );
                     })}
                     <tr className="bg-muted/50 font-bold">
-                      <td className="px-3.5 py-2.5">TOTAL PERIODE ({dailyAnggaran.length} Hari)</td>
+                      <td className="px-3.5 py-2.5">
+                        TOTAL PERIODE ({activeOperationalDays} Hari Aktif
+                        {holidayOperationalDays > 0 ? ` · ${holidayOperationalDays} Libur` : ""})
+                      </td>
                       <td className="px-3.5 py-2.5 text-right tabular-nums">
                         {dailyAnggaran.reduce((s, r) => s + r.paketKecil, 0).toLocaleString("id-ID")}
                       </td>
@@ -1417,7 +1510,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   realisasiFasilitas={realisasiFasilitas}
                   dailyAnggaran={dailyAnggaran}
                   opsRatePerPorsi={opsRatePerPorsi}
-                  fasilitasRatePerDay={fasilitasRatePerDay}
+                  fasilitasRatePerPorsi={fasilitasRatePerPorsi}
                   onRefresh={() => fetchAll(true)}
                   showToast={showToast}
                 />
@@ -1439,7 +1532,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                   realisasiFasilitas={realisasiFasilitas}
                   dailyAnggaran={dailyAnggaran}
                   opsRatePerPorsi={opsRatePerPorsi}
-                  fasilitasRatePerDay={fasilitasRatePerDay}
+                  fasilitasRatePerPorsi={fasilitasRatePerPorsi}
                   onRefresh={() => fetchAll(true)}
                   showToast={showToast}
                 />

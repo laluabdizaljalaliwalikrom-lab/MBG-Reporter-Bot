@@ -319,33 +319,66 @@ export default function TransactionModal({
               </div>
             )}
 
-            <div className={`space-y-1 ${flowMode === "MUTASI" ? "sm:col-span-2" : ""}`}>
-              <label className="text-xs font-medium text-foreground block">
-                {flowMode === "MUTASI"
-                  ? "Sumber Kas yang Dikeluarkan (Otomatis masuk ke akun kas satunya)"
-                  : flowMode === "MASUK"
-                  ? "Masuk ke Akun Kas"
-                  : "Keluar dari Akun Kas"}
-              </label>
-              <select
-                value={form.kas_akun}
-                onChange={(e) =>
-                  onChange({ ...form, kas_akun: e.target.value as "bp_bank" | "bp_petty" })
-                }
-                className="h-9 w-full rounded-md border border-border bg-card px-3 text-xs text-foreground outline-none focus:border-primary"
-              >
-                {BPK_KAS_AKUN_OPTIONS.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.kode} — {k.label}
-                    {flowMode === "MUTASI"
-                      ? k.id === "bp_bank"
-                        ? " → Masuk Petty Cash (Tarik Tunai)"
-                        : " → Masuk Kas di Bank (Setor Tunai)"
-                      : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {flowMode === "MUTASI" ? (
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-[7px] border border-primary/30 bg-lightprimary/25 p-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-primary block">
+                    Dari Kas (Sumber)
+                  </label>
+                  <select
+                    value={form.kas_akun}
+                    onChange={(e) => {
+                      const src = e.target.value as "bp_bank" | "bp_petty";
+                      onChange({
+                        ...form,
+                        kas_akun: src,
+                        buku_pembantu: "mutasi_kas",
+                        debet: 0,
+                        kredit: Number(form.kredit || form.debet || 0),
+                      });
+                    }}
+                    className="h-9 w-full rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+                  >
+                    {BPK_KAS_AKUN_OPTIONS.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.kode} — {k.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-muted-foreground block">
+                    Ke Kas (Tujuan Otomatis)
+                  </label>
+                  <div className="h-9 w-full rounded-md border border-border bg-muted/60 px-3 flex items-center text-xs font-semibold text-foreground">
+                    {form.kas_akun === "bp_bank"
+                      ? "1101 — Petty Cash / Cash in Hand"
+                      : "1102 — Kas di Bank"}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-foreground block">
+                  {flowMode === "MASUK"
+                    ? "Masuk ke Akun Kas"
+                    : "Keluar dari Akun Kas"}
+                </label>
+                <select
+                  value={form.kas_akun}
+                  onChange={(e) =>
+                    onChange({ ...form, kas_akun: e.target.value as "bp_bank" | "bp_petty" })
+                  }
+                  className="h-9 w-full rounded-md border border-border bg-card px-3 text-xs text-foreground outline-none focus:border-primary"
+                >
+                  {BPK_KAS_AKUN_OPTIONS.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.kode} — {k.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* 5. Uraian & Penerima Dana */}

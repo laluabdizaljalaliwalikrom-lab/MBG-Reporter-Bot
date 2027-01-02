@@ -24,6 +24,7 @@ const QUICK_TABS: { id: DashboardTab; label: string; group: string }[] = [
   { id: "rekap", label: "Rekap Distribusi", group: "Penerima & Keuangan" },
   { id: "sistem", label: "Manajemen Sistem, SPPG & Periode", group: "Sistem" },
   { id: "pengaturan", label: "Pengaturan Sistem & AI", group: "Sistem" },
+  { id: "profil", label: "Profil Saya", group: "Akun" },
 ];
 
 interface AppHeaderProps {
@@ -252,6 +253,18 @@ function AppHeader({
                     {userRole}
                   </span>
                 </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onSelectTab("profil");
+                  }}
+                  className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
+                >
+                  <Icon icon="solar:user-circle-linear" width={16} height={16} />
+                  <span>Profil Saya</span>
+                </button>
                 {onOpenChangePassword && (
                   <button
                     type="button"

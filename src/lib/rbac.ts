@@ -65,6 +65,7 @@ export const TAB_TO_PERMISSION: Record<DashboardTab, Exclude<ModulePermission, "
   sppg: "sistem",
   sistem: "sistem",
   pengaturan: "pengaturan",
+  profil: "dashboard",
 };
 
 /** Normalize legacy permission aliases (e.g. "rekapan" -> "rekap") */
@@ -109,6 +110,7 @@ export function canAccessTab(
   tab: DashboardTab,
   roleName?: string | null
 ): boolean {
+  if (tab === "profil") return true;
   const req = TAB_TO_PERMISSION[tab];
   if (!req) return true;
   return hasModulePermission(permissions, req, roleName);

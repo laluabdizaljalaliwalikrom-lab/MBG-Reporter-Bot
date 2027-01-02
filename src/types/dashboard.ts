@@ -14,7 +14,8 @@ export type DashboardTab =
   | "absensi"
   | "keuangan"
   | "sistem"
-  | "pengaturan";
+  | "pengaturan"
+  | "profil";
 
 export interface DashboardMetrics {
   total: number;

@@ -58,6 +58,7 @@ const ManajemenStokTab = dynamic(() => import("@/components/features/stok/Manaje
 const AbsensiTab = dynamic(() => import("@/components/features/absensi/AbsensiTab"), { ssr: false, loading: TabLoader });
 const KeuanganTab = dynamic(() => import("@/components/features/keuangan/KeuanganTab"), { ssr: false, loading: TabLoader });
 const ManajemenSistemTab = dynamic(() => import("@/components/features/sistem/ManajemenSistemTab"), { ssr: false, loading: TabLoader });
+const UserProfileTab = dynamic(() => import("@/components/features/profile/UserProfileTab"), { ssr: false, loading: TabLoader });
 
 // UI Components
 import SbModal from "@/components/ui/SbModal";
@@ -84,6 +85,7 @@ const VALID_TABS: readonly DashboardTab[] = [
   "keuangan",
   "sistem",
   "pengaturan",
+  "profil",
 ] as const;
 
 function isValidTab(tab: string | null): tab is DashboardTab {
@@ -1270,6 +1272,16 @@ export default function Dashboard() {
                 modelTestResults={modelTestResults}
                 isTestingModel={isTestingModel}
                 handleTestModel={handleTestModel}
+              />
+            )}
+
+            {/* TAB: PROFIL SAYA */}
+            {activeTab === "profil" && (
+              <UserProfileTab
+                showToast={showSettingsToast}
+                onProfileUpdated={({ nama_lengkap }) =>
+                  setAuthUser((prev) => (prev ? { ...prev, nama_lengkap } : prev))
+                }
               />
             )}
             </>

@@ -437,3 +437,167 @@ export async function testGeminiModel(model: string): Promise<{
     error: attempt.error ?? "Gagal menghubungi model.",
   };
 }
+
+// ─── Function Calling (Tools) untuk MyGizi AI Copilot ─────────────────────
+
+export interface GeminiFunctionDeclaration {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface GeminiContentPart {
+  text?: string;
+  functionCall?: {
+    name: string;
+    args?: Record<string, unknown>;
+  };
+  functionResponse?: {
+    name: string;
+    response: Record<string, unknown>;
+  };
+  thought?: boolean;
+  thoughtSignature?: string;
+  [key: string]: unknown;
+}
+
+export interface GeminiContent {
+  role: "user" | "model";
+  parts: GeminiContentPart[];
+}
+
+export interface GeminiToolCallResult {
+  text: string;
+  functionCalls: Array<{ name: string; args: Record<string, unknown> }>;
+  rawModelParts: GeminiContentPart[];
+  model: string;
+}
+
+/**
+ * Panggil Gemini dengan dukungan multi-turn + Native Function Calling (tools)
+ * menggunakan chain fallback model yang sama dari `system_settings`.
+ */
+export async function callGeminiWithTools(params: {
+  systemInstruction: string;
+  contents: GeminiContent[];
+  declarations: GeminiFunctionDeclaration[];
+  thinkingLevel?: ThinkingLevel;
+  temperature?: number;
+}): Promise<GeminiToolCallResult> {
+  const { apiKey, models } = await getGeminiConfig();
+
+  if (!apiKey) {
+    throw new Error(
+      "Gemini API Key belum diisi. Silakan masukkan di menu Pengaturan Dashboard atau tambahkan di .env.local."
+    );
+  }
+
+  const thinkingLevel = params.thinkingLevel ?? "LOW";
+  const temperature =
+    typeof params.temperature === "number" ? params.temperature : 0.35;
+
+  const failures: { model: string; reason: string }[] = [];
+
+  for (const model of models) {
+    const thinkingVariants = [true, false];
+
+    for (const useThinking of thinkingVariants) {
+      const generationConfig: Record<string, unknown> = {
+        temperature,
+      };
+
+      if (useThinking) {
+        const thinking = buildThinkingConfig(model, thinkingLevel);
+        if (thinking) {
+          generationConfig.thinkingConfig = thinking;
+        }
+      }
+
+      const payload: Record<string, unknown> = {
+        system_instruction: { parts: [{ text: params.systemInstruction }] },
+        contents: params.contents,
+        generationConfig,
+      };
+
+      if (params.declarations.length > 0) {
+        payload.tools = [{ functionDeclarations: params.declarations }];
+      }
+
+      const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${apiKey}`;
+
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
+        });
+
+        if (!response.ok) {
+          const raw = await response.text();
+          const reason = describeGeminiError(
+            response.status,
+            extractErrorMessage(raw)
+          );
+          if (response.status !== 400) {
+            console.warn(`Gemini Copilot ${model} gagal (${response.status}): ${reason}`);
+            failures.push({ model, reason });
+            break;
+          }
+          if (!useThinking) {
+            failures.push({ model, reason });
+          }
+          continue;
+        }
+
+        const result = await response.json();
+        const candidate = result?.candidates?.[0];
+        const rawParts: GeminiContentPart[] = Array.isArray(candidate?.content?.parts)
+          ? candidate.content.parts
+          : [];
+
+        const textParts: string[] = [];
+        const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+        for (const p of rawParts) {
+          if (!p.thought && typeof p.text === "string" && p.text.trim()) {
+            textParts.push(p.text);
+          }
+          if (p.functionCall?.name) {
+            functionCalls.push({
+              name: p.functionCall.name,
+              args:
+                p.functionCall.args && typeof p.functionCall.args === "object"
+                  ? p.functionCall.args
+                  : {},
+            });
+          }
+        }
+
+        if (textParts.length === 0 && functionCalls.length === 0) {
+          failures.push({
+            model,
+            reason: "Model mengembalikan respons kosong.",
+          });
+          break;
+        }
+
+        return {
+          text: textParts.join("\n").trim(),
+          functionCalls,
+          rawModelParts: rawParts,
+          model,
+        };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        failures.push({ model, reason: message });
+        break;
+      }
+    }
+  }
+
+  const details = failures.map((f) => `• ${f.model} — ${f.reason}`).join("\n");
+  throw new Error(`AI Copilot gagal merespons:\n${details || "Semua model tidak tersedia."}`);
+}

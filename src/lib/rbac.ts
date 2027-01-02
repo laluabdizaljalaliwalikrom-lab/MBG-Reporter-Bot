@@ -147,6 +147,7 @@ export function getRequiredApiPermission(
   if (pathname.startsWith("/api/reports") || pathname.startsWith("/api/generate-poster") || pathname.startsWith("/api/ai/cutout-ompreng")) {
     return "laporan";
   }
+  if (pathname.startsWith("/api/ai/copilot")) return null;
   if (pathname.startsWith("/api/menus") || pathname.startsWith("/api/ai/") || pathname.startsWith("/api/master-bahan")) {
     return "menu";
   }

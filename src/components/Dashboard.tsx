@@ -59,6 +59,7 @@ const AbsensiTab = dynamic(() => import("@/components/features/absensi/AbsensiTa
 const KeuanganTab = dynamic(() => import("@/components/features/keuangan/KeuanganTab"), { ssr: false, loading: TabLoader });
 const ManajemenSistemTab = dynamic(() => import("@/components/features/sistem/ManajemenSistemTab"), { ssr: false, loading: TabLoader });
 const UserProfileTab = dynamic(() => import("@/components/features/profile/UserProfileTab"), { ssr: false, loading: TabLoader });
+const AiCopilotDrawer = dynamic(() => import("@/components/features/copilot/AiCopilotDrawer"), { ssr: false });
 
 // UI Components
 import SbModal from "@/components/ui/SbModal";
@@ -1302,6 +1303,16 @@ export default function Dashboard() {
             onSelectTab={setActiveTab}
             permissions={authUser?.permissions}
             roleName={authUser?.role_name}
+          />
+
+          {/* Global MyGizi AI Copilot Drawer */}
+          <AiCopilotDrawer
+            activeTab={activeTab}
+            onNavigateTab={setActiveTab}
+            userName={authUser?.nama_lengkap || "Pengguna"}
+            roleName={authUser?.role_name || "Admin"}
+            permissions={authUser?.permissions}
+            showToast={showSettingsToast}
           />
 
           {/* Self-Service Change Password Modal */}

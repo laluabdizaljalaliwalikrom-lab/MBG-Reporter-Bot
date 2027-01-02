@@ -563,6 +563,29 @@ BEGIN
     END LOOP;
 END $$;
 
+-- =========================================================================
+-- FASE 9: PENERIMA MANFAAT DINAMIS HARIAN (OPSIONAL — API JUGA PUNYA FALLBACK)
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS mbg_beneficiary_daily_states (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tanggal DATE NOT NULL,
+    kelompok_id UUID NOT NULL REFERENCES kelompok_penerima_manfaat(id) ON DELETE CASCADE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    note TEXT DEFAULT '',
+    porsi_kecil INTEGER,
+    porsi_besar INTEGER,
+    guru INTEGER,
+    balita INTEGER,
+    bumil INTEGER,
+    busui INTEGER,
+    lainnya INTEGER,
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (tanggal, kelompok_id)
+);
+CREATE INDEX IF NOT EXISTS idx_kpm_daily_states_tanggal ON mbg_beneficiary_daily_states(tanggal);
+ALTER TABLE mbg_beneficiary_daily_states ENABLE ROW LEVEL SECURITY;
+
+
 
 
 

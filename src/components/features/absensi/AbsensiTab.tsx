@@ -138,17 +138,56 @@ export default function AbsensiTab({ sppgList, kelompokList, showToast }: Absens
       showToast("Belum ada unit penerima di tab Penerima Manfaat.", "error");
       return;
     }
-    const units = kelompokList.map((k) => ({
-      kelompok_id: k.id || null,
-      nama_unit: k.nama_kelompok,
-      jumlah_ompreng:
-        (Number(k.porsi_kecil) || 0) +
-        (Number(k.porsi_besar) || 0) +
-        (Number(k.guru) || 0) +
-        (Number(k.balita) || 0) +
-        (Number(k.bumil) || 0) +
-        (Number(k.busui) || 0),
-    }));
+    let dailyMap: Record<
+      string,
+      {
+        is_active: boolean;
+        porsi_kecil: number;
+        porsi_besar: number;
+        guru: number;
+        balita: number;
+        bumil: number;
+        busui: number;
+      }
+    > = {};
+    try {
+      const dRes = await fetch(
+        `/api/kelompok-penerima-manfaat/daily-state?date=${encodeURIComponent(tanggal)}`,
+        { cache: "no-store" }
+      );
+      const dJson = await dRes.json();
+      if (dJson?.status === "success" && dJson.data) {
+        dailyMap = dJson.data;
+      }
+    } catch {
+      // fallback to master list
+    }
+
+    const units = kelompokList
+      .filter((k) => {
+        const eff = k.id ? dailyMap[k.id] : undefined;
+        return eff ? eff.is_active !== false : k.is_active !== false;
+      })
+      .map((k) => {
+        const eff = k.id ? dailyMap[k.id] : undefined;
+        const pk = eff ? eff.porsi_kecil : Number(k.porsi_kecil) || 0;
+        const pb = eff ? eff.porsi_besar : Number(k.porsi_besar) || 0;
+        const gr = eff ? eff.guru : Number(k.guru) || 0;
+        const bl = eff ? eff.balita : Number(k.balita) || 0;
+        const bm = eff ? eff.bumil : Number(k.bumil) || 0;
+        const bs = eff ? eff.busui : Number(k.busui) || 0;
+        return {
+          kelompok_id: k.id || null,
+          nama_unit: k.nama_kelompok,
+          jumlah_ompreng: pk + pb + gr + bl + bm + bs,
+        };
+      });
+
+    if (units.length === 0) {
+      showToast(`Semua unit berstatus Libur (OFF) pada tanggal ${tanggal}.`, "info");
+      return;
+    }
+
     const res = await fetch("/api/absensi/ompreng", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

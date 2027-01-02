@@ -186,24 +186,29 @@ function AppHeader({
 
         {/* Right: Period + Theme + User Dropdown */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-          {periods.length > 0 && (
-            <div className="flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-lightprimary/60 px-2 sm:px-3">
-              <Icon icon="solar:calendar-linear" width={15} height={15} className="text-primary shrink-0" />
-              <select
-                value={activePeriodId}
-                onChange={(e) => setActivePeriodId(e.target.value)}
-                title="Periode Operasional Aktif"
-                aria-label="Pilih Periode Operasional"
-                className="bg-transparent text-[11px] sm:text-xs font-semibold text-foreground outline-none max-w-[130px] sm:max-w-[180px] truncate cursor-pointer"
-              >
-                {periods.map((p) => (
-                  <option key={p.id} value={p.id} className="bg-card text-foreground">
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {(() => {
+            const activePeriods = periods.filter((p) => p.status === "active");
+            const visiblePeriods = activePeriods.length > 0 ? activePeriods : periods;
+            if (visiblePeriods.length === 0) return null;
+            return (
+              <div className="flex h-9 items-center gap-1.5 rounded-[7px] border border-border bg-lightprimary/60 px-2 sm:px-3">
+                <Icon icon="solar:calendar-linear" width={15} height={15} className="text-primary shrink-0" />
+                <select
+                  value={activePeriodId}
+                  onChange={(e) => setActivePeriodId(e.target.value)}
+                  title="Periode Operasional Aktif"
+                  aria-label="Pilih Periode Operasional"
+                  className="bg-transparent text-[11px] sm:text-xs font-semibold text-foreground outline-none max-w-[130px] sm:max-w-[180px] truncate cursor-pointer"
+                >
+                  {visiblePeriods.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-card text-foreground">
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })()}
 
           <button
             type="button"

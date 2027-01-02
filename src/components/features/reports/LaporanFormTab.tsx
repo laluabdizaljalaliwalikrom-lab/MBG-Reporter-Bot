@@ -24,27 +24,6 @@ interface PlannerMenuItem {
   sppg_data?: Partial<SppgData> | null;
 }
 
-interface KpmUnitRow {
-  id: string;
-  nama_kelompok?: string;
-  porsi_kecil?: number;
-  porsi_besar?: number;
-  guru?: number;
-  balita?: number;
-  bumil?: number;
-  busui?: number;
-}
-
-interface KpmOverride {
-  is_active?: boolean;
-  porsi_kecil?: number;
-  porsi_besar?: number;
-  guru?: number;
-  balita?: number;
-  bumil?: number;
-  busui?: number;
-}
-
 interface LaporanFormTabProps {
   sppgList: SppgData[];
   reports: Report[];
@@ -73,7 +52,7 @@ export default function LaporanFormTab({
   sppgList,
   form,
 }: LaporanFormTabProps) {
-  const { activePeriod, activePeriodId } = usePeriod();
+  const { activePeriod } = usePeriod();
   const {
     formSppgName,
     setFormSppgName,
@@ -117,7 +96,7 @@ export default function LaporanFormTab({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showRefineModal, setShowRefineModal] = useState(false);
   const lastAutoMenuDateRef = useRef<string>("");
-  const hasAutoSyncedPortionsRef = useRef<boolean>(false);
+  const lastAutoPortionDateRef = useRef<string>("");
 
   // Auto-bind single SPPG when empty
   useEffect(() => {
@@ -187,50 +166,38 @@ export default function LaporanFormTab({
   const syncPortionsFromBeneficiaries = useCallback(async () => {
     setSyncingPortions(true);
     try {
-      const [kRes, psRes] = await Promise.all([
-        fetchCachedJson<{ status?: string; data?: KpmUnitRow[] }>("/api/kelompok-penerima-manfaat"),
-        activePeriodId
-          ? fetchCachedJson<{ status?: string; data?: Record<string, KpmOverride> }>(
-              `/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriodId)}`
-            )
-          : Promise.resolve({ status: "success", data: {} as Record<string, KpmOverride> }),
-      ]);
-      const units = kRes?.status === "success" && Array.isArray(kRes.data) ? kRes.data : [];
-      const overrides = psRes?.status === "success" && psRes.data ? psRes.data : {};
-
-      if (units.length === 0) return;
-
-      let besar = 0;
-      let kecil = 0;
-      let balita = 0;
-      let bumil = 0;
-      let busui = 0;
-      let onCount = 0;
-
-      for (const u of units) {
-        const ov = overrides[u.id] || {};
-        if (ov.is_active === false) continue;
-        onCount += 1;
-        besar += Number(ov.porsi_besar ?? u.porsi_besar ?? 0) + Number(ov.guru ?? u.guru ?? 0);
-        kecil += Number(ov.porsi_kecil ?? u.porsi_kecil ?? 0);
-        balita += Number(ov.balita ?? u.balita ?? 0);
-        bumil += Number(ov.bumil ?? u.bumil ?? 0);
-        busui += Number(ov.busui ?? u.busui ?? 0);
-      }
-
-      setActiveUnitsCount(onCount);
-      setFormPorsiBesar(besar);
-      setFormPorsiKecil(kecil);
-      setFormBalita(balita);
-      setFormBumil(bumil);
-      setFormBusui(busui);
+      const targetDate = (formTanggal || new Date().toISOString().slice(0, 10)).slice(0, 10);
+      const res = await fetch(
+        `/api/kelompok-penerima-manfaat/daily-state?date=${encodeURIComponent(targetDate)}`,
+        { cache: "no-store" }
+      );
+      const json = (await res.json()) as {
+        status?: string;
+        summary?: {
+          porsi_kecil?: number;
+          porsi_besar?: number;
+          guru?: number;
+          balita?: number;
+          bumil?: number;
+          busui?: number;
+          active_units?: number;
+        };
+      };
+      if (json?.status !== "success" || !json.summary) return;
+      const s = json.summary;
+      setActiveUnitsCount(Number(s.active_units ?? 0));
+      setFormPorsiBesar(Number(s.porsi_besar || 0) + Number(s.guru || 0));
+      setFormPorsiKecil(Number(s.porsi_kecil || 0));
+      setFormBalita(Number(s.balita || 0));
+      setFormBumil(Number(s.bumil || 0));
+      setFormBusui(Number(s.busui || 0));
     } catch {
       // ignore
     } finally {
       setSyncingPortions(false);
     }
   }, [
-    activePeriodId,
+    formTanggal,
     setFormPorsiBesar,
     setFormPorsiKecil,
     setFormBalita,
@@ -239,13 +206,14 @@ export default function LaporanFormTab({
   ]);
 
   useEffect(() => {
-    if (editingReportId || hasAutoSyncedPortionsRef.current) return;
-    hasAutoSyncedPortionsRef.current = true;
+    if (editingReportId || !formTanggal) return;
+    if (lastAutoPortionDateRef.current === formTanggal) return;
+    lastAutoPortionDateRef.current = formTanggal;
     const t = setTimeout(() => {
       void syncPortionsFromBeneficiaries();
     }, 0);
     return () => clearTimeout(t);
-  }, [editingReportId, syncPortionsFromBeneficiaries]);
+  }, [editingReportId, formTanggal, syncPortionsFromBeneficiaries]);
 
   const handleApplyNutritionFromMenu = (menuItem: PlannerMenuItem | null | undefined) => {
     if (!menuItem?.menu_data) return;
@@ -814,7 +782,7 @@ export default function LaporanFormTab({
                 type="button"
                 onClick={() => {
                   lastAutoMenuDateRef.current = "";
-                  hasAutoSyncedPortionsRef.current = false;
+                  lastAutoPortionDateRef.current = "";
                   resetReportForm();
                 }}
                 className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[7px] border border-border bg-card hover:bg-lightprimary hover:text-primary text-xs font-medium text-muted-foreground transition-colors"

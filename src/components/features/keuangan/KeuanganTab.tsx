@@ -86,8 +86,11 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   const [savingJurnal, setSavingJurnal] = useState(false);
   const [editingTrxId, setEditingTrxId] = useState<string | null>(null);
 
-  // Active beneficiaries counts for BPK Anggaran (Rp8.000 kecil vs Rp10.000 besar)
+  // Active beneficiaries counts for BPK Anggaran (Rp8.000 kecil vs Rp10.000 besar) — per-date dynamic!
   const [kpmCounts, setKpmCounts] = useState<{ kecil: number; besar: number } | null>(null);
+  const [dailyKpmByDate, setDailyKpmByDate] = useState<
+    Record<string, { paket_kecil_bgn: number; paket_besar_bgn: number; total_aktif: number }>
+  >({});
 
   // Saldo Awal accounts override
   const [saldoOverrides, setSaldoOverrides] = useState<Record<string, number>>({});
@@ -114,7 +117,9 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         invalidateCache("/api/keuangan");
         invalidateCache("/api/purchase-orders");
       }
-      const [finRes, poRes, kpmRes, psRes] = await Promise.all([
+      const rangeStart = activePeriod?.start_date?.slice(0, 10) || today;
+      const rangeEnd = activePeriod?.end_date?.slice(0, 10) || today;
+      const [finRes, poRes, dailyKpmRes] = await Promise.all([
         fetchCachedJson<{
           status?: string;
           needsMigration?: boolean;
@@ -127,13 +132,15 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
           };
         }>("/api/keuangan", { force }),
         fetchCachedJson<{ status?: string; data?: PoSummaryRow[] }>("/api/purchase-orders?summary=1", { force }),
-        fetchCachedJson<{ status?: string; data?: Array<Record<string, unknown>> }>("/api/kelompok-penerima-manfaat", { force }).catch(() => null),
-        activePeriod?.id
-          ? fetchCachedJson<{ status?: string; data?: Record<string, unknown> }>(
-              `/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriod.id)}`,
-              { force }
-            ).catch(() => null)
-          : Promise.resolve(null),
+        fetchCachedJson<{
+          status?: string;
+          data?: {
+            byDate?: Record<string, { paket_kecil_bgn: number; paket_besar_bgn: number; total_aktif: number }>;
+          };
+        }>(
+          `/api/kelompok-penerima-manfaat/daily-state?start_date=${encodeURIComponent(rangeStart)}&end_date=${encodeURIComponent(rangeEnd)}`,
+          { force }
+        ).catch(() => null),
       ]);
       setNeedsMigration(Boolean(finRes.needsMigration));
       if (finRes.status === "success" && finRes.data) {
@@ -146,26 +153,16 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       if (poRes.status === "success") {
         setPoList(poRes.data || []);
       }
-      if (kpmRes?.status === "success" && Array.isArray(kpmRes.data) && kpmRes.data.length > 0) {
-        const ovMap = (psRes?.status === "success" && psRes?.data ? psRes.data : {}) as Record<
-          string,
-          { is_active?: boolean; porsi_kecil?: number; porsi_besar?: number; guru?: number; balita?: number; bumil?: number; busui?: number }
-        >;
-        let kecil = 0;
-        let besar = 0;
-        for (const u of kpmRes.data) {
-          const idStr = String(u.id || "");
-          const ov = ovMap[idStr] || {};
-          if (ov.is_active === false) continue;
-          // BPK Rule (Anggaran): Balita + PAUD/TK/RA + SD 1-3 @ Rp8.000; SD 4-6 + SMP + SMA + Guru + Bumil + Busui @ Rp10.000
-          kecil += Number(ov.porsi_kecil ?? u.porsi_kecil ?? 0) + Number(ov.balita ?? u.balita ?? 0);
-          besar +=
-            Number(ov.porsi_besar ?? u.porsi_besar ?? 0) +
-            Number(ov.guru ?? u.guru ?? 0) +
-            Number(ov.bumil ?? u.bumil ?? 0) +
-            Number(ov.busui ?? u.busui ?? 0);
+      if (dailyKpmRes?.status === "success" && dailyKpmRes.data?.byDate) {
+        const byDate = dailyKpmRes.data.byDate;
+        setDailyKpmByDate(byDate);
+        const firstDay = Object.values(byDate)[0];
+        if (firstDay) {
+          setKpmCounts({
+            kecil: Number(firstDay.paket_kecil_bgn || 0),
+            besar: Number(firstDay.paket_besar_bgn || 0),
+          });
         }
-        setKpmCounts({ kecil, besar });
       }
     } catch {
       showToast("Gagal memuat data keuangan.", "error");
@@ -267,13 +264,18 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
 
   const activeDaysInPeriod = Math.max(1, periodDates.length || 10);
 
-  // Daily BPK 3-Pos Anggaran Matrix (RAB vs Aktual per tanggal)
+  // Daily BPK 3-Pos Anggaran Matrix (RAB vs Aktual per tanggal — dinamis sesuai penerima harian!)
   const dailyAnggaran: DailyAnggaranRow[] = useMemo(() => {
-    const rabBahanPerDay = dailyPaketKecil * 8000 + dailyPaketBesar * 10000;
-    const rabOpsPerDay = totalPorsiSppg * opsRatePerPorsi;
     const dates = periodDates.length > 0 ? periodDates : [today];
 
     return dates.map((tgl) => {
+      const dayKpm = dailyKpmByDate[tgl];
+      const pk = dayKpm ? Number(dayKpm.paket_kecil_bgn || 0) : dailyPaketKecil;
+      const pb = dayKpm ? Number(dayKpm.paket_besar_bgn || 0) : dailyPaketBesar;
+      const tot = pk + pb;
+      const rabBahan = pk * 8000 + pb * 10000;
+      const rabOps = tot * opsRatePerPorsi;
+
       const dayTrx = scopedTransactions.filter(
         (t) => t.tipe === "KELUAR" && (t.tanggal || "").slice(0, 10) === tgl
       );
@@ -289,12 +291,12 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
 
       return {
         tanggal: tgl,
-        paketKecil: dailyPaketKecil,
-        paketBesar: dailyPaketBesar,
-        totalPaket: totalPorsiSppg,
-        rabBahan: rabBahanPerDay,
+        paketKecil: pk,
+        paketBesar: pb,
+        totalPaket: tot,
+        rabBahan,
         aktualBahan,
-        rabOps: rabOpsPerDay,
+        rabOps,
         aktualOps,
         rabFasilitas: fasilitasRatePerDay,
         aktualFasilitas,
@@ -303,17 +305,17 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
   }, [
     periodDates,
     today,
+    dailyKpmByDate,
     scopedTransactions,
     dailyPaketKecil,
     dailyPaketBesar,
-    totalPorsiSppg,
     opsRatePerPorsi,
     fasilitasRatePerDay,
   ]);
 
-  const paguBahan = (dailyPaketKecil * 8000 + dailyPaketBesar * 10000) * activeDaysInPeriod;
-  const paguOps = totalPorsiSppg * activeDaysInPeriod * opsRatePerPorsi;
-  const paguFasilitas = activeDaysInPeriod * fasilitasRatePerDay;
+  const paguBahan = dailyAnggaran.reduce((s, r) => s + r.rabBahan, 0);
+  const paguOps = dailyAnggaran.reduce((s, r) => s + r.rabOps, 0);
+  const paguFasilitas = dailyAnggaran.reduce((s, r) => s + r.rabFasilitas, 0);
 
   const realisasiBahan = bpk.totalBahanBaku;
   const realisasiOps = bpk.totalOperasional;

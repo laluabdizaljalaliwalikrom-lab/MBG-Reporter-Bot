@@ -45,18 +45,20 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
         setPeriods(list);
 
         if (list.length > 0) {
+          const activeList = list.filter((p) => p.status === "active");
+          const selectable = activeList.length > 0 ? activeList : list;
+
           let savedId = "";
           try {
             savedId = localStorage.getItem(STORAGE_KEY) || "";
           } catch {
             savedId = "";
           }
-          const validSaved = list.find((p) => p.id === savedId);
+          const validSaved = selectable.find((p) => p.id === savedId);
           if (validSaved) {
             setActivePeriodIdState(validSaved.id);
           } else {
-            const firstActive = list.find((p) => p.status === "active") || list[0];
-            setActivePeriodIdState(firstActive.id);
+            setActivePeriodIdState(selectable[0].id);
           }
         }
       }

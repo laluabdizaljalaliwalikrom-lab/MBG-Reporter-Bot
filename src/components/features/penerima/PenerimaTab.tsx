@@ -1,13 +1,65 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { usePeriod } from "@/context/PeriodContext";
+import { invalidateCache } from "@/lib/client-cache";
 import type { BeneficiaryData, KelompokData } from "@/types/penerima";
 import type { SppgData } from "@/types/sppg";
 import CardBox from "@/components/shared/CardBox";
 import TailwindSpinner from "@/components/shared/TailwindSpinner";
 import Badge from "@/components/ui/Badge";
+import SbModal from "@/components/ui/SbModal";
+
+interface DailyEffectiveRow {
+  porsi_kecil: number;
+  porsi_besar: number;
+  guru: number;
+  balita: number;
+  bumil: number;
+  busui: number;
+  lainnya: number;
+  is_active: boolean;
+  note: string;
+  is_overridden: boolean;
+}
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : getTodayIso();
+  const dt = new Date(`${base}T00:00:00`);
+  dt.setDate(dt.getDate() + deltaDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateLongId(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const dt = new Date(`${iso}T00:00:00`);
+  return dt.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatDayPillId(iso: string): { day: string; num: string } {
+  const dt = new Date(`${iso}T00:00:00`);
+  return {
+    day: dt.toLocaleDateString("id-ID", { weekday: "short" }),
+    num: dt.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }),
+  };
+}
 
 interface PenerimaTabProps {
   beneficiaryView: "kelompok" | "individu";
@@ -92,18 +144,72 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     onRefreshKelompok,
   } = props;
 
-  const { activePeriod, periods } = usePeriod();
-  const activePeriodId = activePeriod?.id || "";
+  const { activePeriod } = usePeriod();
+  const todayIso = useMemo(() => getTodayIso(), []);
+  const periodStart = activePeriod?.start_date?.slice(0, 10) || "";
+  const periodEnd = activePeriod?.end_date?.slice(0, 10) || "";
 
+  const [selectedDate, setSelectedDate] = useState<string>(todayIso);
   const [kelompokSearch, setKelompokSearch] = useState("");
   const [kelompokFilterJenis, setKelompokFilterJenis] = useState("");
   const [kelompokFilterActive, setKelompokFilterActive] = useState<"all" | "on" | "off">("all");
   const [syncingDapurOnline, setSyncingDapurOnline] = useState(false);
-  const [periodOverrides, setPeriodOverrides] = useState<Record<string, Partial<KelompokData>>>({});
-  const [copySourcePeriodId, setCopySourcePeriodId] = useState("");
+  const [dailyEffectiveMap, setDailyEffectiveMap] = useState<Record<string, DailyEffectiveRow>>({});
+  const [adjustedDates, setAdjustedDates] = useState<string[]>([]);
+  const [loadingDaily, setLoadingDaily] = useState(false);
+  const [copySourceDate, setCopySourceDate] = useState<string>(() => shiftIsoDate(todayIso, -1));
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  // Daily Adjust Modal state
+  const [adjustUnit, setAdjustUnit] = useState<(KelompokData & { note?: string; is_overridden?: boolean }) | null>(null);
+  const [adjustScope, setAdjustScope] = useState<"this_date" | "from_this_date">("this_date");
+  const [adjustForm, setAdjustForm] = useState({
+    porsi_kecil: 0,
+    porsi_besar: 0,
+    guru: 0,
+    balita: 0,
+    bumil: 0,
+    busui: 0,
+    lainnya: 0,
+    note: "",
+  });
+  const [savingAdjust, setSavingAdjust] = useState(false);
+  const [calcLoading, setCalcLoading] = useState(false);
+  const [calcInfo, setCalcInfo] = useState<string | null>(null);
+
+  // Compute weekday pills inside activePeriod (Mon-Sat)
+  const periodWeekdays = useMemo(() => {
+    const out: string[] = [];
+    if (!periodStart || !periodEnd) return out;
+    const s = new Date(`${periodStart}T00:00:00`);
+    const e = new Date(`${periodEnd}T00:00:00`);
+    const cur = new Date(s);
+    while (cur <= e && out.length < 31) {
+      if (cur.getDay() !== 0) {
+        const y = cur.getFullYear();
+        const m = String(cur.getMonth() + 1).padStart(2, "0");
+        const d = String(cur.getDate()).padStart(2, "0");
+        out.push(`${y}-${m}-${d}`);
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+    return out;
+  }, [periodStart, periodEnd]);
+
+  // Snap selectedDate into activePeriod when period switches (if today is outside the period)
+  useEffect(() => {
+    if (!periodStart || !periodEnd) return;
+    const t = setTimeout(() => {
+      setSelectedDate((cur) => {
+        if (cur >= periodStart && cur <= periodEnd) return cur;
+        if (todayIso >= periodStart && todayIso <= periodEnd) return todayIso;
+        return periodStart;
+      });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [periodStart, periodEnd, todayIso]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -115,33 +221,84 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
+  const fetchDailyState = useCallback(async (targetDate: string) => {
+    if (!targetDate) return;
+    setLoadingDaily(true);
+    try {
+      const res = await fetch(
+        `/api/kelompok-penerima-manfaat/daily-state?date=${encodeURIComponent(targetDate)}`,
+        { cache: "no-store" }
+      );
+      const json = await res.json();
+      if (json.status === "success" && json.data) {
+        setDailyEffectiveMap(json.data);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingDaily(false);
+    }
+  }, []);
+
+  const fetchPeriodAdjustedDates = useCallback(async () => {
+    if (!periodStart || !periodEnd) return;
+    try {
+      const res = await fetch(
+        `/api/kelompok-penerima-manfaat/daily-state?start_date=${encodeURIComponent(periodStart)}&end_date=${encodeURIComponent(periodEnd)}`,
+        { cache: "no-store" }
+      );
+      const json = await res.json();
+      if (json.status === "success" && Array.isArray(json.data?.adjustedDates)) {
+        setAdjustedDates(json.data.adjustedDates);
+      }
+    } catch {
+      // ignore
+    }
+  }, [periodStart, periodEnd]);
+
   useEffect(() => {
-    if (!activePeriodId) return;
-    let cancelled = false;
-    fetch(`/api/kelompok-penerima-manfaat/period-state?period_id=${encodeURIComponent(activePeriodId)}`)
-      .then((r) => r.json())
-      .then((json) => {
-        if (!cancelled && json.status === "success" && json.data) {
-          setPeriodOverrides(json.data);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [activePeriodId]);
+    const t = setTimeout(() => {
+      void fetchDailyState(selectedDate);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [selectedDate, fetchDailyState]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void fetchPeriodAdjustedDates();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [fetchPeriodAdjustedDates]);
+
+  const adjustedDateSet = useMemo(() => new Set(adjustedDates), [adjustedDates]);
 
   const periodKelompokList = useMemo(
     () =>
       (kelompokList || []).map((k) => {
-        const ov = k.id ? periodOverrides[k.id] : undefined;
+        const eff = k.id ? dailyEffectiveMap[k.id] : undefined;
         return {
           ...k,
-          ...(ov || {}),
-          is_active: ov?.is_active !== undefined ? Boolean(ov.is_active) : k.is_active !== false,
+          ...(eff
+            ? {
+                porsi_kecil: eff.porsi_kecil,
+                porsi_besar: eff.porsi_besar,
+                guru: eff.guru,
+                balita: eff.balita,
+                bumil: eff.bumil,
+                busui: eff.busui,
+                lainnya: eff.lainnya,
+                is_active: eff.is_active,
+                note: eff.note,
+                is_overridden: eff.is_overridden,
+              }
+            : {
+                is_active: k.is_active !== false,
+                note: "",
+                is_overridden: false,
+              }),
         };
       }),
-    [kelompokList, periodOverrides]
+    [kelompokList, dailyEffectiveMap]
   );
 
   const individuCountByKelompok = useMemo(() => {
@@ -259,7 +416,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `rekap-penerima-${activePeriod?.name?.replace(/\s+/g, "_") || "periode"}.csv`;
+    a.download = `rekap-penerima-${selectedDate}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     setMoreMenuOpen(false);
@@ -267,25 +424,22 @@ export default function PenerimaTab(props: PenerimaTabProps) {
 
   const handleToggleKelompokActive = async (k: KelompokData) => {
     if (!k.id) return;
-    if (!activePeriodId) {
-      alert("Pilih periode aktif terlebih dahulu di topbar.");
-      return;
-    }
     const nextActive = k.is_active === false;
     setTogglingId(k.id);
     try {
-      const res = await fetch("/api/kelompok-penerima-manfaat/period-state", {
+      const res = await fetch("/api/kelompok-penerima-manfaat/daily-state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          period_id: activePeriodId,
+          action: "toggle",
+          date: selectedDate,
           kelompok_id: k.id,
           is_active: nextActive,
         }),
       });
-      const json = await res.json();
-      if (res.ok && json.status === "success" && json.data) {
-        setPeriodOverrides(json.data);
+      if (res.ok) {
+        invalidateCache("/api/kelompok-penerima-manfaat/daily-state");
+        await Promise.all([fetchDailyState(selectedDate), fetchPeriodAdjustedDates()]);
       }
     } finally {
       setTogglingId(null);
@@ -293,42 +447,140 @@ export default function PenerimaTab(props: PenerimaTabProps) {
   };
 
   const handleBulkToggle = async (nextActive: boolean) => {
-    if (!activePeriodId) return;
     const ids = filteredKelompok.map((k) => k.id).filter(Boolean) as string[];
     if (ids.length === 0) return;
-    const res = await fetch("/api/kelompok-penerima-manfaat/period-state", {
+    const res = await fetch("/api/kelompok-penerima-manfaat/daily-state", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "bulk_toggle",
-        period_id: activePeriodId,
+        date: selectedDate,
         is_active: nextActive,
+        note: nextActive ? "" : "Libur massal",
         kelompok_ids: ids,
       }),
     });
-    const json = await res.json();
-    if (res.ok && json.status === "success" && json.data) {
-      setPeriodOverrides(json.data);
+    if (res.ok) {
+      invalidateCache("/api/kelompok-penerima-manfaat/daily-state");
+      await Promise.all([fetchDailyState(selectedDate), fetchPeriodAdjustedDates()]);
     }
     setMoreMenuOpen(false);
   };
 
-  const handleCopyFromPeriod = async () => {
-    if (!activePeriodId || !copySourcePeriodId) return;
-    const res = await fetch("/api/kelompok-penerima-manfaat/period-state", {
+  const handleCopyFromDate = async () => {
+    if (!copySourceDate || copySourceDate === selectedDate) return;
+    const res = await fetch("/api/kelompok-penerima-manfaat/daily-state", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "copy_from_period",
-        source_period_id: copySourcePeriodId,
-        target_period_id: activePeriodId,
+        action: "copy_from_date",
+        source_date: copySourceDate,
+        target_date: selectedDate,
       }),
     });
-    const json = await res.json();
-    if (res.ok && json.status === "success" && json.data) {
-      setPeriodOverrides(json.data);
-      setCopySourcePeriodId("");
-      setMoreMenuOpen(false);
+    if (res.ok) {
+      invalidateCache("/api/kelompok-penerima-manfaat/daily-state");
+      await Promise.all([fetchDailyState(selectedDate), fetchPeriodAdjustedDates()]);
+    }
+    setMoreMenuOpen(false);
+  };
+
+  const handleResetDate = async () => {
+    if (!confirm(`Reset semua status libur & penyesuaian porsi khusus tanggal ${selectedDate}?`)) return;
+    const res = await fetch("/api/kelompok-penerima-manfaat/daily-state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "reset_date",
+        date: selectedDate,
+      }),
+    });
+    if (res.ok) {
+      invalidateCache("/api/kelompok-penerima-manfaat/daily-state");
+      await Promise.all([fetchDailyState(selectedDate), fetchPeriodAdjustedDates()]);
+    }
+    setMoreMenuOpen(false);
+  };
+
+  const openAdjustModal = (k: KelompokData & { note?: string; is_overridden?: boolean }) => {
+    setAdjustUnit(k);
+    setAdjustScope("this_date");
+    setCalcInfo(null);
+    setAdjustForm({
+      porsi_kecil: Number(k.porsi_kecil) || 0,
+      porsi_besar: Number(k.porsi_besar) || 0,
+      guru: Number(k.guru) || 0,
+      balita: Number(k.balita) || 0,
+      bumil: Number(k.bumil) || 0,
+      busui: Number(k.busui) || 0,
+      lainnya: Number(k.lainnya) || 0,
+      note: k.note || "",
+    });
+  };
+
+  const handleCalcFromIndividuals = async () => {
+    if (!adjustUnit?.id) return;
+    setCalcLoading(true);
+    setCalcInfo(null);
+    try {
+      const res = await fetch("/api/kelompok-penerima-manfaat/daily-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "calc_from_individuals",
+          kelompok_id: adjustUnit.id,
+          date: selectedDate,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.status === "success" && json.data) {
+        if (Number(json.total_individuals || 0) === 0) {
+          setCalcInfo("Belum ada data individu aktif pada unit ini untuk tanggal terpilih.");
+        } else {
+          setAdjustForm((prev) => ({
+            ...prev,
+            porsi_kecil: Number(json.data.porsi_kecil || 0),
+            porsi_besar: Number(json.data.porsi_besar || 0),
+            guru: Number(json.data.guru || 0),
+            balita: Number(json.data.balita || 0),
+            bumil: Number(json.data.bumil || 0),
+            busui: Number(json.data.busui || 0),
+            lainnya: Number(json.data.lainnya || 0),
+          }));
+          setCalcInfo(`Berhasil menghitung dari ${json.total_individuals} data individu aktif.`);
+        }
+      }
+    } finally {
+      setCalcLoading(false);
+    }
+  };
+
+  const handleSaveAdjust = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustUnit?.id) return;
+    setSavingAdjust(true);
+    try {
+      const res = await fetch("/api/kelompok-penerima-manfaat/daily-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "adjust_counts",
+          date: selectedDate,
+          kelompok_id: adjustUnit.id,
+          scope: adjustScope,
+          ...adjustForm,
+        }),
+      });
+      if (res.ok) {
+        invalidateCache("/api/kelompok-penerima-manfaat/daily-state");
+        setAdjustUnit(null);
+        await Promise.all([fetchDailyState(selectedDate), fetchPeriodAdjustedDates()]);
+        if (adjustScope === "from_this_date" && onRefreshKelompok) {
+          onRefreshKelompok();
+        }
+      }
+    } finally {
+      setSavingAdjust(false);
     }
   };
 
@@ -447,7 +699,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                 {beneficiaryView === "kelompok" ? (
                   <>
                     <p className="px-2.5 pt-1 text-[11px] font-semibold text-muted-foreground">
-                      Status Distribusi Periode Ini
+                      Status Distribusi ({selectedDate})
                     </p>
                     <div className="grid grid-cols-2 gap-1 px-1">
                       <button
@@ -462,50 +714,50 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                         onClick={() => void handleBulkToggle(false)}
                         className="rounded-md bg-lightwarning hover:bg-warning hover:text-white py-1.5 text-xs font-semibold text-warning transition-colors"
                       >
-                        OFF Semua
+                        Liburkan Semua
                       </button>
                     </div>
 
-                    {periods.length > 1 && (
-                      <div className="px-1.5 py-1.5 border-t border-border space-y-1.5">
-                        <span className="text-[11px] font-medium text-muted-foreground block">
-                          Salin status dari periode lain
-                        </span>
-                        <div className="flex gap-1">
-                          <select
-                            value={copySourcePeriodId}
-                            onChange={(e) => setCopySourcePeriodId(e.target.value)}
-                            className="h-8 flex-1 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
-                          >
-                            <option value="">Pilih periode...</option>
-                            {periods
-                              .filter((p) => p.id !== activePeriodId)
-                              .map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={!copySourcePeriodId}
-                            onClick={() => void handleCopyFromPeriod()}
-                            className="h-8 px-2.5 rounded-md bg-primary text-white text-xs font-semibold disabled:opacity-40"
-                          >
-                            Salin
-                          </button>
-                        </div>
+                    <div className="px-1.5 py-1.5 border-t border-border space-y-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground block">
+                        Salin kondisi dari tanggal lain
+                      </span>
+                      <div className="flex gap-1">
+                        <input
+                          type="date"
+                          value={copySourceDate}
+                          onChange={(e) => setCopySourceDate(e.target.value)}
+                          className="h-8 flex-1 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
+                        />
+                        <button
+                          type="button"
+                          disabled={!copySourceDate || copySourceDate === selectedDate}
+                          onClick={() => void handleCopyFromDate()}
+                          className="h-8 px-2.5 rounded-md bg-primary text-white text-xs font-semibold disabled:opacity-40"
+                        >
+                          Salin
+                        </button>
                       </div>
-                    )}
+                    </div>
 
                     <div className="border-t border-border pt-1 space-y-0.5">
+                      {adjustedDateSet.has(selectedDate) && (
+                        <button
+                          type="button"
+                          onClick={() => void handleResetDate()}
+                          className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-error hover:bg-lighterror transition-colors"
+                        >
+                          <Icon icon="solar:restart-linear" width={15} height={15} />
+                          <span>Reset Tanggal Ini ke Standar</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleExportRecapCsv}
                         className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-lightprimary hover:text-primary transition-colors"
                       >
                         <Icon icon="solar:download-minimalistic-linear" width={15} height={15} />
-                        <span>Export Rekap CSV</span>
+                        <span>Export CSV Harian</span>
                       </button>
                       <button
                         type="button"
@@ -642,6 +894,96 @@ export default function PenerimaTab(props: PenerimaTabProps) {
          =================================================================== */}
       {beneficiaryView === "kelompok" && (
         <div className="animate-ui-enter space-y-4">
+          {/* DAILY DATE NAVIGATOR BAR */}
+          <div className="rounded-[7px] border border-border bg-card p-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
+                    title="Hari sebelumnya"
+                    className="h-9 w-8 inline-flex items-center justify-center rounded-[7px] border border-border bg-background hover:bg-lightprimary hover:text-primary text-muted-foreground transition-colors"
+                  >
+                    <Icon icon="solar:alt-arrow-left-linear" width={15} height={15} />
+                  </button>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                    aria-label="Pilih tanggal penerima manfaat"
+                    className="h-9 rounded-[7px] border border-border bg-background px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
+                    title="Hari berikutnya"
+                    className="h-9 w-8 inline-flex items-center justify-center rounded-[7px] border border-border bg-background hover:bg-lightprimary hover:text-primary text-muted-foreground transition-colors"
+                  >
+                    <Icon icon="solar:alt-arrow-right-linear" width={15} height={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(todayIso)}
+                    className="h-9 px-2.5 rounded-[7px] border border-border bg-muted/50 hover:bg-lightprimary hover:text-primary text-[11px] font-semibold text-foreground transition-colors"
+                  >
+                    Hari Ini
+                  </button>
+                </div>
+
+                <span className="text-xs font-bold text-foreground" suppressHydrationWarning>
+                  {formatDateLongId(selectedDate)}
+                </span>
+
+                {adjustedDateSet.has(selectedDate) && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-lightwarning px-2.5 py-0.5 text-[11px] font-semibold text-warning">
+                    <Icon icon="solar:tuning-2-linear" width={12} height={12} />
+                    Ada Penyesuaian Harian
+                  </span>
+                )}
+              </div>
+
+              {loadingDaily && (
+                <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+                  <Icon icon="solar:refresh-linear" width={13} height={13} className="animate-spin" />
+                  Memuat...
+                </span>
+              )}
+            </div>
+
+            {/* Scrollable Weekday Strip inside Active Period */}
+            {periodWeekdays.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                {periodWeekdays.map((dIso) => {
+                  const active = dIso === selectedDate;
+                  const hasOverride = adjustedDateSet.has(dIso);
+                  const { day, num } = formatDayPillId(dIso);
+                  return (
+                    <button
+                      key={dIso}
+                      type="button"
+                      onClick={() => setSelectedDate(dIso)}
+                      className={`relative shrink-0 inline-flex items-center gap-1.5 rounded-[7px] border px-2.5 py-1.5 text-[11px] font-semibold transition-all duration-150 active:scale-[0.98] ${
+                        active
+                          ? "bg-primary border-primary text-white"
+                          : "bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
+                      }`}
+                    >
+                      <span suppressHydrationWarning>{day}</span>
+                      <span className="tabular-nums opacity-90" suppressHydrationWarning>{num}</span>
+                      {hasOverride && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white" : "bg-warning"}`}
+                          title="Tanggal ini memiliki penyesuaian harian"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* 4 KPI Ringkas Sejajar 1 Baris (Seragam Dashboard) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
             <div className="rounded-[7px] border border-border bg-card p-3.5 min-w-0">
@@ -861,12 +1203,20 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                                   {aliasName}
                                 </span>
                               )}
+                              {k.is_overridden && isUnitOn && (
+                                <span className="rounded bg-lightwarning px-1.5 py-0.5 text-[11px] font-semibold text-warning">
+                                  Disesuaikan
+                                </span>
+                              )}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                               <span>PIC: {k.nama_kader || "-"}</span>
                               {k.telepon && <span>&middot; {k.telepon}</span>}
                               {indCount > 0 && (
                                 <span className="text-success font-medium">&middot; {indCount} individu</span>
+                              )}
+                              {k.note && (
+                                <span className="text-warning font-medium">&middot; {k.note}</span>
                               )}
                             </div>
                           </td>
@@ -924,9 +1274,17 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
+                                onClick={() => openAdjustModal(k)}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightwarning hover:text-warning transition-colors"
+                                title="Sesuaikan Porsi Harian"
+                              >
+                                <Icon icon="solar:tuning-2-linear" width={15} height={15} />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleEditKelompok(k)}
                                 className="h-8 w-8 inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lightprimary hover:text-primary transition-colors"
-                                title="Edit Unit"
+                                title="Edit Profil Master Unit"
                               >
                                 <Icon icon="solar:pen-2-linear" width={15} height={15} />
                               </button>
@@ -1134,6 +1492,158 @@ export default function PenerimaTab(props: PenerimaTabProps) {
           </CardBox>
         </div>
       )}
+
+      {/* MODAL PENYESUAIAN PORSI HARIAN (SEMENTARA VS PERMANEN KE DEPAN + HYBRID INDIVIDU) */}
+      <SbModal
+        open={Boolean(adjustUnit)}
+        onClose={() => setAdjustUnit(null)}
+        title={`Sesuaikan Porsi — ${adjustUnit?.nama_kelompok || ""}`}
+        subtitle={`Tanggal aktif: ${formatDateLongId(selectedDate)}`}
+        widthClassName="max-w-lg"
+      >
+        <form onSubmit={handleSaveAdjust} className="space-y-4">
+          {/* Hybrid Helper: Hitung dari Data Individu */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[7px] border border-border bg-muted/40 px-3 py-2">
+            <span className="text-[11px] text-muted-foreground">
+              Data personal unit ini sudah lengkap?
+            </span>
+            <button
+              type="button"
+              disabled={calcLoading}
+              onClick={() => void handleCalcFromIndividuals()}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-lightprimary hover:bg-primary hover:text-white px-2.5 text-[11px] font-semibold text-primary transition-colors disabled:opacity-50"
+            >
+              <Icon
+                icon={calcLoading ? "solar:refresh-linear" : "solar:users-group-rounded-linear"}
+                width={13}
+                height={13}
+                className={calcLoading ? "animate-spin" : ""}
+              />
+              <span>{calcLoading ? "Menghitung..." : "Hitung dari Data Individu"}</span>
+            </button>
+          </div>
+          {calcInfo && (
+            <p className="text-[11px] font-medium text-primary bg-lightprimary/60 rounded-[7px] px-3 py-1.5">
+              {calcInfo}
+            </p>
+          )}
+
+          {/* Grid Input dengan Quick Stepper -1 / +1 */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {(
+              [
+                ["porsi_kecil", "Porsi Kecil"],
+                ["porsi_besar", "Porsi Besar"],
+                ["guru", "Guru / Tendik"],
+                ["balita", "Balita"],
+                ["bumil", "Ibu Hamil"],
+                ["busui", "Ibu Menyusui"],
+              ] as const
+            ).map(([field, label]) => (
+              <div key={field} className="rounded-[7px] border border-border bg-background p-2.5 space-y-1.5">
+                <label className="block text-[11px] font-semibold text-muted-foreground">
+                  {label}
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAdjustForm((p) => ({ ...p, [field]: Math.max(0, Number(p[field]) - 1) }))
+                    }
+                    className="h-8 w-7 shrink-0 rounded-md border border-border bg-card hover:bg-lighterror hover:text-error text-xs font-bold transition-colors"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjustForm[field]}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) =>
+                      setAdjustForm((p) => ({ ...p, [field]: Math.max(0, Number(e.target.value) || 0) }))
+                    }
+                    className="h-8 w-full min-w-0 rounded-md border border-border bg-card px-1.5 text-center text-xs font-bold tabular-nums text-foreground outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAdjustForm((p) => ({ ...p, [field]: Number(p[field]) + 1 }))
+                    }
+                    className="h-8 w-7 shrink-0 rounded-md border border-border bg-card hover:bg-lightsuccess hover:text-success text-xs font-bold transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">
+              Catatan Perubahan (Opsional)
+            </label>
+            <input
+              type="text"
+              value={adjustForm.note}
+              onChange={(e) => setAdjustForm((p) => ({ ...p, note: e.target.value }))}
+              placeholder="Contoh: +1 Balita lahir, +1 Bumil baru, atau Kelas 6 studi tur"
+              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+
+          {/* Pilihan Lingkup: Hanya Tanggal Ini vs Mulai Tanggal Ini Ke Depan */}
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-foreground">Berlakukan Perubahan Untuk:</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setAdjustScope("this_date")}
+                className={`text-left rounded-[7px] border p-3 transition-all ${
+                  adjustScope === "this_date"
+                    ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
+                    : "border-border bg-background hover:border-primary/40"
+                }`}
+              >
+                <p className="text-xs font-bold text-foreground">Hanya tanggal ini</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Sementara untuk {selectedDate} saja; besok kembali ke normal.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdjustScope("from_this_date")}
+                className={`text-left rounded-[7px] border p-3 transition-all ${
+                  adjustScope === "from_this_date"
+                    ? "border-primary bg-lightprimary/50 ring-1 ring-primary"
+                    : "border-border bg-background hover:border-primary/40"
+                }`}
+              >
+                <p className="text-xs font-bold text-foreground">Mulai tanggal ini ke depan</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Permanen (mis. balita lahir / bumil baru); riwayat hari sebelumnya tetap aman.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <button
+              type="button"
+              onClick={() => setAdjustUnit(null)}
+              className="h-9 px-4 rounded-[7px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingAdjust}
+              className="h-9 px-4 rounded-[7px] bg-primary hover:bg-primaryemphasis text-xs font-semibold text-white transition-all active:scale-[0.98] disabled:opacity-50"
+            >
+              {savingAdjust ? "Menyimpan..." : "Simpan Penyesuaian"}
+            </button>
+          </div>
+        </form>
+      </SbModal>
     </div>
   );
 }

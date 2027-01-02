@@ -775,7 +775,7 @@ export async function executeCopilotTool(
 
       const [unitsRes, histRes, dayRes] = await Promise.all([
         supabase
-          .from("mbg_beneficiary_groups")
+          .from("kelompok_penerima_manfaat")
           .select("id, nama_kelompok, jenis, porsi_kecil, porsi_besar, guru, balita, bumil, busui, lainnya")
           .order("nama_kelompok", { ascending: true }),
         supabase
@@ -789,6 +789,10 @@ export async function executeCopilotTool(
           .eq("key", `kpm_daily_state_${tanggal}`)
           .maybeSingle(),
       ]);
+
+      if (unitsRes.error) {
+        return { result: { error: `Gagal membaca data penerima manfaat: ${unitsRes.error.message}` } };
+      }
 
       const units = (unitsRes.data || []) as Array<{
         id: string;
@@ -986,15 +990,15 @@ export async function executeCopilotTool(
     case "get_absensi_summary": {
       const tanggal = args.tanggal ? String(args.tanggal).slice(0, 10) : "";
       let relQ = supabase
-        .from("mbg_volunteer_attendance")
+        .from("mbg_attendance")
         .select("id, tanggal, nama_relawan, status")
         .order("tanggal", { ascending: false })
         .limit(100);
       let ompQ = supabase
-        .from("mbg_ompreng_attendance")
-        .select("id, tanggal, nama_sekolah, jumlah_dikirim, jumlah_kembali")
+        .from("mbg_ompreng_deliveries")
+        .select("id, tanggal, nama_unit, jumlah_ompreng, status")
         .order("tanggal", { ascending: false })
-        .limit(50);
+        .limit(100);
 
       if (tanggal) {
         relQ = relQ.eq("tanggal", tanggal);
@@ -1005,22 +1009,39 @@ export async function executeCopilotTool(
       }
 
       const [relRes, ompRes] = await Promise.all([relQ, ompQ]);
+      if (relRes.error) {
+        return { result: { error: `Gagal membaca absensi relawan: ${relRes.error.message}` } };
+      }
+      if (ompRes.error) {
+        return { result: { error: `Gagal membaca pengiriman ompreng: ${ompRes.error.message}` } };
+      }
+
       const relRows = relRes.data || [];
       const hadirCount = relRows.filter((r) =>
         String(r.status || "").toLowerCase().includes("hadir")
       ).length;
       const ompRows = ompRes.data || [];
-      const totalKirim = ompRows.reduce((s, r) => s + Number(r.jumlah_dikirim || 0), 0);
-      const totalKembali = ompRows.reduce((s, r) => s + Number(r.jumlah_kembali || 0), 0);
+      const totalOmpreng = ompRows.reduce((s, r) => s + Number(r.jumlah_ompreng || 0), 0);
+      const totalKembali = ompRows
+        .filter((r) => String(r.status || "").toLowerCase().includes("kembali"))
+        .reduce((s, r) => s + Number(r.jumlah_ompreng || 0), 0);
+      const totalDikirim = ompRows
+        .filter((r) => {
+          const st = String(r.status || "").toLowerCase();
+          return st.includes("kirim") || st.includes("selesai") || st.includes("kembali");
+        })
+        .reduce((s, r) => s + Number(r.jumlah_ompreng || 0), 0);
 
       return {
         result: {
           filter_tanggal: tanggal || `${startDate} s/d ${endDate}`,
           total_catatan_relawan: relRows.length,
           relawan_hadir: hadirCount,
-          ompreng_dikirim: totalKirim,
+          total_unit_ompreng: ompRows.length,
+          total_ompreng: totalOmpreng,
+          ompreng_dikirim: totalDikirim,
           ompreng_kembali: totalKembali,
-          ompreng_belum_kembali: Math.max(0, totalKirim - totalKembali),
+          ompreng_belum_kembali: Math.max(0, totalDikirim - totalKembali),
         },
       };
     }
@@ -1091,10 +1112,14 @@ export async function executeCopilotTool(
         return { result: { error: "Nama unit sekolah/posyandu wajib disebutkan." } };
       }
 
-      const { data: units } = await supabase
-        .from("mbg_beneficiary_groups")
+      const { data: units, error: unitsErr } = await supabase
+        .from("kelompok_penerima_manfaat")
         .select("id, nama_kelompok, jenis")
         .order("nama_kelompok", { ascending: true });
+
+      if (unitsErr) {
+        return { result: { error: `Gagal membaca data unit penerima: ${unitsErr.message}` } };
+      }
 
       const matched = (units || []).find((u) =>
         String(u.nama_kelompok || "").toLowerCase().includes(queryName)

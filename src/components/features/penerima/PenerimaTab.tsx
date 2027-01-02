@@ -179,24 +179,26 @@ export default function PenerimaTab(props: PenerimaTabProps) {
   const [calcLoading, setCalcLoading] = useState(false);
   const [calcInfo, setCalcInfo] = useState<string | null>(null);
 
-  // Compute weekday pills inside activePeriod (Mon-Sat)
-  const periodWeekdays = useMemo(() => {
+  // Compute the 6 operational days (Mon–Sat) of the week containing selectedDate
+  const activeWeekDays = useMemo(() => {
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) ? selectedDate : todayIso;
+    const dt = new Date(`${base}T00:00:00`);
+    const day = dt.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    const monday = new Date(dt);
+    monday.setDate(dt.getDate() + diffToMon);
+
     const out: string[] = [];
-    if (!periodStart || !periodEnd) return out;
-    const s = new Date(`${periodStart}T00:00:00`);
-    const e = new Date(`${periodEnd}T00:00:00`);
-    const cur = new Date(s);
-    while (cur <= e && out.length < 31) {
-      if (cur.getDay() !== 0) {
-        const y = cur.getFullYear();
-        const m = String(cur.getMonth() + 1).padStart(2, "0");
-        const d = String(cur.getDate()).padStart(2, "0");
-        out.push(`${y}-${m}-${d}`);
-      }
-      cur.setDate(cur.getDate() + 1);
+    for (let i = 0; i < 6; i++) {
+      const cur = new Date(monday);
+      cur.setDate(monday.getDate() + i);
+      const y = cur.getFullYear();
+      const m = String(cur.getMonth() + 1).padStart(2, "0");
+      const d = String(cur.getDate()).padStart(2, "0");
+      out.push(`${y}-${m}-${d}`);
     }
     return out;
-  }, [periodStart, periodEnd]);
+  }, [selectedDate, todayIso]);
 
   // Snap selectedDate into activePeriod when period switches (if today is outside the period)
   useEffect(() => {
@@ -665,7 +667,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
     kelompokSummary.besar + kelompokSummary.guru + kelompokSummary.bumil + kelompokSummary.busui;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0">
       {/* ===================================================================
           BARIS 1: UNIFIED EXECUTIVE HEADER — JUDUL + LAINNYA + 1 PRIMARY CTA
          =================================================================== */}
@@ -895,7 +897,7 @@ export default function PenerimaTab(props: PenerimaTabProps) {
       {beneficiaryView === "kelompok" && (
         <div className="animate-ui-enter space-y-4">
           {/* DAILY DATE NAVIGATOR BAR */}
-          <div className="rounded-[7px] border border-border bg-card p-3.5 space-y-3">
+          <div className="rounded-[7px] border border-border bg-card p-3.5 space-y-3 min-w-0 overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center gap-1">
@@ -943,45 +945,68 @@ export default function PenerimaTab(props: PenerimaTabProps) {
                 )}
               </div>
 
-              {loadingDaily && (
-                <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
-                  <Icon icon="solar:refresh-linear" width={13} height={13} className="animate-spin" />
-                  Memuat...
-                </span>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {loadingDaily && (
+                  <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+                    <Icon icon="solar:refresh-linear" width={13} height={13} className="animate-spin" />
+                    Memuat...
+                  </span>
+                )}
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate((d) => shiftIsoDate(d, -7))}
+                    className="h-7 px-2 rounded-md border border-border bg-background hover:bg-lightprimary hover:text-primary text-[11px] font-medium text-muted-foreground transition-colors"
+                    title="Minggu sebelumnya"
+                  >
+                    &laquo; Minggu Lalu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate((d) => shiftIsoDate(d, 7))}
+                    className="h-7 px-2 rounded-md border border-border bg-background hover:bg-lightprimary hover:text-primary text-[11px] font-medium text-muted-foreground transition-colors"
+                    title="Minggu berikutnya"
+                  >
+                    Minggu Depan &raquo;
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Scrollable Weekday Strip inside Active Period */}
-            {periodWeekdays.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                {periodWeekdays.map((dIso) => {
-                  const active = dIso === selectedDate;
-                  const hasOverride = adjustedDateSet.has(dIso);
-                  const { day, num } = formatDayPillId(dIso);
-                  return (
-                    <button
-                      key={dIso}
-                      type="button"
-                      onClick={() => setSelectedDate(dIso)}
-                      className={`relative shrink-0 inline-flex items-center gap-1.5 rounded-[7px] border px-2.5 py-1.5 text-[11px] font-semibold transition-all duration-150 active:scale-[0.98] ${
-                        active
-                          ? "bg-primary border-primary text-white"
-                          : "bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
-                      }`}
-                    >
-                      <span suppressHydrationWarning>{day}</span>
-                      <span className="tabular-nums opacity-90" suppressHydrationWarning>{num}</span>
-                      {hasOverride && (
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white" : "bg-warning"}`}
-                          title="Tanggal ini memiliki penyesuaian harian"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {/* Clean 6-Column Active Week Grid (Mon–Sat, Zero Horizontal Overflow) */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {activeWeekDays.map((dIso) => {
+                const active = dIso === selectedDate;
+                const hasOverride = adjustedDateSet.has(dIso);
+                const isOutsidePeriod =
+                  Boolean(periodStart && periodEnd) &&
+                  (dIso < periodStart || dIso > periodEnd);
+                const { day, num } = formatDayPillId(dIso);
+                return (
+                  <button
+                    key={dIso}
+                    type="button"
+                    onClick={() => setSelectedDate(dIso)}
+                    className={`relative flex items-center justify-center gap-1.5 rounded-[7px] border px-2 py-2 text-[11px] font-semibold transition-all duration-150 active:scale-[0.98] ${
+                      active
+                        ? "bg-primary border-primary text-white shadow-xs"
+                        : isOutsidePeriod
+                        ? "bg-muted/30 border-border/60 text-muted-foreground/60 hover:text-foreground hover:border-primary/40"
+                        : "bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
+                    }`}
+                  >
+                    <span suppressHydrationWarning>{day}</span>
+                    <span className="tabular-nums opacity-90" suppressHydrationWarning>{num}</span>
+                    {hasOverride && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full shrink-0 ${active ? "bg-white" : "bg-warning"}`}
+                        title="Tanggal ini memiliki penyesuaian harian"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 4 KPI Ringkas Sejajar 1 Baris (Seragam Dashboard) */}
@@ -1052,8 +1077,8 @@ export default function PenerimaTab(props: PenerimaTabProps) {
 
           {/* Kartu Tabel Utama */}
           <CardBox className="p-4 sm:p-5 space-y-4">
-            {/* Baris Filter Pil Jenjang (Menggantikan 6 kartu besar + dropdown duplikat) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {/* Baris Filter Pil Jenjang (Wrap rapi tanpa overflow horizontal) */}
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setKelompokFilterJenis("")}

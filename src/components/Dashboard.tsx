@@ -939,7 +939,7 @@ export default function Dashboard() {
 
         {/* --- MAIN CONTENT WRAPPER --- */}
         <div
-          className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ease-in-out ${mainContentMargin}`}
+          className={`flex-1 flex flex-col min-w-0 min-h-screen transition-all duration-300 ease-in-out ${mainContentMargin}`}
         >
           <AppHeader
             userName={authUser?.nama_lengkap || userProfile.name}
@@ -955,7 +955,7 @@ export default function Dashboard() {
           />
 
           {/* Main Body Content */}
-          <main className="flex-1 mx-auto w-full max-w-(--breakpoint-2xl) p-4 md:p-6 pb-24 lg:pb-6 space-y-5">
+          <main className="flex-1 mx-auto w-full min-w-0 max-w-(--breakpoint-2xl) p-4 md:p-6 pb-24 lg:pb-6 space-y-5">
             {/* Toast Notification */}
             {settingsToast.show && (
               <div

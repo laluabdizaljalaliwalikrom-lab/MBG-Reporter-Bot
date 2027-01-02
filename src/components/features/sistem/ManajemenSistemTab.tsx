@@ -114,6 +114,14 @@ function fmtDateShort(iso?: string): string {
   return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function buildAutoPeriodName(startDate?: string, endDate?: string): string {
+  const s = (startDate || "").slice(0, 10);
+  const e = (endDate || "").slice(0, 10);
+  if (!s && !e) return "";
+  if (s && e) return `${fmtDateShort(s)} - ${fmtDateShort(e)}`;
+  return s ? fmtDateShort(s) : fmtDateShort(e);
+}
+
 export default function ManajemenSistemTab({
   sppgList,
   showToast,
@@ -663,19 +671,40 @@ export default function ManajemenSistemTab({
   };
 
   const openEditPeriod = (p: PeriodItem) => {
+    const start = (p.start_date || "").slice(0, 10);
+    const end = (p.end_date || "").slice(0, 10);
     setEditingPeriodId(p.id);
     setPeriodForm({
-      name: p.name || "",
-      start_date: (p.start_date || "").slice(0, 10),
-      end_date: (p.end_date || "").slice(0, 10),
+      name: buildAutoPeriodName(start, end) || p.name || "",
+      start_date: start,
+      end_date: end,
       status: p.status || "active",
       health_fund: Number(p.health_fund) || 0,
     });
     setShowPeriodModal(true);
   };
 
+  const handlePeriodDateChange = (field: "start_date" | "end_date", value: string) => {
+    setPeriodForm((prev) => {
+      const next = { ...prev, [field]: value };
+      return {
+        ...next,
+        name: buildAutoPeriodName(next.start_date, next.end_date),
+      };
+    });
+  };
+
   const handleSavePeriod = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!periodForm.start_date || !periodForm.end_date) {
+      showToast("Tanggal mulai dan tanggal selesai wajib diisi.", "error");
+      return;
+    }
+    if (periodForm.end_date < periodForm.start_date) {
+      showToast("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.", "error");
+      return;
+    }
+    const autoName = buildAutoPeriodName(periodForm.start_date, periodForm.end_date);
     setSavingPeriod(true);
     try {
       const res = await fetch("/api/sistem/periods", {
@@ -685,6 +714,7 @@ export default function ManajemenSistemTab({
           ...(editingPeriodId ? { id: editingPeriodId } : {}),
           sppg_id: activeSppg?.id || null,
           ...periodForm,
+          name: autoName,
         }),
       });
       const json = await res.json();
@@ -2134,16 +2164,6 @@ export default function ManajemenSistemTab({
         widthClassName="max-w-md"
       >
         <form onSubmit={handleSavePeriod} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-foreground mb-1">Nama Periode *</label>
-            <input
-              required
-              placeholder="Contoh: 01 Jan 2027 - 14 Jan 2027"
-              value={periodForm.name}
-              onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
-              className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
-            />
-          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-foreground mb-1">Tanggal Mulai *</label>
@@ -2151,8 +2171,8 @@ export default function ManajemenSistemTab({
                 required
                 type="date"
                 value={periodForm.start_date}
-                onChange={(e) => setPeriodForm({ ...periodForm, start_date: e.target.value })}
-                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                onChange={(e) => handlePeriodDateChange("start_date", e.target.value)}
+                className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
             <div>
@@ -2160,36 +2180,85 @@ export default function ManajemenSistemTab({
               <input
                 required
                 type="date"
+                min={periodForm.start_date || undefined}
                 value={periodForm.end_date}
-                onChange={(e) => setPeriodForm({ ...periodForm, end_date: e.target.value })}
-                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                onChange={(e) => handlePeriodDateChange("end_date", e.target.value)}
+                className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-foreground">Nama Periode</label>
+              <span className="inline-flex items-center gap-1 rounded-full bg-lightprimary px-2 py-0.5 text-[11px] font-semibold text-primary">
+                <Icon icon="solar:magic-stick-3-linear" width={12} height={12} />
+                Otomatis
+              </span>
+            </div>
+            <div className="flex h-10 sm:h-9 w-full items-center rounded-[7px] border border-border bg-muted/50 px-3 text-xs font-semibold text-foreground">
+              {periodForm.name ? (
+                <span>{periodForm.name}</span>
+              ) : (
+                <span className="font-normal text-muted-foreground">
+                  Pilih tanggal mulai &amp; selesai untuk membuat nama otomatis
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-[7px] border border-border bg-muted/30 px-3.5 py-2.5">
             <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">Status</label>
-              <select
-                value={periodForm.status}
-                onChange={(e) => setPeriodForm({ ...periodForm, status: e.target.value })}
-                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+              <p className="text-xs font-semibold text-foreground">Status Periode</p>
+              <p className="text-[11px] text-muted-foreground">
+                {periodForm.status === "active"
+                  ? "Aktif — dapat digunakan untuk operasional berjalan"
+                  : "Selesai — periode sudah ditutup"}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={periodForm.status === "active"}
+              onClick={() =>
+                setPeriodForm((prev) => ({
+                  ...prev,
+                  status: prev.status === "active" ? "completed" : "active",
+                }))
+              }
+              className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 shrink-0 ${
+                periodForm.status === "active"
+                  ? "bg-lightsuccess text-success"
+                  : "bg-muted text-muted-foreground border border-border"
+              }`}
+            >
+              <span>{periodForm.status === "active" ? "Aktif" : "Selesai"}</span>
+              <span
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                  periodForm.status === "active" ? "bg-success" : "bg-muted-foreground/30"
+                }`}
               >
-                <option value="active">Aktif</option>
-                <option value="completed">Selesai</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">Dana Kesehatan (Rp)</label>
-              <input
-                type="number"
-                min={0}
-                value={periodForm.health_fund}
-                onFocus={(e) => e.currentTarget.select()}
-                onChange={(e) => setPeriodForm({ ...periodForm, health_fund: Number(e.target.value) || 0 })}
-                className="h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs tabular-nums text-foreground outline-none focus:border-primary"
-              />
-            </div>
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    periodForm.status === "active" ? "translate-x-4.5" : "translate-x-1"
+                  }`}
+                />
+              </span>
+            </button>
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1">Dana Kesehatan (Rp)</label>
+            <input
+              type="number"
+              min={0}
+              value={periodForm.health_fund}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setPeriodForm({ ...periodForm, health_fund: Number(e.target.value) || 0 })}
+              className="h-10 sm:h-9 w-full rounded-[7px] border border-border bg-background px-3 text-xs tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
           <div className="flex justify-end gap-2 pt-3 border-t border-border">
             <Button type="button" variant="outline" size="sm" onClick={() => setShowPeriodModal(false)}>
               Batal

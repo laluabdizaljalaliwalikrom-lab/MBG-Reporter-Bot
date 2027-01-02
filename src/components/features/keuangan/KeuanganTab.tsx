@@ -25,6 +25,7 @@ import {
   formatRupiah,
   formatTanggalIndo,
   getBukuPembantuLabel,
+  resolveEffectivePeriodBalances,
   type BalanceRow,
   type LpdhRow,
   type PayrollRow,
@@ -184,29 +185,18 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
       ? `${activePeriod.start_date.slice(0, 10)}|${activePeriod.end_date.slice(0, 10)}`
       : "";
 
-  // Use exact per-period Dapur Online initial balances when available for the selected period
-  const effectiveBalances = useMemo<BalanceRow[]>(() => {
-    if (!activePeriodKey || !periodBalances[activePeriodKey]) {
-      return balances;
-    }
-    const pb = periodBalances[activePeriodKey];
-    const overrideMap: Record<string, number> = {
-      bku: Number(pb.bku ?? 0),
-      petty: Number(pb.petty ?? 0),
-      bank: Number(pb.bank ?? 0),
-      banper: Number(pb.banper ?? 0),
-    };
-    const merged = balances.map((b) =>
-      b.akun in overrideMap ? { ...b, saldo_awal: overrideMap[b.akun] } : b
-    );
-    const existingAkuns = new Set(merged.map((b) => b.akun));
-    for (const [akun, val] of Object.entries(overrideMap)) {
-      if (!existingAkuns.has(akun)) {
-        merged.push({ id: `pb-${akun}`, akun, saldo_awal: val, keterangan: "Periode Dapur Online" });
-      }
-    }
-    return merged;
-  }, [balances, periodBalances, activePeriodKey]);
+  // Resolve opening balance: explicit period balance if saved, else automatic carry-forward from previous period's closing balance
+  const effectiveBalances = useMemo<BalanceRow[]>(
+    () =>
+      resolveEffectivePeriodBalances(
+        activePeriod,
+        periods,
+        balances,
+        periodBalances,
+        transactions
+      ),
+    [activePeriod, periods, balances, periodBalances, transactions]
+  );
 
   // Period-scoped transactions (follows universal activePeriod from topbar)
   const scopedTransactions = useMemo(

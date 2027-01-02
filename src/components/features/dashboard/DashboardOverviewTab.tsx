@@ -16,6 +16,7 @@ import {
   filterTransactionsByPeriod,
   formatRupiah,
   getBukuPembantuLabel,
+  resolveEffectivePeriodBalances,
   type BalanceRow,
   type PoSummaryRow,
   type TransactionRow,
@@ -81,7 +82,7 @@ export default function DashboardOverviewTab({
   onNavigateToRiwayat,
   onNavigateTab,
 }: DashboardOverviewTabProps) {
-  const { activePeriod, activePeriodId } = usePeriod();
+  const { periods, activePeriod, activePeriodId } = usePeriod();
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
@@ -172,24 +173,17 @@ export default function DashboardOverviewTab({
       ? `${activePeriod.start_date.slice(0, 10)}|${activePeriod.end_date.slice(0, 10)}`
       : "";
 
-  const effectiveBalances = useMemo<BalanceRow[]>(() => {
-    if (!activePeriodKey || !periodBalances[activePeriodKey]) return balances;
-    const pb = periodBalances[activePeriodKey];
-    const map: Record<string, number> = {
-      bku: Number(pb.bku ?? 0),
-      petty: Number(pb.petty ?? 0),
-      bank: Number(pb.bank ?? 0),
-      banper: Number(pb.banper ?? 0),
-    };
-    const merged = balances.map((b) =>
-      b.akun in map ? { ...b, saldo_awal: map[b.akun] } : b
-    );
-    const seen = new Set(merged.map((b) => b.akun));
-    for (const [akun, val] of Object.entries(map)) {
-      if (!seen.has(akun)) merged.push({ id: `pb-${akun}`, akun, saldo_awal: val, keterangan: "" });
-    }
-    return merged;
-  }, [balances, periodBalances, activePeriodKey]);
+  const effectiveBalances = useMemo<BalanceRow[]>(
+    () =>
+      resolveEffectivePeriodBalances(
+        activePeriod,
+        periods,
+        balances,
+        periodBalances,
+        transactions
+      ),
+    [activePeriod, periods, balances, periodBalances, transactions]
+  );
 
   const periodTransactions = useMemo(
     () =>

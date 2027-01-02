@@ -265,6 +265,111 @@ export function computeBpkSummary(
   };
 }
 
+export interface PeriodRangeLike {
+  id: string;
+  start_date: string;
+  end_date: string;
+}
+
+export interface PeriodBalanceMapEntry {
+  bku?: number;
+  petty?: number;
+  bank?: number;
+  banper?: number;
+}
+
+function mergeBalanceOverrides(
+  baseBalances: BalanceRow[],
+  overrideMap: Record<string, number>,
+  note: string
+): BalanceRow[] {
+  const merged = baseBalances.map((b) =>
+    b.akun in overrideMap ? { ...b, saldo_awal: overrideMap[b.akun] } : b
+  );
+  const existingAkuns = new Set(merged.map((b) => b.akun));
+  for (const [akun, val] of Object.entries(overrideMap)) {
+    if (!existingAkuns.has(akun)) {
+      merged.push({ id: `pb-${akun}`, akun, saldo_awal: val, keterangan: note });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Resolves the effective opening balance for `targetPeriod`:
+ * 1. If `periodBalances` has an explicit saved entry for `start_date|end_date`, use it.
+ * 2. Otherwise, automatically carry forward (roll over) the exact ending balances
+ *    (Saldo Akhir BKU, Petty Cash, Kas di Bank, Banper) from the immediately preceding
+ *    period so newly created periods stay 100% in sync with the prior period's closing balance.
+ */
+export function resolveEffectivePeriodBalances(
+  targetPeriod: PeriodRangeLike | null | undefined,
+  allPeriods: PeriodRangeLike[],
+  baseBalances: BalanceRow[],
+  periodBalances: Record<string, PeriodBalanceMapEntry>,
+  allTransactions: TransactionRow[]
+): BalanceRow[] {
+  if (!targetPeriod?.start_date || !targetPeriod?.end_date) {
+    return baseBalances;
+  }
+
+  const visited = new Set<string>();
+
+  const resolveFor = (period: PeriodRangeLike): BalanceRow[] => {
+    const start = period.start_date.slice(0, 10);
+    const end = period.end_date.slice(0, 10);
+    const key = `${start}|${end}`;
+
+    if (periodBalances[key]) {
+      const pb = periodBalances[key];
+      return mergeBalanceOverrides(
+        baseBalances,
+        {
+          bku: Number(pb.bku ?? 0),
+          petty: Number(pb.petty ?? 0),
+          bank: Number(pb.bank ?? 0),
+          banper: Number(pb.banper ?? 0),
+        },
+        "Saldo Awal Periode"
+      );
+    }
+
+    if (visited.has(key)) return baseBalances;
+    visited.add(key);
+
+    // Find immediately preceding period (latest start_date strictly before this period)
+    const prevCandidates = allPeriods
+      .filter((p) => p.start_date && p.end_date && p.start_date.slice(0, 10) < start)
+      .sort((a, b) => a.start_date.slice(0, 10).localeCompare(b.start_date.slice(0, 10)));
+
+    const prevPeriod = prevCandidates[prevCandidates.length - 1];
+    if (!prevPeriod) {
+      return baseBalances;
+    }
+
+    const prevOpening = resolveFor(prevPeriod);
+    const prevTrx = filterTransactionsByPeriod(
+      allTransactions,
+      prevPeriod.start_date,
+      prevPeriod.end_date
+    );
+    const prevSummary = computeBpkSummary(prevOpening, prevTrx);
+
+    return mergeBalanceOverrides(
+      baseBalances,
+      {
+        bku: prevSummary.saldoAkhirBku,
+        petty: prevSummary.saldoAkhirPetty,
+        bank: prevSummary.saldoAkhirBank,
+        banper: prevSummary.saldoAkhirBku,
+      },
+      "Carry-forward Saldo Akhir Periode Sebelumnya"
+    );
+  };
+
+  return resolveFor(targetPeriod);
+}
+
 export function formatRupiah(val: number): string {
   return `Rp ${Math.round(val || 0).toLocaleString("id-ID")}`;
 }

@@ -100,8 +100,10 @@ export async function POST(request: Request) {
         systemInstruction,
         contents,
         declarations,
-        thinkingLevel: "LOW",
-        temperature: 0.3,
+        temperature: 0.25,
+        preferFast: true,
+        disableThinking: true,
+        maxOutputTokens: 1024,
       });
 
       usedModel = res.model;
@@ -117,21 +119,48 @@ export async function POST(request: Request) {
         parts: res.rawModelParts,
       });
 
-      const responseParts = [];
-      for (const call of res.functionCalls) {
-        toolTrace.push(getToolLabel(call.name));
-        const exec = await executeCopilotTool(call.name, call.args, {
-          session,
-          activeTab,
-          activePeriod,
-          today,
-        });
+      // Execute all requested tools in parallel for minimum latency
+      const execResults = await Promise.all(
+        res.functionCalls.map(async (call) => {
+          toolTrace.push(getToolLabel(call.name));
+          const exec = await executeCopilotTool(call.name, call.args, {
+            session,
+            activeTab,
+            activePeriod,
+            today,
+          });
+          return { call, exec };
+        })
+      );
 
+      const responseParts = [];
+      let allInstantNav = true;
+      let hasOnlyProposal = true;
+      const instantNavMessages: string[] = [];
+
+      for (const { call, exec } of execResults) {
         if (exec.clientAction) {
           clientActions.push(exec.clientAction);
+          if (exec.clientAction.type === "NAVIGATE_TAB") {
+            instantNavMessages.push(`Menu **${exec.clientAction.label}** telah dibuka.`);
+          } else if (exec.clientAction.type === "SWITCH_PERIOD") {
+            instantNavMessages.push(
+              `Periode aktif telah dipindahkan ke **${exec.clientAction.periodName}**.`
+            );
+          }
         }
         if (exec.pendingAction) {
           pendingAction = exec.pendingAction;
+        }
+
+        const isNavTool =
+          call.name === "navigate_to_menu" || call.name === "switch_active_period";
+        const isPropTool = call.name.startsWith("propose_");
+        if (!isNavTool || exec.result.error || exec.result.ok === false) {
+          allInstantNav = false;
+        }
+        if (!isPropTool || !exec.pendingAction) {
+          hasOnlyProposal = false;
         }
 
         responseParts.push({
@@ -140,6 +169,18 @@ export async function POST(request: Request) {
             response: exec.result,
           },
         });
+      }
+
+      // Short-circuit: skip 2nd LLM round-trip for pure navigation or write-proposal cards
+      if (allInstantNav && instantNavMessages.length > 0) {
+        finalReply = res.text || instantNavMessages.join(" ");
+        break;
+      }
+      if (hasOnlyProposal && pendingAction) {
+        finalReply =
+          res.text ||
+          `Saya telah menyiapkan pratinjau **${pendingAction.title}** (${pendingAction.summary}). Silakan periksa detail di bawah lalu klik **Setujui & Jalankan**.`;
+        break;
       }
 
       contents.push({

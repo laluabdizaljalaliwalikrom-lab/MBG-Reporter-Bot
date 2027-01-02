@@ -33,11 +33,19 @@ export interface GeminiCallResult {
   modelVersion: string | null;
 }
 
+let geminiConfigCache: { expiresAt: number; config: GeminiConfig } | null = null;
+const GEMINI_CONFIG_CACHE_TTL_MS = 30_000;
+
 /**
  * Ambil API Key + daftar model fallback dari `system_settings` (satu query),
  * dengan fallback ke `process.env.GEMINI_API_KEY` dan daftar model default.
+ * Di-cache 30 detik di memori agar tool-loop multi-langkah tidak query ulang terus-menerus.
  */
 export async function getGeminiConfig(): Promise<GeminiConfig> {
+  if (geminiConfigCache && geminiConfigCache.expiresAt > Date.now()) {
+    return geminiConfigCache.config;
+  }
+
   let apiKey = "";
   let modelsRaw: string | null = null;
 
@@ -63,11 +71,19 @@ export async function getGeminiConfig(): Promise<GeminiConfig> {
   }
 
   const configured = parseGeminiModels(modelsRaw);
-
-  return {
+  const config: GeminiConfig = {
     apiKey,
     models: configured.length > 0 ? configured : [...DEFAULT_GEMINI_MODELS],
   };
+
+  if (apiKey) {
+    geminiConfigCache = {
+      expiresAt: Date.now() + GEMINI_CONFIG_CACHE_TTL_MS,
+      config,
+    };
+  }
+
+  return config;
 }
 
 /** Penyebab kegagalan request Gemini dalam bahasa sederhana. */
@@ -483,14 +499,26 @@ export async function callGeminiWithTools(params: {
   declarations: GeminiFunctionDeclaration[];
   thinkingLevel?: ThinkingLevel;
   temperature?: number;
+  /** Prioritaskan model *-flash-lite di daftar fallback untuk respons chat yang lebih gesit. */
+  preferFast?: boolean;
+  /** Matikan thinkingConfig agar latensi chat/tool-calling jauh lebih cepat. */
+  disableThinking?: boolean;
+  maxOutputTokens?: number;
 }): Promise<GeminiToolCallResult> {
-  const { apiKey, models } = await getGeminiConfig();
+  const { apiKey, models: rawModels } = await getGeminiConfig();
 
   if (!apiKey) {
     throw new Error(
       "Gemini API Key belum diisi. Silakan masukkan di menu Pengaturan Dashboard atau tambahkan di .env.local."
     );
   }
+
+  const models = params.preferFast
+    ? [
+        ...rawModels.filter((m) => /flash-lite/i.test(m)),
+        ...rawModels.filter((m) => !/flash-lite/i.test(m)),
+      ]
+    : rawModels;
 
   const thinkingLevel = params.thinkingLevel ?? "LOW";
   const temperature =
@@ -499,12 +527,15 @@ export async function callGeminiWithTools(params: {
   const failures: { model: string; reason: string }[] = [];
 
   for (const model of models) {
-    const thinkingVariants = [true, false];
+    const thinkingVariants = params.disableThinking ? [false] : [true, false];
 
     for (const useThinking of thinkingVariants) {
       const generationConfig: Record<string, unknown> = {
         temperature,
       };
+      if (typeof params.maxOutputTokens === "number" && params.maxOutputTokens > 0) {
+        generationConfig.maxOutputTokens = params.maxOutputTokens;
+      }
 
       if (useThinking) {
         const thinking = buildThinkingConfig(model, thinkingLevel);

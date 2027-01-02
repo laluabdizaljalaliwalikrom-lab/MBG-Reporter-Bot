@@ -647,10 +647,10 @@ export async function executeCopilotTool(
 
     case "get_keuangan_summary": {
       const [balRes, trxRes, pbRes, perRes] = await Promise.all([
-        supabase.from("mbg_finance_balances").select("*"),
+        supabase.from("mbg_finance_balances").select("id, akun, saldo_awal, keterangan"),
         supabase
           .from("mbg_finance_transactions")
-          .select("*")
+          .select("id, tanggal, nomor_bukti, buku_pembantu, tipe, uraian, penerima_dana, nominal, catatan")
           .order("tanggal", { ascending: false }),
         supabase
           .from("system_settings")

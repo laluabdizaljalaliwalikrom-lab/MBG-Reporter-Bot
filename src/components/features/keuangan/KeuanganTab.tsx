@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/Badge";
+import SbModal from "@/components/ui/SbModal";
 import { usePeriod } from "@/context/PeriodContext";
 import { fetchCachedJson, invalidateCache } from "@/lib/client-cache";
 import type { SppgData } from "@/types/sppg";
@@ -430,10 +431,30 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     }
   };
 
-  const handleDeleteTrx = async (id: string) => {
-    await fetch(`/api/keuangan?id=${id}`, { method: "DELETE" });
-    showToast("Transaksi dihapus.", "success");
-    fetchAll();
+  const [deletingTrxTarget, setDeletingTrxTarget] = useState<TransactionRow | null>(null);
+  const [deletingTrx, setDeletingTrx] = useState(false);
+
+  const handleConfirmDeleteTrx = async () => {
+    if (!deletingTrxTarget) return;
+    setDeletingTrx(true);
+    try {
+      const res = await fetch(`/api/keuangan?id=${deletingTrxTarget.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.status !== "error") {
+        invalidateCache("/api/keuangan");
+        showToast("Transaksi berhasil dihapus.", "success");
+        setDeletingTrxTarget(null);
+        fetchAll(true);
+      } else {
+        showToast(json?.message || "Gagal menghapus transaksi.", "error");
+      }
+    } catch {
+      showToast("Terjadi kesalahan saat menghapus transaksi.", "error");
+    } finally {
+      setDeletingTrx(false);
+    }
   };
 
   // Buku Pembantu Ledger with accurate dual-dimension BPK rules
@@ -913,7 +934,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteTrx(t.id)}
+                                  onClick={() => setDeletingTrxTarget(t)}
                                   title="Hapus transaksi"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-lighterror hover:text-error transition-all duration-150 active:scale-[0.96]"
                                 >
@@ -1501,6 +1522,91 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         onClose={() => setShowSaldoModal(false)}
         onSubmit={handleSaveSaldoAwal}
       />
+
+      {/* Modal Konfirmasi Hapus Transaksi */}
+      <SbModal
+        open={Boolean(deletingTrxTarget)}
+        onClose={() => !deletingTrx && setDeletingTrxTarget(null)}
+        title="Hapus Transaksi Keuangan?"
+        subtitle="Pastikan transaksi yang akan dihapus sudah benar"
+        widthClassName="max-w-md"
+      >
+        {deletingTrxTarget && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-[7px] border border-error/30 bg-lighterror/60 p-3">
+              <Icon
+                icon="solar:danger-triangle-bold-duotone"
+                width={20}
+                height={20}
+                className="text-error shrink-0 mt-0.5"
+              />
+              <p className="text-xs text-foreground leading-relaxed">
+                Tindakan ini <strong>tidak dapat dibatalkan</strong> dan akan
+                langsung memengaruhi saldo BKU serta Buku Pembantu periode ini.
+              </p>
+            </div>
+
+            <div className="rounded-[7px] border border-border bg-muted/40 p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Tanggal</span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {formatTanggalIndo(deletingTrxTarget.tanggal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Pos Buku</span>
+                <span className="font-medium text-foreground">
+                  {getBukuPembantuLabel(deletingTrxTarget.buku_pembantu)}
+                </span>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-muted-foreground shrink-0">Uraian</span>
+                <span className="font-semibold text-foreground text-right break-words">
+                  {deletingTrxTarget.uraian}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                <span className="text-muted-foreground">Nominal</span>
+                <span
+                  className={`text-sm font-bold tabular-nums ${
+                    deletingTrxTarget.tipe === "MASUK"
+                      ? "text-success"
+                      : "text-error"
+                  }`}
+                >
+                  {deletingTrxTarget.tipe === "MASUK" ? "+" : "-"}
+                  {formatRupiah(deletingTrxTarget.nominal)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                disabled={deletingTrx}
+                onClick={() => setDeletingTrxTarget(null)}
+                className="h-10 sm:h-9 px-4 rounded-[7px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingTrx}
+                onClick={() => void handleConfirmDeleteTrx()}
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 px-4 rounded-[7px] bg-error hover:bg-erroremphasis text-xs font-semibold text-white disabled:opacity-50 transition-all duration-150 active:scale-[0.98]"
+              >
+                <Icon
+                  icon={deletingTrx ? "solar:refresh-linear" : "solar:trash-bin-trash-linear"}
+                  width={15}
+                  height={15}
+                  className={deletingTrx ? "animate-spin" : ""}
+                />
+                <span>{deletingTrx ? "Menghapus..." : "Ya, Hapus Transaksi"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </SbModal>
     </div>
   );
 }

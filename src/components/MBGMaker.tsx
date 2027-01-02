@@ -295,15 +295,22 @@ function hitungStatistikVarian(variant: MenuVariant | undefined, fallbackPorsi: 
   return { totalBiaya, foodCost, gizi, porsi };
 }
 
+function toLocalYmd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function buildDateRange(startStr: string, endStr: string): string[] {
   const dates: string[] = [];
-  const cur = new Date(`${startStr}T00:00:00`);
-  const end = new Date(`${endStr}T00:00:00`);
+  const cur = new Date(`${startStr.slice(0, 10)}T00:00:00Z`);
+  const end = new Date(`${endStr.slice(0, 10)}T00:00:00Z`);
   if (isNaN(cur.getTime()) || isNaN(end.getTime())) return dates;
   let guard = 0;
-  while (cur <= end && guard < 45) {
+  while (cur <= end && guard < 62) {
     dates.push(cur.toISOString().slice(0, 10));
-    cur.setDate(cur.getDate() + 1);
+    cur.setUTCDate(cur.getUTCDate() + 1);
     guard++;
   }
   return dates;
@@ -338,7 +345,7 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
 
   // Editor state
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
-  const [formTanggal, setFormTanggal] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [formTanggal, setFormTanggal] = useState<string>(() => toLocalYmd(new Date()));
   const [formNamaMenu, setFormNamaMenu] = useState<string>("");
   const [formStatus, setFormStatus] = useState<string>("DRAFT");
   const [formCatatan, setFormCatatan] = useState<string>("");
@@ -461,8 +468,8 @@ export default function MBGMaker({ sppgList, onNavigateToPo }: MBGMakerProps) {
       return buildDateRange(activePeriod.start_date.slice(0, 10), activePeriod.end_date.slice(0, 10));
     }
     const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+    const start = toLocalYmd(new Date(now.getFullYear(), now.getMonth(), 1));
+    const end = toLocalYmd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     return buildDateRange(start, end);
   }, [activePeriod]);
 

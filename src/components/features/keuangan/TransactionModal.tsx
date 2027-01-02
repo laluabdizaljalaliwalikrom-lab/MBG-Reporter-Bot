@@ -237,7 +237,7 @@ export default function TransactionModal({
                 <option value="">-- Pilih Nota Pesanan (PO) untuk isi otomatis --</option>
                 {poList.map((po) => (
                   <option key={po.id} value={po.id}>
-                    {po.nomor_po} — {po.kepada} ({formatRupiah(po.total)})
+                    {(po.tanggal_po || "").slice(0, 10)} · {po.nomor_po} — {po.kepada} ({formatRupiah(po.total)})
                   </option>
                 ))}
               </select>

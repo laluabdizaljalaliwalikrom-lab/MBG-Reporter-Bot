@@ -208,6 +208,18 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
     [transactions, activePeriod]
   );
 
+  // Period-scoped PO list (for Quick PO Pull inside TransactionModal)
+  const scopedPoList = useMemo(() => {
+    if (!activePeriod) return poList;
+    const s = activePeriod.start_date?.slice(0, 10) || "";
+    const e = activePeriod.end_date?.slice(0, 10) || "";
+    return poList.filter((po) => {
+      if (po.period_id && po.period_id === activePeriod.id) return true;
+      const d = (po.tanggal_po || "").slice(0, 10);
+      return Boolean(d && s && e && d >= s && d <= e);
+    });
+  }, [poList, activePeriod]);
+
   // Official BPK Summary & Cek Balance (BKU = Petty + Bank = Banper)
   const bpk = useMemo(
     () => computeBpkSummary(effectiveBalances, scopedTransactions, saldoOverrides),
@@ -1502,7 +1514,7 @@ export default function KeuanganTab({ sppgList, showToast }: KeuanganTabProps) {
         isEditing={Boolean(editingTrxId)}
         saving={savingJurnal}
         form={jurnalForm}
-        poList={poList}
+        poList={scopedPoList}
         onChange={setJurnalForm}
         onClose={() => {
           setShowAddJurnal(false);
